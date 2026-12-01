@@ -1136,7 +1136,7 @@
       }
       const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap }) }).then(x => x.json()).catch(e => ({ error: e.message }));
-      return r.success ? { id: r.payment_request_id, channel: 'express' } : { error: r.error || 'Could not reach the payments server.' };
+      return r.success ? { id: r.payment_request_id, channel: 'express', authorizationUrl: r.authorization_url || null } : { error: r.error || 'Could not reach the payments server.' };
     }
     async function statusOf(pd) {
       if (pd.channel === 'express') { const r = await fetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
@@ -1188,6 +1188,12 @@
       if (init.error) { busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); return toast(init.error); }
       const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift.id, startedAt: Date.now() };
       localStorage.setItem(PENDING_KEY, JSON.stringify(pd)); startPolling(pd);
+      if (method === 'paystack' && init.authorizationUrl) {
+        const url = new URL(init.authorizationUrl);
+        if (url.protocol === 'https:' && url.hostname === 'checkout.paystack.com') {
+          const link = document.createElement('a'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open secure Paystack checkout'; $('waiting').appendChild(link);
+        } else toast('Unexpected checkout URL. Check the provider before retrying.');
+      }
     }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
