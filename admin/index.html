@@ -4045,7 +4045,7 @@ async function refreshExpressGatewayStatus() {
     return;
   }
   try {
-    const res = await fetch(base + '/api/payments/gateways', { headers: await expressAuthHeaders() });
+    const res = await fetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() });
     const body = await res.json();
     if (!body.success) throw new Error(body.error || 'unavailable');
     renderExpressGateways(body.gateways, base);
@@ -4072,7 +4072,7 @@ async function toggleGatewayEnabled(gateway) {
   const base = getExpressBase();
   if (base === null) return;
   try {
-    const gRes = await (await fetch(base + '/api/payments/gateways', { headers: await expressAuthHeaders() })).json();
+    const gRes = await (await fetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() })).json();
     const g = (gRes.gateways || []).find(x => x.gateway === gateway);
     if (!g) return;
     const res = await fetch(base + '/api/payments/config/' + gateway, { method: 'POST', headers: await expressAuthHeaders(), body: JSON.stringify({ enabled: !g.enabled }) });
