@@ -308,7 +308,7 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
     return verifyAndProcessMpesaCallback(trusted, headers);
   }
 
-  if (config && config.is_production) {
+  if (process.env.NODE_ENV === 'production' || config?.is_production || process.env.DOGO_ENABLE_PAYMENT_SIMULATOR !== '1') {
     console.error('[M-Pesa Callback] Production mode but no live credentials - cannot confirm; rejected');
     return { verified: false, statusCode: 503, response: { ResultCode: 1, ResultDesc: 'Cannot verify callback' } };
   }
