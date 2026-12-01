@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { gatewayAvailable } from './security-policy.js';
 
 // In-memory persistent store for active and completed payment requests
 const paymentRequests = new Map();
@@ -646,7 +647,7 @@ export function getGatewayConfig(gateway) {
   // any GET /gateways /config caller. UI shows the two booleans only.
   return {
     gateway,
-    enabled: Boolean(cfg.enabled),
+    enabled: gatewayAvailable(gateway, cfg),
     is_production: Boolean(cfg.is_production),
     payment_type: cfg.payment_type,
     shortcode: cfg.shortcode,
@@ -663,7 +664,7 @@ export function getGatewayConfig(gateway) {
 // Fields an admin is allowed to change via POST /config/:gateway — everything
 // else (especially secrets arriving from a browser) is ignored; secrets belong
 // in the server environment only.
-const CONFIGURABLE_FIELDS = ['enabled', 'is_production', 'payment_type', 'shortcode', 'merchant_code', 'account_number', 'merchant_number', 'public_key'];
+const CONFIGURABLE_FIELDS = ['enabled'];
 
 /**
  * Gets internal full config (for server crypto/api execution)
