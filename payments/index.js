@@ -263,7 +263,7 @@ paymentRouter.get('/transaction/:ref', requireBusinessAdmin, (req, res) => {
  * Links an external payment request to an internal sale receipt number
  */
 paymentRouter.post('/link-sale', requireSession, (req, res) => {
-  const { payment_request_id, receipt_no, sale_id } = req.body;
+  const { payment_request_id, receipt_no, sale_id } = req.body || {};
   if (!payment_request_id || !receipt_no) {
     return res.status(400).json({ success: false, error: 'payment_request_id and receipt_no are required' });
   }
@@ -272,6 +272,10 @@ paymentRouter.post('/link-sale', requireSession, (req, res) => {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });
   }
 
+  const payment = getPaymentRequest(payment_request_id);
+  if (payment.status !== 'success' || (payment.internal_receipt_no && payment.internal_receipt_no !== receipt_no) || (payment.internal_sale_id && payment.internal_sale_id !== sale_id)) {
+    return res.status(409).json({ success: false, error: 'Payment is not confirmed or is already linked to another sale.' });
+  }
   const linked = linkPaymentToSale(payment_request_id, receipt_no, sale_id);
   if (!linked) {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });
