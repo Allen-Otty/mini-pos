@@ -17,7 +17,8 @@ export function gatewayAvailable(gateway, cfg, env = process.env) {
   if (gateway === 'kcb' || gateway === 'airtel') return !prod && !cfg.is_production && env.DOGO_ENABLE_PAYMENT_SIMULATOR === '1';
   if (gateway === 'mpesa') {
     if (prod || cfg.is_production) return cfg.is_production === true &&
-      !!(env.MPESA_CONSUMER_KEY && env.MPESA_CONSUMER_SECRET && env.MPESA_PASSKEY && env.MPESA_SHORTCODE);
+      [env.MPESA_CONSUMER_KEY, env.MPESA_CONSUMER_SECRET, env.MPESA_PASSKEY, env.MPESA_SHORTCODE].every(v => typeof v === 'string' && v.trim()) &&
+      !env.MPESA_CONSUMER_KEY.toLowerCase().includes('mock') && env.MPESA_SHORTCODE.trim() !== '174379';
     return !!(cfg.consumer_key && cfg.consumer_secret) || env.DOGO_ENABLE_PAYMENT_SIMULATOR === '1';
   }
   if (gateway === 'paystack') {
