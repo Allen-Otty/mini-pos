@@ -9,6 +9,8 @@ on:
       - 'public-routes.js'
       - 'package.json'
       - 'Dockerfile'
+      - '**.html'
+      - 'assets/**'
       - '.github/workflows/security-regression.yml'
 permissions:
   contents: read
