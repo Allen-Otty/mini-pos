@@ -14988,56 +14988,19 @@ async function loadAllGatewaySettings() {
   const apiBase = getPaymentApiBaseUrl();
   if (apiBase !== null) {
     try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/gateways`);
+      const res = await safeFetchJson(`${apiBase}/api/payments/gateways`, { headers: await getAuthHeader() });
       if (res.ok && res.data && res.data.success && res.data.gateways) {
         res.data.gateways.forEach(gw => {
-          if (gw.gateway === 'mpesa') {
-            const statusEl = document.getElementById('mpesaStatusText');
-            const badgeEl = document.getElementById('badgeMpesaConfig');
-            const intPill = document.getElementById('intMpesaStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Verified — Till/Shortcode ${escapeHtml(gw.shortcode)} (${gw.is_production ? 'Production' : 'Sandbox'})`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'PRODUCTION' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Configured';
-            if (document.getElementById('mpesaShortcode')) document.getElementById('mpesaShortcode').value = gw.shortcode || '';
-            if (document.getElementById('mpesaPaymentType')) document.getElementById('mpesaPaymentType').value = gw.payment_type || 'till';
-            if (document.getElementById('mpesaEnv')) document.getElementById('mpesaEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'kcb') {
-            const statusEl = document.getElementById('kcbStatusText');
-            const badgeEl = document.getElementById('badgeKcbConfig');
-            const intPill = document.getElementById('intKcbStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Merchant ${escapeHtml(gw.merchant_code)} | Webhook HMAC-SHA256 active`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE BANK API' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('kcbMerchantCode')) document.getElementById('kcbMerchantCode').value = gw.merchant_code || '';
-            if (document.getElementById('kcbAccountNumber')) document.getElementById('kcbAccountNumber').value = gw.account_number || '';
-            if (document.getElementById('kcbEnv')) document.getElementById('kcbEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'paystack') {
-            const statusEl = document.getElementById('paystackStatusText');
-            const badgeEl = document.getElementById('badgePaystackConfig');
-            const intPill = document.getElementById('intPaystackStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Pan-African card & mobile terminal enabled`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE' : 'TEST MODE';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('paystackPublicKey')) document.getElementById('paystackPublicKey').value = gw.public_key || '';
-            if (document.getElementById('paystackEnv')) document.getElementById('paystackEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'airtel') {
-            const statusEl = document.getElementById('airtelStatusText');
-            const badgeEl = document.getElementById('badgeAirtelConfig');
-            const intPill = document.getElementById('intAirtelStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Till ${escapeHtml(gw.merchant_number)} ready for STK push`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'PRODUCTION' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('airtelMerchantNumber')) document.getElementById('airtelMerchantNumber').value = gw.merchant_number || '';
-            if (document.getElementById('airtelEnv')) document.getElementById('airtelEnv').value = String(gw.is_production);
-          }
+          const prefix = {mpesa:'Mpesa', kcb:'Kcb', paystack:'Paystack', airtel:'Airtel'}[gw.gateway];
+          if (!prefix) return;
+          // Do not overwrite the independent cloud M-Pesa settings.
+          if (gw.gateway === 'mpesa') return;
+          const status = document.getElementById(gw.gateway + 'StatusText');
+          const badge = document.getElementById('badge' + prefix + 'Config');
+          const pill = document.getElementById('int' + prefix + 'StatusPill');
+          if (status) status.textContent = gw.enabled ? 'Express gateway available; server-managed configuration' : 'Express gateway unavailable';
+          if (badge) badge.textContent = gw.enabled ? (gw.is_production ? 'LIVE' : 'SANDBOX') : 'UNAVAILABLE';
+          if (pill) pill.textContent = gw.enabled ? 'Available' : 'Unavailable';
         });
       }
     } catch (e) {}
@@ -15084,45 +15047,13 @@ async function saveMpesaSettings() {
     }
   } catch(e) {}
 
-  // 2. Also save to local Express API if reachable
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/mpesa`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ payment_type, shortcode, consumer_key, consumer_secret, passkey, is_production })
-      });
-      if (res.ok && res.data && res.data.success) saved = true;
-    } catch(e) {}
-  }
-
-  // The server refused these settings (wrong keys, sandbox shortcode in Live mode...): say so, do not pretend it saved.
-  if (!saved && serverError) { showToast(serverError); return; }
-
-  // 3. Always synchronize with dogo_platform_settings in localStorage
-  try {
-    const raw = localStorage.getItem('dogo_platform_settings');
-    const cfg = raw ? JSON.parse(raw) : {};
-    cfg.daraja_consumer_key = consumer_key;
-    cfg.daraja_consumer_secret = consumer_secret;
-    cfg.daraja_passkey = passkey;
-    cfg.daraja_env = is_production ? 'production' : 'sandbox';
-    if (payment_type === 'paybill') cfg.mpesa_paybill = shortcode;
-    else cfg.mpesa_till = shortcode;
-    localStorage.setItem('dogo_platform_settings', JSON.stringify(cfg));
-  } catch(e) {}
-
-  if (saved) {
-    showToast('M-Pesa gateway settings updated and synced successfully');
-    ['mpesaConsumerKey', 'mpesaConsumerSecret', 'mpesaPasskey'].forEach(id => {
-      const el = document.getElementById(id); if (el) el.value = '';
-    });
-    loadAllGatewaySettings();
-  } else {
-    showToast('M-Pesa settings saved and cached for checkout');
-    loadAllGatewaySettings();
-  }
+  // Express credentials are deployment-only. Never cache provider credentials in browser storage.
+  ['mpesaConsumerKey', 'mpesaConsumerSecret', 'mpesaPasskey'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  if (!saved) { showToast(serverError || 'M-Pesa cloud settings were not saved. Express settings require server configuration.'); return; }
+  showToast('M-Pesa cloud settings saved successfully');
+  loadAllGatewaySettings();
 }
 
 async function removeMpesaSettings() {
@@ -15131,33 +15062,8 @@ async function removeMpesaSettings() {
 }
 
 async function saveKcbSettings() {
-  const merchant_code = document.getElementById('kcbMerchantCode').value.trim();
-  const account_number = document.getElementById('kcbAccountNumber').value.trim();
-  const app_key = document.getElementById('kcbAppKey').value.trim();
-  const app_secret = document.getElementById('kcbAppSecret').value.trim();
-  const shared_secret = document.getElementById('kcbSharedSecret').value.trim();
-  const is_production = document.getElementById('kcbEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/kcb`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_code, account_number, app_key, app_secret, shared_secret, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('KCB Buni gateway settings saved successfully');
-        ['kcbAppKey', 'kcbAppSecret', 'kcbSharedSecret'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('KCB Buni settings saved locally');
-  loadAllGatewaySettings();
+  ["kcbAppKey","kcbAppSecret","kcbSharedSecret"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Kcb Express settings are managed on the server; no changes saved.');
 }
 
 function resetKcbSettings() {
@@ -15168,28 +15074,8 @@ function resetKcbSettings() {
 }
 
 async function savePaystackSettings() {
-  const public_key = document.getElementById('paystackPublicKey').value.trim();
-  const secret_key = document.getElementById('paystackSecretKey').value.trim();
-  const is_production = document.getElementById('paystackEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/paystack`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ public_key, secret_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Paystack settings updated successfully');
-        const sk = document.getElementById('paystackSecretKey'); if (sk) sk.value = '';
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Paystack settings saved locally');
-  loadAllGatewaySettings();
+  ["paystackSecretKey"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Paystack Express settings are managed on the server; no changes saved.');
 }
 
 function resetPaystackSettings() {
@@ -15199,32 +15085,8 @@ function resetPaystackSettings() {
 }
 
 async function saveAirtelSettings() {
-  const merchant_number = document.getElementById('airtelMerchantNumber').value.trim();
-  const client_id = document.getElementById('airtelClientId').value.trim();
-  const client_secret = document.getElementById('airtelClientSecret').value.trim();
-  const encryption_key = document.getElementById('airtelEncryptionKey').value.trim();
-  const is_production = document.getElementById('airtelEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/airtel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_number, client_id, client_secret, encryption_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Airtel Money settings saved successfully');
-        ['airtelClientId', 'airtelClientSecret', 'airtelEncryptionKey'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Airtel Money settings saved locally');
-  loadAllGatewaySettings();
+  ["airtelClientId","airtelClientSecret","airtelEncryptionKey"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Airtel Express settings are managed on the server; no changes saved.');
 }
 
 function resetAirtelSettings() {
