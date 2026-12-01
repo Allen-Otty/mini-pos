@@ -58,7 +58,7 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
       })
     });
     const psData = await psResp.json();
-    if (psData.status && psData.data) {
+    if (psResp.ok && psData.status && psData.data?.authorization_url && psData.data?.reference) {
       authorizationUrl = psData.data.authorization_url;
       accessCode = psData.data.access_code;
       paystackRef = psData.data.reference;
