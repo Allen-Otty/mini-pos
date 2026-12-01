@@ -2,9 +2,7 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { paymentRouter } from './payments/index.js';
-import { requireSession } from './payments/auth.js';
-import { scanInvoiceHandler } from './scan-invoice.js';
+import { mountPublicRoutes } from './public-routes.js';
 
 // Safely load environment variables from .env or config/secrets/.env
 function loadLocalEnv() {
@@ -35,6 +33,10 @@ function loadLocalEnv() {
   }
 }
 loadLocalEnv();
+// Load environment-dependent modules only after local configuration is loaded.
+const { paymentRouter } = await import('./payments/index.js');
+const { requireSession } = await import('./payments/auth.js');
+const { scanInvoiceHandler } = await import('./scan-invoice.js');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,36 +56,14 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static assets from the root directory (disabling default index.html auto-serving for root)
-app.use(express.static(__dirname, { index: false }));
-
-// Payment modules API endpoints
+app.disable('x-powered-by');
+app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/payments', paymentRouter);
+app.use('/api', (req, res) => res.status(404).json({ success: false, error: 'API route not found' }));
 
-// Route for the platform admin console
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'admin', 'index.html'));
-});
-
-// Explicit route for legacy full app if requested
-app.get('/legacy', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-// Primary root route: serve dashboard.html (the permanent new look)
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dashboard.html'));
-});
-
-// Application fallback for other web routes: serve existing static files or dashboard.html
-app.get('*', (req, res) => {
-  const cleanPath = req.path.replace(/^\/+/, '');
-  const targetFile = path.join(__dirname, cleanPath);
-  if (cleanPath && fs.existsSync(targetFile) && fs.statSync(targetFile).isFile()) {
-    return res.sendFile(targetFile);
-  }
-  res.sendFile(path.join(__dirname, 'dashboard.html'));
-});
+// Docker runs the payment/AI API only; normal local development serves the public UI.
+if (process.env.DOGO_API_ONLY !== '1') mountPublicRoutes(app, __dirname);
+app.use((req, res) => res.status(404).type('text').send('Not found'));
 
 function startupCheck() {
   const has = (k) => Boolean(process.env[k] && process.env[k].trim());
