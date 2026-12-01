@@ -4063,12 +4063,9 @@ function renderExpressGateways(gateways, base) {
     '<span class="tag" style="margin-left:6px; background:' + (g.is_production ? 'rgba(150,200,30,.12)' : 'rgba(56,189,248,.12)') + '; color:' + (g.is_production ? '#4d7c0f' : '#0369a1') + ';">' + (g.is_production ? 'PRODUCTION' : 'Sandbox') + '</span>' +
     '<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">key configured: ' + (g.has_key ? 'yes' : 'no') + ' · secret configured: ' + (g.has_secret ? 'yes' : 'no') + '</div></div>' +
     '<div style="display:flex; gap:8px; align-items:center;">' +
-    '<select id="gwMode_' + _tEsc(g.gateway) + '" class="form-control" style="width:auto; padding:6px 10px;" onchange="setGatewayMode(\'' + _tEsc(g.gateway) + '\', this.value)">' +
-    '<option value="sandbox" ' + (g.is_production ? '' : 'selected') + '>Sandbox</option>' +
-    '<option value="production" ' + (g.is_production ? 'selected' : '') + '>Production</option></select>' +
     '<button class="btn-secondary" onclick="toggleGatewayEnabled(\'' + _tEsc(g.gateway) + '\')">' + (g.enabled ? 'Disable' : 'Enable') + '</button>' +
     '</div></div>').join('') +
-    '<div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Mode changes apply to the running Express process; keep the server env (<code>*_ENVIRONMENT</code>) in sync for restarts. Secrets are only ever set on the server. API base: <code>' + _tEsc(base || '(same host)') + '</code></div>';
+    '<div style="font-size:12px; color:var(--text-muted); margin-top:8px;">Gateway mode and merchant identity are deployment-only settings (<code>*_ENVIRONMENT</code>). Secrets are only ever set on the server. API base: <code>' + _tEsc(base || '(same host)') + '</code></div>';
 }
 
 async function toggleGatewayEnabled(gateway) {
@@ -4083,17 +4080,6 @@ async function toggleGatewayEnabled(gateway) {
     showToast(body.success ? gateway.toUpperCase() + (g.enabled ? ' disabled.' : ' enabled.') : 'Failed: ' + (body.error || ''));
     refreshExpressGatewayStatus();
   } catch (e) { showToast('Gateway control failed: ' + e.message); }
-}
-
-async function setGatewayMode(gateway, mode) {
-  const base = getExpressBase();
-  if (base === null) return;
-  try {
-    const res = await fetch(base + '/api/payments/config/' + gateway, { method: 'POST', headers: await expressAuthHeaders(), body: JSON.stringify({ is_production: mode === 'production' }) });
-    const body = await res.json();
-    showToast(body.success ? gateway.toUpperCase() + ' set to ' + mode + '. Keep the server env in sync for restarts.' : 'Failed: ' + (body.error || ''));
-  } catch (e) { showToast('Gateway control failed: ' + e.message); }
-  refreshExpressGatewayStatus();
 }
 
 function runDiagnostics() {
