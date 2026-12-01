@@ -18,7 +18,8 @@ import {
 } from './store.js';
 import crypto from 'crypto';
 import { rateLimit as scopedRateLimit, clientIp } from './rate-limit.js';
-import { requireBusinessAdmin, requireSession } from './auth.js';
+import { requireBusinessAdmin, requireSession, requirePlatformAdmin } from './auth.js';
+import { validatePaymentAmount, gatewayAvailable, validateGatewayUpdate } from './security-policy.js';
 
 export const paymentRouter = express.Router();
 
@@ -49,7 +50,7 @@ paymentRouter.use(rateLimit());
  * GET /api/payments/gateways
  * Returns all supported payment gateways and their configuration status
  */
-paymentRouter.get('/gateways', requireSession, (req, res) => {
+paymentRouter.get('/gateways', requirePlatformAdmin, (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, gateways: statuses });
 });
@@ -57,7 +58,7 @@ paymentRouter.get('/gateways', requireSession, (req, res) => {
 /**
  * GET /api/payments/config/:gateway?
  */
-paymentRouter.get('/config', requireSession, (req, res) => {
+paymentRouter.get('/config', requirePlatformAdmin, (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, configs: statuses });
 });
@@ -66,12 +67,18 @@ paymentRouter.get('/config', requireSession, (req, res) => {
  * POST /api/payments/config/:gateway
  * Saves settings for a specific gateway
  */
-paymentRouter.post('/config/:gateway', requireBusinessAdmin, (req, res) => {
+paymentRouter.post('/config/:gateway', requirePlatformAdmin, (req, res) => {
   const { gateway } = req.params;
   if (!['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway)) {
     return res.status(400).json({ success: false, error: `Unsupported gateway: ${gateway}` });
   }
 
+  if (!validateGatewayUpdate(req.body)) {
+    return res.status(400).json({ success: false, error: 'Only a boolean enabled setting may be changed; merchant credentials and mode are deployment configuration.' });
+  }
+  if (req.body.enabled && !gatewayAvailable(gateway, { ...getInternalConfig(gateway), enabled: true })) {
+    return res.status(409).json({ success: false, error: 'Gateway is unavailable in this environment.' });
+  }
   const updated = updateGatewayConfig(gateway, req.body);
   res.json({ success: true, gateway: updated, message: `${gateway.toUpperCase()} settings updated successfully.` });
 });
@@ -107,18 +114,21 @@ const callbackLimiter = scopedRateLimit({
 
 paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res) => {
   try {
-    const { gateway, phone, account, email, amount, customerId, cart } = req.body;
+    const { gateway, phone, account, email, amount, customerId, cart } = req.body || {};
     // business_id is stamped from the verified login and overrides anything the client sent.
     const metadata = { ...(req.body.metadata || {}), business_id: req.admin.business_id, initiated_by: req.admin.id };
 
-    if (!gateway) {
+    if (typeof gateway !== 'string' || !['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway.toLowerCase())) {
       return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
     }
 
-    if (!amount || Number(amount) <= 0) {
+    if (!validatePaymentAmount(amount, gateway.toLowerCase())) {
       return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
     }
 
+    if (!gatewayAvailable(gateway.toLowerCase(), getInternalConfig(gateway.toLowerCase()))) {
+      return res.status(503).json({ success: false, error: 'Payment gateway unavailable.' });
+    }
     let result;
     switch (gateway.toLowerCase()) {
       case 'mpesa':
@@ -320,7 +330,7 @@ paymentRouter.post('/callbacks/airtel', callbackLimiter, (req, res) => {
 paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
   // The simulator fabricates provider-signed callbacks. In production it is a payment
   // forgery tool, so it only exists when the process is not running in production mode.
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' || process.env.DOGO_ENABLE_PAYMENT_SIMULATOR !== '1') {
     return res.status(404).json({ success: false, error: 'Not available in production.' });
   }
   const { id } = req.params;
