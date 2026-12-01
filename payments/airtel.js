@@ -61,7 +61,7 @@ export function verifyAndProcessAirtelCallback(payload, headers = {}) {
   // there is no genuine Airtel payment to confirm and Airtel does not sign callbacks. Accepting
   // callbacks in production would let anyone mark a payment as paid, so they are refused until a
   // real Airtel collection + transaction-enquiry integration exists.
-  if (getInternalConfig('airtel')?.is_production) {
+  if (process.env.NODE_ENV === 'production' || process.env.DOGO_ENABLE_PAYMENT_SIMULATOR !== '1' || getInternalConfig('airtel')?.is_production) {
     return { verified: false, statusCode: 503, response: { status: 'FAILED', message: 'Airtel live integration not enabled' } };
   }
   if (!payload || typeof payload !== 'object') {
