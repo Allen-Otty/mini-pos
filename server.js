@@ -63,6 +63,7 @@ app.use('/api', (req, res) => res.status(404).json({ success: false, error: 'API
 
 // Docker runs the payment/AI API only; normal local development serves the public UI.
 if (process.env.DOGO_API_ONLY !== '1') mountPublicRoutes(app, __dirname);
+else app.get('/payment-complete.html', (req, res) => res.sendFile(path.join(__dirname, 'payment-complete.html')));
 app.use((req, res) => res.status(404).type('text').send('Not found'));
 
 function startupCheck() {
