@@ -16,10 +16,12 @@ test('public route allowlist excludes server and configuration files', async () 
     await writeFile(path.join(root,'.env'),'fixture');
     await writeFile(path.join(root,'server.js'),'fixture');
     await writeFile(path.join(root,'dashboard.html'),'dashboard');
+    await writeFile(path.join(root,'download.html'),'download');
     mountPublicRoutes(app,root);
     server=app.listen(0,'127.0.0.1'); await once(server,'listening');
     const base='http://127.0.0.1:'+server.address().port;
     assert.equal(await (await fetch(base+'/')).text(),'dashboard');
+    assert.equal(await (await fetch(base+'/download.html')).text(),'download');
     for (const p of ['/server.js','/.env','/config/secret.txt','/package.json','/api/unknown']) assert.equal((await fetch(base+p)).status,404,p);
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));
