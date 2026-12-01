@@ -9,4 +9,9 @@ Draft only. No deployment, live DB changes, payments or credential rotation.
 - Run npm install, npm test in an isolated environment; then run staging smoke tests for active cashier, suspended user/business, platform admin without profile, checkout and API-only container health. Do not use production credentials.
 - Review Git history for leaked secrets in a secure environment; revoke/rotate with provider and deployment owners. No secrets have been rotated here.
 - No package-lock.json was present; lockfile generation and reproducible builds remain pending.
-- Verify all UI routes, downloads and API consumers against the new allowlist and platform-admin-only gateway reads before merging.
+- Verify all UI routes, downloads and API consumers against the new allowlist and separate tenant status and platform-admin configuration reads before merging.
+
+## PR 15 regression follow-up
+- Restored download.html and authenticated tenant availability-only gateway status; platform console uses /platform/gateways.
+- Removed legacy false-success settings saves and new browser credential writes in the reviewed save handler. Existing cached credentials and other storage paths require separate review/rotation.
+- Added mocked authorization tests and PR-only test workflow. No production deployment steps.
