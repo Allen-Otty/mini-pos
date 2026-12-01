@@ -50,9 +50,13 @@ paymentRouter.use(rateLimit());
  * GET /api/payments/gateways
  * Returns all supported payment gateways and their configuration status
  */
-paymentRouter.get('/gateways', requirePlatformAdmin, (req, res) => {
-  const statuses = getAllGatewayStatuses();
+paymentRouter.get('/gateways', requireSession, (req, res) => {
+  const statuses = getAllGatewayStatuses().map(({ gateway, enabled, is_production }) => ({ gateway, enabled, is_production }));
   res.json({ success: true, gateways: statuses });
+});
+
+paymentRouter.get('/platform/gateways', requirePlatformAdmin, (req, res) => {
+  res.json({ success: true, gateways: getAllGatewayStatuses() });
 });
 
 /**
@@ -89,7 +93,7 @@ paymentRouter.post('/config/:gateway', requirePlatformAdmin, (req, res) => {
  */
 // Tenant isolation: a payment belongs to the business that created it.
 function ownsPayment(req, request) {
-  return !!(request && req.admin && request.metadata && request.metadata.business_id === req.admin.business_id);
+  return !!(request && req.admin && req.admin.business_id && request.metadata && request.metadata.business_id === req.admin.business_id);
 }
 
 // STK-push abuse prevention: each business may start at most 10 payment
@@ -116,7 +120,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
   try {
     const { gateway, phone, account, email, amount, customerId, cart } = req.body || {};
     // business_id is stamped from the verified login and overrides anything the client sent.
-    const metadata = { ...(req.body.metadata || {}), business_id: req.admin.business_id, initiated_by: req.admin.id };
+    const metadata = { ...(req.body?.metadata || {}), business_id: req.admin.business_id, initiated_by: req.admin.id };
 
     if (typeof gateway !== 'string' || !['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway.toLowerCase())) {
       return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
