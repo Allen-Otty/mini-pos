@@ -128,16 +128,21 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
         });
 
         const stkData = await stkRes.json();
-        if (stkData.CheckoutRequestID) {
+        if (stkRes.ok && stkData.CheckoutRequestID) {
           updatePaymentRequest(request.id, {
             checkout_request_id: stkData.CheckoutRequestID,
             merchant_request_id: stkData.MerchantRequestID || request.merchant_request_id,
             result_desc: stkData.CustomerMessage || 'STK Push sent to phone.'
           });
+        } else {
+          throw new Error('Daraja did not accept the payment request');
         }
+      } else {
+        throw new Error('Daraja authentication failed');
       }
     } catch (err) {
-      console.warn('Daraja API network call skipped or failed, running in sandbox mode:', err.message);
+      updatePaymentRequest(request.id, { status: 'failed', result_desc: 'Daraja initiation not confirmed; reconcile before retrying.' });
+      throw new Error('M-Pesa initiation could not be confirmed. Check the transaction before retrying.');
     }
   }
 
