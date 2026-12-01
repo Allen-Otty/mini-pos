@@ -14466,7 +14466,7 @@ async function initiatePaymentRequest(payload) {
     try {
       const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
         body: JSON.stringify(payload)
       });
       if (res.ok && res.data && res.data.success) {
@@ -14481,8 +14481,9 @@ async function initiatePaymentRequest(payload) {
         return { success: false, error: res.data.error };
       }
     } catch (e) {
-      console.warn('Express initiate failed, attempting cloud fallback:', e.message);
+      return { success: false, error: 'Payment initiation could not be confirmed. Check the provider before retrying.' };
     }
+    return { success: false, error: 'Payment initiation could not be confirmed. Check the provider before retrying.' };
   }
 
   // 2. On static cloud hosts (GitHub Pages, Netlify): call Supabase Edge Function 'mpesa-stk-push'
@@ -14540,25 +14541,6 @@ async function initiatePaymentRequest(payload) {
     }
   }
 
-  // 3. Fallback attempt only if a custom API is active
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok && res.data && res.data.success) {
-        return {
-          success: true,
-          payment_request_id: res.data.payment_request_id,
-          checkout_request_id: res.data.checkout_request_id,
-          channel: 'express'
-        };
-      }
-    } catch (e) {}
-  }
-
   return {
     success: false,
     error: 'Payment gateway service is offline. Please ensure your M-Pesa Till/Paybill is configured in Settings > Integrations.'
@@ -14568,9 +14550,9 @@ async function initiatePaymentRequest(payload) {
 async function checkPaymentStatus(paymentRequestId, channel = 'auto') {
   // 1. If Express channel was used or local server available:
   const apiBase = getPaymentApiBaseUrl();
-  if (channel === 'express' || apiBase !== null) {
+  if (channel === 'express' || (channel === 'auto' && apiBase !== null)) {
     try {
-      const res = await safeFetchJson(`${apiBase || ''}/api/payments/status/${paymentRequestId}`);
+      const res = await safeFetchJson(`${apiBase || ''}/api/payments/status/${encodeURIComponent(paymentRequestId)}`, { headers: await getAuthHeader() });
       if (res.ok && res.data && res.data.success && res.data.data) {
         return res.data.data;
       }
