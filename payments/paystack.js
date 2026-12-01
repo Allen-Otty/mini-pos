@@ -113,11 +113,11 @@ export async function verifyPaystackPayment(paymentRequestId) {
       headers: { Authorization: `Bearer ${secretKey}` }
     });
     const data = await resp.json();
-    if (data.status && data.data) {
+    if (resp.ok && data.status && data.data && data.data.reference === request.checkout_request_id && data.data.currency === request.currency) {
       const tx = data.data;
       if (tx.status === 'success') {
         const paidAmount = Number(tx.amount) / 100;
-        if (paidAmount + 0.01 < request.amount) {
+        if (!Number.isSafeInteger(tx.amount) || tx.amount !== Math.round(request.amount * 100)) {
           updatePaymentRequest(request.id, {
             status: 'failed',
             result_desc: `Paystack underpayment: paid KES ${paidAmount.toFixed(2)}, expected KES ${request.amount}`,
@@ -195,19 +195,16 @@ export function verifyAndProcessPaystackCallback(payload, rawBody, headers = {})
   const reference = data.reference;
   const request = findRequestByCheckoutId(reference) || findRequestByGatewayRef('paystack', reference);
 
-  if (!request) {
+  if (!request || request.gateway !== 'paystack' || request.checkout_request_id !== reference) {
     console.warn(`[Paystack Webhook] No matching transaction for ref: ${reference}`);
     return { verified: false, statusCode: 200, response: { message: 'Acknowledged' } };
   }
 
   // Amount verification: Paystack returns amounts in 100x (subunits/cents)
-  const paidAmount = Number(data.amount) / 100 || request.amount;
-  if (paidAmount < request.amount) {
-    updatePaymentRequest(request.id, {
-      status: 'failed',
-      result_desc: `Paystack underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,
-      raw_callback: payload
-    });
+  const paidAmount = Number(data.amount) / 100;
+  if (request.status === 'success') return { verified: true, statusCode: 200, response: { message: 'Already processed' } };
+  if (data.currency !== request.currency || data.status !== 'success' || !Number.isSafeInteger(data.amount) || data.amount !== Math.round(request.amount * 100)) {
+    // Invalid events must not overwrite the original payment state.
     return { verified: false, statusCode: 200, response: { message: 'Amount mismatch' } };
   }
 
