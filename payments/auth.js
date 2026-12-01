@@ -54,7 +54,7 @@ async function authorize(req, res, next, adminOnly, platformOnly = false) {
       headers: {
         apikey: SUPABASE_ANON_KEY,
         Authorization: `Bearer ${token}`
-      }
+      }, signal: AbortSignal.timeout(8000)
     });
 
     if (!userResp.ok) {
@@ -87,7 +87,7 @@ async function authorize(req, res, next, adminOnly, platformOnly = false) {
         headers: {
           apikey: SUPABASE_ANON_KEY,
           Authorization: `Bearer ${token}`
-        }
+        }, signal: AbortSignal.timeout(8000)
       }
     );
 
@@ -96,7 +96,7 @@ async function authorize(req, res, next, adminOnly, platformOnly = false) {
     }
 
     const rows = await profileResp.json();
-    const profile = Array.isArray(rows) ? rows[0] : null;
+    const profile = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
 
     if (!profile) {
       return res.status(403).json({ success: false, error: 'No business account is linked to this login.' });
