@@ -1,4 +1,4 @@
-# Dogo POS — only the public landing surface is indexable.
+# DogoPOS public website
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -18,5 +18,6 @@ Disallow: /equity.html
 Disallow: /loans.html
 Disallow: /fixedassets.html
 Disallow: /payment-complete.html
-
+Disallow: /api/
+Disallow: /auth/
 Sitemap: https://dogopos.co.ke/sitemap.xml
