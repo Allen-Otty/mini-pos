@@ -16,17 +16,19 @@ const URL='https://uzwomzkzqrpiumtnniik.supabase.co',KEY='sb_publishable_wt1aY_u
 const db=window.supabase.createClient(URL,KEY),root=document.getElementById('page');
 document.getElementById('year').textContent=new Date().getFullYear();
 const text=(tag,value,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=value||'';return e};
+function safeUrl(value){try{const u=new URL(value,location.origin);return ['http:','https:','mailto:','tel:'].includes(u.protocol)?u.href:null}catch(e){return null}}
+function setMeta(key,value,property){if(!value)return;let m=document.querySelector((property?'meta[property="':'meta[name="')+key+'"]');if(!m){m=document.createElement('meta');m.setAttribute(property?'property':'name',key);document.head.appendChild(m)}m.content=value}
 function render(p){
  document.title=(p.seo&&p.seo.title)||p.title+' | DogoPOS';
- const desc=(p.seo&&p.seo.description)||p.excerpt||'';
+ const desc=(p.seo&&p.seo.description)||p.excerpt||'';setMeta('description',desc,false);setMeta('og:title',(p.seo&&p.seo.title)||p.title,true);setMeta('og:description',desc,true);if(p.seo&&p.seo.image){const img=safeUrl(p.seo.image);if(img)setMeta('og:image',img,true)}if(p.seo&&p.seo.canonical){const canonical=safeUrl(p.seo.canonical);if(canonical){let link=document.querySelector('link[rel="canonical"]');if(!link){link=document.createElement('link');link.rel='canonical';document.head.appendChild(link)}link.href=canonical}}
  let meta=document.querySelector('meta[name="description"]');if(!meta){meta=document.createElement('meta');meta.name='description';document.head.appendChild(meta)}meta.content=desc;
  const hero=document.createElement('section');hero.className='hero';hero.appendChild(text('div',p.template||'DogoPOS','eyebrow'));hero.appendChild(text('h1',p.title));if(p.excerpt)hero.appendChild(text('p',p.excerpt));root.replaceChildren(hero);
  (Array.isArray(p.sections)?p.sections:[]).forEach(b=>{
   const c=b.content||{},sec=document.createElement('section');sec.className='block';
   if(c.heading)sec.appendChild(text('h2',c.heading));
   if(c.body)sec.appendChild(text('p',c.body));
-  if(c.image){const img=document.createElement('img');img.src=c.image;img.alt=c.image_alt||c.heading||p.title;img.loading='lazy';sec.appendChild(img)}
-  if(c.button_url&&/^(https?:|mailto:|tel:|\/|#)/i.test(c.button_url)){const a=text('a',c.button_text||'Learn more','cta');a.href=c.button_url;a.rel='noopener';sec.appendChild(a)}
+  if(c.image){const src=safeUrl(c.image);if(src){const img=document.createElement('img');img.src=src;img.alt=c.image_alt||c.heading||p.title;img.loading='lazy';sec.appendChild(img)}}
+  if(c.button_url){const href=safeUrl(c.button_url);if(href){const a=text('a',c.button_text||'Learn more','cta');a.href=href;a.rel='noopener';sec.appendChild(a)}}
   if(!c.heading&&!c.body&&!c.image&&!c.button_url)sec.appendChild(text('p',b.type.replace(/_/g,' ')));
   root.appendChild(sec);
  });
@@ -37,6 +39,7 @@ function render(p){
  const {data,error}=await db.from('cms_pages').select('title,slug,template,excerpt,sections,seo,status').eq('slug',slug).eq('status','published').maybeSingle();
  if(error||!data){root.replaceChildren(text('p','This page is unavailable or has not been published.','state'));return}
  render(data);
+ const settings=await db.from('cms_site_settings').select('announcement,contact_email,contact_phone,footer_description').eq('id',1).maybeSingle();if(!settings.error&&settings.data){const s=settings.data;if(s.announcement){const banner=text('div',s.announcement,'state');banner.style.cssText='padding:10px 18px;background:#eaf5d8;color:#315b1d;text-align:center';document.querySelector('.top').after(banner)}if(s.footer_description)document.querySelector('.foot').textContent=s.footer_description+' · © '+new Date().getFullYear()+' DogoPOS';const contact=[s.contact_email,s.contact_phone].filter(Boolean).join(' · ');if(contact)document.querySelector('.foot').textContent+=' · '+contact}
 })();
 })();
 </script></body></html>
