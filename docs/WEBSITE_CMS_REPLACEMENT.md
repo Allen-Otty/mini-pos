@@ -110,3 +110,29 @@ Use the existing DogoPOS admin visual language: clean light claymorphism, soft g
 ## Implementation discipline
 
 Work only on `feat/dogopos-admin-cms`. Inspect the actual schema and migrations before writing SQL. Do not assume the current `landing_content` schema beyond the observed `key` and `value` fields. Make additive, reversible migrations; do not push to or modify `main`. Report changed files, migrations, tests and any remaining manual Supabase configuration.
+
+
+## Implementation status (development branch)
+
+The first implementation pass is committed on `feat/dogopos-admin-cms`:
+
+- Replaced the old Landing Page admin navigation/tab with Website CMS.
+- Added a CMS workspace for pages, draft/publish status, section editing/reordering, SEO metadata, media upload/library, site settings, and revision history.
+- Added structured JSON items for feature/statistic/testimonial/FAQ-style blocks.
+- Added a public renderer at `website-page.html?slug=<published-slug>`; it only queries published pages and safely renders text, images and links.
+- Added header/footer navigation settings, announcement banner, contact details and footer text.
+- Added an additive Supabase migration for pages, revisions, site settings, RLS and admin-only CMS media object management.
+- Preserved the existing `landing_content` table, `landing-assets` bucket, and legacy renderer as a fallback. The old editor is no longer exposed in the admin navigation.
+
+### Deployment steps still required
+
+1. Review and run `supabase/migrations/202612020001_website_cms.sql` in the project's Supabase SQL Editor.
+2. Confirm the existing `landing-assets` bucket exists and is configured for public image delivery; CMS uploads are restricted to the `cms/` object prefix for platform admins.
+3. Deploy the branch to a preview environment and test with a real platform-admin account and a non-admin/public browser session.
+4. Create and publish pages, then add their URLs to the website's header/footer navigation settings.
+
+### Known first-pass limitations
+
+- The CMS public page route is `website-page.html?slug=<slug>`; the existing homepage at `index.html` remains the fallback and has not been replaced by a CMS-managed homepage.
+- Header/footer navigation is edited as validated JSON arrays rather than a drag-and-drop menu builder.
+- Automated browser tests and a live Supabase migration run have not been executed in this connector session. Do not merge/deploy until the migration and role-based checks pass.
