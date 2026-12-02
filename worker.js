@@ -95,6 +95,18 @@ export default {
     return new HTMLRewriter()
       .on("title", { element(element) { element.setInnerContent(meta.title); } })
       .on("head", { element(element) { element.append(markup, { html: true }); } })
+      .on(".dogo-hero", {
+        element(element) {
+          element.after(
+            '<nav aria-label="DogoPOS product guides" style="max-width:960px;margin:0 auto 34px;padding:0 20px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px">' +
+            '<a href="/pos-system-kenya/" style="padding:9px 14px;border:1px solid #dbe4dc;border-radius:999px;color:#14532d;text-decoration:none;font-weight:700">POS system in Kenya</a>' +
+            '<a href="/inventory-management-kenya/" style="padding:9px 14px;border:1px solid #dbe4dc;border-radius:999px;color:#14532d;text-decoration:none;font-weight:700">Inventory management</a>' +
+            '<a href="/restaurant-pos-kenya/" style="padding:9px 14px;border:1px solid #dbe4dc;border-radius:999px;color:#14532d;text-decoration:none;font-weight:700">Restaurant POS</a>' +
+            '</nav>',
+            { html: true }
+          );
+        }
+      })
       .transform(response);
   }
 };
