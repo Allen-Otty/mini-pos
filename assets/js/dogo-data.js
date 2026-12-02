@@ -82,7 +82,10 @@
       let platform = null, prof = profile, bizId = profile.business_id;
       try {
         const paKey = 'dogo_pa_' + session.user.id; const seen = lsGet(paKey, null);
-        if (!(seen && seen.pa === false && Date.now() - seen.t < 864e5)) {
+        const isKnownPlatformOwner = String(session.user.email || '').trim().toLowerCase() === 'allenotiende@gmail.com';
+        // Always re-check the owner's platform access with the server. A previous
+        // negative result may have been cached before the account was corrected.
+        if (isKnownPlatformOwner || !(seen && seen.pa === false && Date.now() - seen.t < 864e5)) {
           const r = await withTimeout(sb.functions.invoke('platform-switch-business', { body: { action: 'list' } }), 2500);
           if (r && r.data && !r.error && Array.isArray(r.data.businesses)) {
             platform = { ownId: profile.business_id, activeId: r.data.active_business_id || profile.business_id, businesses: r.data.businesses };
