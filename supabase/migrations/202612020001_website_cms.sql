@@ -46,3 +46,14 @@ grant select,insert on public.cms_page_revisions to authenticated;
 grant select,insert,update on public.cms_site_settings to authenticated;
 grant select on public.cms_site_settings to anon;
 -- Media uploads reuse the existing landing-assets storage bucket.
+-- Allow only authenticated platform admins to manage objects in the existing CMS media folder.
+drop policy if exists cms_media_admin_insert on storage.objects;
+create policy cms_media_admin_insert on storage.objects for insert to authenticated
+with check (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin());
+drop policy if exists cms_media_admin_update on storage.objects;
+create policy cms_media_admin_update on storage.objects for update to authenticated
+using (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin())
+with check (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin());
+drop policy if exists cms_media_admin_delete on storage.objects;
+create policy cms_media_admin_delete on storage.objects for delete to authenticated
+using (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin());
