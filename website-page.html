@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10251a"><title>DogoPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{font-family:'Instrument Sans',system-ui,sans-serif;color:#14291d;background:#f5f8f3}*{box-sizing:border-box}body{margin:0}.top{background:#10251a;color:#fff;padding:17px max(20px,calc((100% - 1080px)/2));display:flex;justify-content:space-between;align-items:center}.brand{font-weight:900;font-size:20px}.brand span{color:#b7e64b}.top a{color:#d9f99d;text-decoration:none;font-weight:700}.wrap{max-width:920px;margin:45px auto;padding:0 22px}.eyebrow{color:#55802c;text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.12em}.hero{padding:28px 0 34px;border-bottom:1px solid #dce6d8}.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.04;margin:12px 0;color:#10251a}.hero p{font-size:18px;line-height:1.6;color:#536357;max-width:700px}.block{padding:28px 0;border-bottom:1px solid #e0e8dd}.block h2{font-size:27px;margin:0 0 12px}.block p{font-size:16px;line-height:1.75;color:#526157;white-space:pre-wrap}.block img{max-width:100%;height:auto;border-radius:16px;display:block;margin:18px 0}.cta{display:inline-block;background:#b7e64b;color:#132419;padding:12px 19px;border-radius:12px;font-weight:800;text-decoration:none;margin-top:8px}.foot{margin-top:50px;padding:25px 0;color:#657367;border-top:1px solid #dce6d8;font-size:13px}.state{padding:50px 0;color:#59675c}
+</style>
+</head>
+<body><header class="top"><div class="brand">Dogo<span>POS</span></div><a href="index.html">Back to website</a></header><main class="wrap"><div id="page"><div class="state">Loading page…</div></div><footer class="foot">© <span id="year"></span> DogoPOS. Big control, small hassle.</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+const URL='https://uzwomzkzqrpiumtnniik.supabase.co',KEY='sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
+const db=window.supabase.createClient(URL,KEY),root=document.getElementById('page');
+document.getElementById('year').textContent=new Date().getFullYear();
+const text=(tag,value,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=value||'';return e};
+function safeUrl(value){try{const u=new URL(value,location.origin);return ['http:','https:','mailto:','tel:'].includes(u.protocol)?u.href:null}catch(e){return null}}
+function setMeta(key,value,property){if(!value)return;let m=document.querySelector((property?'meta[property="':'meta[name="')+key+'"]');if(!m){m=document.createElement('meta');m.setAttribute(property?'property':'name',key);document.head.appendChild(m)}m.content=value}
+function render(p){
+ document.title=(p.seo&&p.seo.title)||p.title+' | DogoPOS';
+ const desc=(p.seo&&p.seo.description)||p.excerpt||'';setMeta('description',desc,false);setMeta('og:title',(p.seo&&p.seo.title)||p.title,true);setMeta('og:description',desc,true);if(p.seo&&p.seo.image){const img=safeUrl(p.seo.image);if(img)setMeta('og:image',img,true)}if(p.seo&&p.seo.canonical){const canonical=safeUrl(p.seo.canonical);if(canonical){let link=document.querySelector('link[rel="canonical"]');if(!link){link=document.createElement('link');link.rel='canonical';document.head.appendChild(link)}link.href=canonical}}
+ let meta=document.querySelector('meta[name="description"]');if(!meta){meta=document.createElement('meta');meta.name='description';document.head.appendChild(meta)}meta.content=desc;
+ const hero=document.createElement('section');hero.className='hero';hero.appendChild(text('div',p.template||'DogoPOS','eyebrow'));hero.appendChild(text('h1',p.title));if(p.excerpt)hero.appendChild(text('p',p.excerpt));root.replaceChildren(hero);
+ (Array.isArray(p.sections)?p.sections:[]).forEach(b=>{
+  const c=b.content||{},sec=document.createElement('section');sec.className='block';
+  if(c.heading)sec.appendChild(text('h2',c.heading));
+  if(c.body)sec.appendChild(text('p',c.body));if(Array.isArray(c.items)&&c.items.length){const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0';c.items.forEach(function(item){const card=document.createElement('article');card.style.cssText='background:#fff;border:1px solid #e2eadf;border-radius:15px;padding:17px';if(item.title||item.label)card.appendChild(text('h3',item.title||item.label));if(item.value)card.appendChild(text('strong',item.value));if(item.body||item.quote)card.appendChild(text('p',item.body||item.quote));grid.appendChild(card)});sec.appendChild(grid)}
+  if(c.image){const src=safeUrl(c.image);if(src){const img=document.createElement('img');img.src=src;img.alt=c.image_alt||c.heading||p.title;img.loading='lazy';sec.appendChild(img)}}
+  if(c.button_url){const href=safeUrl(c.button_url);if(href){const a=text('a',c.button_text||'Learn more','cta');a.href=href;a.rel='noopener';sec.appendChild(a)}}
+  if(!c.heading&&!c.body&&!c.image&&!c.button_url)sec.appendChild(text('p',b.type.replace(/_/g,' ')));
+  root.appendChild(sec);
+ });
+}
+(async()=>{
+ const slug=new URLSearchParams(location.search).get('slug');
+ if(!slug){root.replaceChildren(text('p','Page not found.','state'));return}
+ const {data,error}=await db.from('cms_pages').select('title,slug,template,excerpt,sections,seo,status').eq('slug',slug).eq('status','published').maybeSingle();
+ if(error||!data){root.replaceChildren(text('p','This page is unavailable or has not been published.','state'));return}
+ render(data);
+ const settings=await db.from('cms_site_settings').select('announcement,contact_email,contact_phone,footer_description,header_links,footer_links').eq('id',1).maybeSingle();if(!settings.error&&settings.data){const s=settings.data;if(Array.isArray(s.header_links)&&s.header_links.length){const nav=document.createElement('nav');nav.style.cssText='display:flex;gap:14px;flex-wrap:wrap;padding:12px 20px;justify-content:center;background:#fff;border-bottom:1px solid #e2eadf';s.header_links.forEach(function(item){const href=safeUrl(item.url);if(href){const a=text('a',item.label);a.href=href;a.style.cssText='color:#315b1d;text-decoration:none;font-weight:700';nav.appendChild(a)}});document.querySelector('.top').after(nav)}if(s.announcement){const banner=text('div',s.announcement,'state');banner.style.cssText='padding:10px 18px;background:#eaf5d8;color:#315b1d;text-align:center';document.querySelector('.top').after(banner)}if(s.footer_description)document.querySelector('.foot').textContent=s.footer_description+' · © '+new Date().getFullYear()+' DogoPOS';const contact=[s.contact_email,s.contact_phone].filter(Boolean).join(' · ');if(contact)document.querySelector('.foot').textContent+=' · '+contact;if(Array.isArray(s.footer_links)){s.footer_links.forEach(function(item){const href=safeUrl(item.url);if(href){const a=text('a',item.label);a.href=href;a.rel='noopener';a.style.cssText='margin-right:14px;color:#315b1d';document.querySelector('.foot').appendChild(a)}})}}
+})();
+})();
+</script></body></html>
