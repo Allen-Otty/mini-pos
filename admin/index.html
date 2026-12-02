@@ -824,8 +824,8 @@
     <button class="admin-nav-btn" data-tab="analytics" onclick="switchAdminTab('analytics', this)">
       <i class="fa-solid fa-chart-simple"></i> Analytics
     </button>
-    <button class="admin-nav-btn" data-tab="landing" onclick="switchAdminTab('landing', this); loadLandingCmsInfo(); loadLandingEditor()">
-      <i class="fa-solid fa-pen-ruler"></i> Landing Page
+    <button class="admin-nav-btn" data-tab="website-cms" onclick="switchAdminTab('website-cms', this)">
+      <i class="fa-solid fa-globe"></i> Website CMS
     </button>
     <button class="admin-nav-btn" data-tab="broadcast" onclick="switchAdminTab('broadcast', this)">
       <i class="fa-solid fa-bullhorn"></i> Broadcasts
@@ -854,7 +854,7 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"><a class="btn-secondary" href="../index.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-house"></i> Landing page</a><a class="btn-secondary" href="../dashboard.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-gauge"></i> Dashboard</a><a class="btn-secondary" href="../sell.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-cash-register"></i> Sales / Till</a><a class="btn-secondary" href="../catalog.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-boxes-stacked"></i> Catalogue</a><a class="btn-secondary" href="../customers.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-address-book"></i> Customers</a><a class="btn-secondary" href="../invoices.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-file-invoice"></i> Customer invoices</a><a class="btn-secondary" href="../purchases.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-truck-ramp-box"></i> Purchases & suppliers</a><a class="btn-secondary" href="../inventory.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-warehouse"></i> Inventory control</a><a class="btn-secondary" href="../expenses.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-receipt"></i> Expenses</a><a class="btn-secondary" href="../reports.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-chart-line"></i> Reports</a><a class="btn-secondary" href="../loans.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-hand-holding-dollar"></i> Loans</a><a class="btn-secondary" href="../equity.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-scale-balanced"></i> Equity</a><a class="btn-secondary" href="../fixedassets.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-building"></i> Fixed assets</a><a class="btn-secondary" href="../team.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-users"></i> Team & branches</a><a class="btn-secondary" href="../settings.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-gear"></i> Settings</a><a class="btn-secondary" href="../orders.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-utensils"></i> Restaurant orders</a><a class="btn-secondary" href="../kitchen.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-fire-burner"></i> Kitchen board</a><a class="btn-secondary" href="../tables.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-chair"></i> Tables</a><a class="btn-secondary" href="../bills.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-file-invoice-dollar"></i> Settle bills</a><a class="btn-secondary" href="../download.html" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-download"></i> Downloads (Android / Windows)</a><a class="btn-secondary" href="../index.html?legacy=1" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-clock-rotate-left"></i> Classic app</a></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px;">
           <button class="btn-secondary" onclick="switchAdminTab('subscriptions')"><i class="fa-solid fa-file-invoice"></i> Subscription invoices</button>
-          <button class="btn-secondary" onclick="switchAdminTab('landing'); loadLandingCmsInfo(); loadLandingEditor()"><i class="fa-solid fa-pen-to-square"></i> Edit landing page</button>
+          <button class="btn-secondary" onclick="switchAdminTab('website-cms')"><i class="fa-solid fa-globe"></i> Website CMS</button>
           <button class="btn-secondary" onclick="switchAdminTab('businesses')"><i class="fa-solid fa-store"></i> Plans, limits &amp; feature switches</button>
         </div>
       </div>
@@ -1615,26 +1615,13 @@
     <!-- TAB 10: BROADCAST ANNOUNCEMENTS -->
     <div class="tab-view" id="tab-landing">
       <div class="card" style="padding:18px;">
-        <h3 style="margin:0 0 6px;"><i class="fa-solid fa-pen-ruler"></i> Landing Page Editor</h3>
-        <p class="card-sub" style="margin:0 0 12px;">Tap any text or image in the page below to change it. Add an announcement banner, swap photos, edit links, or hide whole sections. Changes go live when you press <b>Save</b> at the bottom of the editor.</p>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
-          <button class="btn-secondary" onclick="reloadLandingEditor()"><i class="fa-solid fa-rotate"></i> Reload editor</button>
-          <a class="btn-secondary" href="../index.html?cms=edit" style="text-decoration:none; display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-expand"></i> Full screen</a>
-          <a class="btn-secondary" href="../index.html" target="_blank" style="text-decoration:none; display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-arrow-up-right-from-square"></i> View live page</a>
-          <span id="landingDirtyBadge" style="display:none; color:#fbbf24; font-weight:700; font-size:13px;"><i class="fa-solid fa-circle"></i> Unsaved changes</span>
-        </div>
-        <div id="landingCmsInfo" class="card-sub" style="margin-bottom:12px;">Loading…</div>
-        <iframe id="landingEditorFrame" title="Landing page editor" style="width:100%; height:calc(100vh - 300px); min-height:520px; border:1px solid rgba(148,163,184,.35); border-radius:14px; background:#fff;"></iframe>
-        <div style="margin-top:14px;">
-          <button class="btn-secondary" onclick="resetLandingCms()" style="color:#dc2626;"><i class="fa-solid fa-rotate-left"></i> Reset landing page to original</button>
-        </div>
-        <p class="card-sub" style="margin-top:14px;">Prices, plan names and plan bullet points are edited under Settings → Plans, Pricing &amp; Features.</p>
+      <div class="tab-view" id="tab-website-cms">
+      <div class="admin-card" style="padding:18px;">
+        <div id="websiteCmsApp"><p class="card-sub">Loading Website CMS…</p></div>
       </div>
     </div>
 
-    <div class="tab-view" id="tab-broadcast">
-      <div class="admin-card">
-        <div class="card-header-flex">
+ss="card-header-flex">
           <div>
             <h3 class="card-title"><i class="fa-solid fa-bullhorn"></i> Global Broadcast Announcement Banner</h3>
             <p class="card-sub">Publish announcement banners visible across all active merchant POS portals</p>
@@ -1951,7 +1938,7 @@
 <script>
 const SUPABASE_URL = "https://uzwomzkzqrpiumtnniik.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);\nwindow.sb = sb;
 
 let currentAdminId = null;
 let currentIsPrimary = false;
@@ -2062,7 +2049,7 @@ async function tgRemove(id) {
 document.addEventListener('DOMContentLoaded', () => setTimeout(tgLoadLinks, 2500));
 
 function switchAdminTab(tabId, btn) {
-  if (landingDirty && tabId !== 'landing' && !confirm('You have unsaved landing page changes. Leave this tab and lose them?')) return;
+  
   document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
   const target = document.getElementById('tab-' + tabId);
