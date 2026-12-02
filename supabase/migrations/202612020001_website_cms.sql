@@ -57,3 +57,10 @@ with check (bucket_id='landing-assets' and name like 'cms/%' and public.is_platf
 drop policy if exists cms_media_admin_delete on storage.objects;
 create policy cms_media_admin_delete on storage.objects for delete to authenticated
 using (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin());
+
+drop policy if exists cms_media_admin_select on storage.objects;
+create policy cms_media_admin_select on storage.objects for select to authenticated
+using (bucket_id='landing-assets' and name like 'cms/%' and public.is_platform_admin());
+alter table public.cms_site_settings
+ add column if not exists header_links jsonb not null default '[]'::jsonb,
+ add column if not exists footer_links jsonb not null default '[]'::jsonb;
