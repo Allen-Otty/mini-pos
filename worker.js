@@ -7,24 +7,7 @@ const SEO = {
     image: ORIGIN + "/icons/icon-512.png",
     type: "WebSite"
   },
-  "/pos-system-kenya/": {
-    title: "POS System Kenya | DogoPOS Sales & Business Management",
-    description: "Explore DogoPOS, a point of sale system for Kenyan shops and SMEs. Record sales, manage stock, track staff and understand business performance on web and Android.",
-    image: ORIGIN + "/icons/icon-512.png",
-    type: "SoftwareApplication"
-  },
-  "/inventory-management-kenya/": {
-    title: "Inventory Management Software Kenya | DogoPOS",
-    description: "Track stock, product prices, restocking and low-stock levels with DogoPOS inventory management software for Kenyan retailers, wholesalers and growing businesses.",
-    image: ORIGIN + "/icons/icon-512.png",
-    type: "SoftwareApplication"
-  },
-  "/restaurant-pos-kenya/": {
-    title: "Restaurant POS System Kenya | DogoPOS",
-    description: "Manage restaurant orders, sales, kitchen workflows and business reports with DogoPOS. A practical POS platform for restaurants and hospitality businesses in Kenya.",
-    image: ORIGIN + "/icons/icon-512.png",
-    type: "SoftwareApplication"
-  }
+  // Dedicated landing pages carry their own page-specific metadata and schema.
 };
 
 const PRIVATE_PATHS = [
@@ -104,7 +87,7 @@ export default {
     }
 
     response = addSecurityHeaders(response);
-    const meta = SEO[url.pathname] || SEO[path];
+    const meta = url.pathname === "/" ? SEO["/"] : null;
     const contentType = response.headers.get("content-type") || "";
     if (!meta || !contentType.includes("text/html") || request.method === "HEAD") return response;
 
