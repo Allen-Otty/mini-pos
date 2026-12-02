@@ -1,7 +1,17 @@
 {
-  // Dogo POS is a static site (HTML + JS talking to Supabase), so Cloudflare just serves the files.
+  // Dogo POS static assets are served by Cloudflare Workers.
   "name": "dogopos",
   "compatibility_date": "2026-10-01",
+  "routes": [
+    {
+      "pattern": "dogopos.co.ke",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.dogopos.co.ke",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./",
     "not_found_handling": "single-page-application"
