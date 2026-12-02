@@ -1,19 +1,17 @@
 {
-  // Dogo POS static assets are served by Cloudflare Workers.
+  // DogoPOS is served as Cloudflare Worker static assets with a small edge
+  // handler for canonical redirects, security headers, and crawlable metadata.
   "name": "dogopos",
+  "main": "./worker.js",
   "compatibility_date": "2026-10-01",
   "routes": [
-    {
-      "pattern": "dogopos.co.ke",
-      "custom_domain": true
-    },
-    {
-      "pattern": "www.dogopos.co.ke",
-      "custom_domain": true
-    }
+    { "pattern": "dogopos.co.ke", "custom_domain": true },
+    { "pattern": "www.dogopos.co.ke", "custom_domain": true }
   ],
   "assets": {
     "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": true,
     "not_found_handling": "single-page-application"
   }
 }
