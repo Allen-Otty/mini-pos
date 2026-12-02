@@ -124,7 +124,7 @@ public class AppUpdaterPlugin extends Plugin {
     @Override
     public void handleOnResume() {
         super.handleOnResume();
-        if (pendingInstallerUri != null) launchInstallerOrSettings();
+        if (pendingInstallerUri != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getContext().getPackageManager().canRequestPackageInstalls())) launchInstallerOrSettings();
     }
 
     private void notifyUser(String message) {
