@@ -772,8 +772,11 @@
     const tabs = document.querySelectorAll('.settings-tab-btn');
     const panes = document.querySelectorAll('.settings-tab-pane');
 
+    const settingsFeatures={'tab-receipt':'receiptCustomisation','tab-mpesa':'mpesaStk','tab-etims':'etims'};
     tabs.forEach(btn => {
       btn.addEventListener('click', () => {
+        const feature=settingsFeatures[btn.dataset.tab];
+        if (feature && !ctx.hasFeature(feature)) return toast('This setting is not included in your subscription.');
         tabs.forEach(t => t.classList.remove('is-active'));
         panes.forEach(p => p.classList.remove('is-active'));
 
@@ -935,6 +938,7 @@
     updateReceiptPreview();
 
     $('btnSaveReceiptSettings').onclick = async () => {
+      if (!ctx.hasFeature('receiptCustomisation')) return toast('Receipt customisation requires an upgrade.');
       const updates = {
         receipt_phone: $('setReceiptPhone').value.trim(),
         receipt_footer: $('setReceiptFooter').value.trim() || 'Thank you for your business!',
@@ -960,6 +964,7 @@
 
     // Calls the mpesa-settings edge function and unwraps its error message.
     const mpesaCall = async (body) => {
+      if (!ctx.hasFeature('mpesaStk')) return {error:'Digital payments require an upgraded plan.'};
       const { data, error } = await sb.functions.invoke('mpesa-settings', { body });
       if (error) {
         let msg = error.message || 'Request failed';
@@ -1001,6 +1006,7 @@
 
     $('pochiNumber').value = b.pochi_number || '';
     const savePochi = async (num) => {
+      if (num && !ctx.hasFeature('mpesaStk')) return toast('Digital payments require an upgrade.');
       const { error } = await sb.from('businesses').update({ pochi_number: num || null }).eq('id', ctx.businessId);
       if (error) return toast('Could not save Pochi: ' + error.message);
       b.pochi_number = num || null;

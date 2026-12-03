@@ -2444,7 +2444,13 @@ async function approveSubscriptionPayment(claimId) {
   // transaction as this update, so "approved" and "actually on the plan" can't drift.
   const { data: claim, error: fetchErr } = await sb.from('subscription_claims').select('*').eq('id', claimId).maybeSingle();
   if (fetchErr || !claim) return showToast('Could not load that claim: ' + (fetchErr ? fetchErr.message : 'not found'));
-  const { error } = await sb.from('subscription_claims').update({ status: 'approved' }).eq('id', claimId);
+  const entered = prompt('Enter the actual KES amount verified on the platform M-Pesa statement (not the claimed amount):');
+  if (entered === null) return;
+  const amount = Number(entered);
+  if (!Number.isFinite(amount) || amount <= 0 || amount < Number(claim.amount)) return showToast('Verified payment must cover the subscription price.');
+  const reference = prompt('Enter the statement verification reference or review note:');
+  if (!reference || !reference.trim()) return;
+  const { error } = await sb.from('subscription_claims').update({ status: 'approved', verified_amount: amount, reviewer_note: reference.trim() }).eq('id', claimId);
   if (error) return showToast('Could not approve: ' + error.message);
   const bizName = (allBusinessesCache.find(b => b.id === claim.business_id) || {}).name || claim.business_id;
   showToast(`Subscription approved for ${bizName}! Plan activated.`);

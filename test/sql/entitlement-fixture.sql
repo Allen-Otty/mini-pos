@@ -8,7 +8,7 @@ create function auth.role() returns text language sql stable as $$ select coales
 create table auth.users(id uuid primary key);
 create table public.businesses(id uuid primary key,owner_id uuid,active boolean default true,subscription_plan text default 'Free',subscription_status text default 'free',subscription_started_at timestamptz,subscription_renews_at timestamptz,extra_tellers int default 0,extra_branches int default 0,extra_products int default 0,feature_overrides jsonb default '{}');
 create table public.profiles(id uuid primary key,business_id uuid,role text,active boolean default true);
-create function public.current_business_id() returns uuid language sql stable as $$ select business_id from public.profiles where id=auth.uid() $$;
+create function public.current_business_id() returns uuid language sql stable security definer set search_path=pg_catalog,public as $$ select business_id from public.profiles where id=auth.uid() $$;
 create function public.is_platform_admin() returns boolean language sql stable as $$ select coalesce(current_setting('fixture.platform',true)='yes',false) $$;
 create table public.plan_definitions(plan text primary key,active boolean default true,price_monthly numeric,price_yearly numeric,max_tellers int,max_branches int,max_products int,flags jsonb);
 insert into public.plan_definitions values

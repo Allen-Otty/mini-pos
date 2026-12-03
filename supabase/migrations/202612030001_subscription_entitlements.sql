@@ -43,7 +43,7 @@ begin
  end if;
  s:=public.resolve_business_entitlements(p.business_id);
  -- Staff lose operational access when team access is disabled. Owner remains able to resolve billing.
- if p.id is distinct from (select owner_id from public.businesses where id=p.business_id) and
+ if (s->'allowed') = 'true'::jsonb and p.id is distinct from (select owner_id from public.businesses where id=p.business_id) and
     ((s->'flags'->'teamAccounts') is distinct from 'true'::jsonb or
      ((s->>'max_tellers') is not null and (select count(*) from public.profiles q where q.business_id=p.business_id and q.active=true and q.id<=p.id and q.id is distinct from (select owner_id from public.businesses where id=p.business_id))>(s->>'max_tellers')::bigint)) then
   s:=s || jsonb_build_object('allowed',false,'reason','staff_not_entitled','flags','{}'::jsonb);
@@ -95,7 +95,7 @@ begin
  if auth.uid() is null and auth.role() is distinct from 'service_role' then return case when tg_op='DELETE' then old else new end; end if;
  perform public.assert_business_entitlement(bid,feature);
  if tg_table_name in ('stock_transfers','stock_transfer_items') then perform public.assert_business_entitlement(bid,'multiBranch'); end if;
- if tg_table_name='sales' and tg_op='INSERT' then
+ if tg_table_name='sales' and (tg_op='INSERT' or (tg_op='UPDATE' and (v->>'payment_method') is distinct from (to_jsonb(old)->>'payment_method'))) then
   method:=lower(coalesce(v->>'payment_method','cash'));
   perform public.assert_business_entitlement(bid,case when method='cash' then 'cashSales' else 'mpesaStk' end);
  end if;
@@ -167,28 +167,36 @@ create trigger trg_enforce_product_limit before insert on public.products for ea
 -- Manual payment claims: a tenant can only submit a pending claim. Quote price is
 -- server-owned; approval is an explicit platform-admin attestation of actual payment.
 -- Serialise receipt use across the manual and automated paths.
+alter table public.subscription_claims add column if not exists verified_amount numeric;
+alter table public.subscription_claims add column if not exists catalog_quote boolean not null default false;
 create or replace function public.guard_subscription_claim()
 returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
 declare d public.plan_definitions; code text;
 begin
  if tg_op='INSERT' then
-  if auth.uid() is null or not exists(select 1 from public.profiles where id=auth.uid() and business_id=new.business_id and role='admin' and active=true) then
+  if auth.uid() is null or not exists(select 1 from public.profiles p join public.businesses b on b.id=p.business_id where p.id=auth.uid() and p.business_id=new.business_id and p.role='admin' and p.active=true and b.owner_id=p.id and b.active=true) then
    raise exception 'Only the business owner may submit a claim' using errcode='42501'; end if;
   select * into d from public.plan_definitions where plan=new.plan and active=true and plan<>'Free';
   if not found or new.billing not in ('monthly','yearly') then raise exception 'Invalid subscription selection'; end if;
   new.amount:=case when new.billing='yearly' then d.price_yearly else d.price_monthly end;
   if new.amount<=0 then raise exception 'Invalid catalog price'; end if;
   new.status:='pending'; new.submitted_by:=auth.uid(); new.reviewed_at:=null;
-  new.reviewer_note:=null; new.created_at:=now();
+  new.reviewer_note:=null; new.verified_amount:=null; new.catalog_quote:=true; new.created_at:=now();
   new.mpesa_code:=upper(btrim(new.mpesa_code));
   if new.mpesa_code is null or new.mpesa_code !~ '^[A-Z0-9]{6,40}$' then raise exception 'Invalid receipt'; end if;
  else
   if not public.is_platform_admin() then raise exception 'Platform review required' using errcode='42501'; end if;
   if old.status<>'pending' or new.status not in ('approved','rejected') or
-     (to_jsonb(new)-array['status','reviewer_note','reviewed_at']) is distinct from (to_jsonb(old)-array['status','reviewer_note','reviewed_at']) then
+     (to_jsonb(new)-array['status','reviewer_note','reviewed_at','verified_amount']) is distinct from (to_jsonb(old)-array['status','reviewer_note','reviewed_at','verified_amount']) then
    raise exception 'Claim is immutable after submission or review' using errcode='42501'; end if;
   if new.status='approved' then
    if new.amount is null or new.amount<=0 or new.plan not in ('Core','Control','Core Group','Control Group') or new.billing not in ('monthly','yearly') then raise exception 'Invalid legacy claim; reconcile manually'; end if;
+   select * into d from public.plan_definitions where plan=new.plan;
+   if not found or new.verified_amount is null or new.verified_amount::text in ('NaN','Infinity','-Infinity')
+      or new.verified_amount<new.amount or (not new.catalog_quote and new.verified_amount<case when new.billing='yearly' then d.price_yearly else d.price_monthly end)
+      or nullif(btrim(new.reviewer_note),'') is null then
+    raise exception 'Verified amount and statement reference required' using errcode='42501';
+   end if;
    perform 1 from public.businesses where id=new.business_id for update;
    code:=upper(btrim(new.mpesa_code));
    perform pg_advisory_xact_lock(hashtextextended('subscription-receipt:'||code,0));
@@ -208,7 +216,7 @@ returns trigger language plpgsql security definer set search_path=pg_catalog,pub
 declare code text;
 begin
  if tg_op='INSERT' then
-  if new.status is distinct from 'pending' or not exists (
+  if new.status is distinct from 'pending' or new.amount_paid is not null or new.mpesa_receipt is not null or new.applied_at is not null or not exists (
     select 1 from public.plan_definitions d where d.plan=new.plan and d.active=true and d.plan<>'Free'
       and new.billing in ('monthly','yearly') and new.amount_expected>0
       and new.amount_expected=case when new.billing='yearly' then d.price_yearly else d.price_monthly end
@@ -218,7 +226,8 @@ begin
  if (to_jsonb(new)->'business_id',to_jsonb(new)->'plan',to_jsonb(new)->'billing',to_jsonb(new)->'amount_expected')
      is distinct from (to_jsonb(old)->'business_id',to_jsonb(old)->'plan',to_jsonb(old)->'billing',to_jsonb(old)->'amount_expected') then
    raise exception 'Subscription quote is immutable'; end if;
- if old.status='paid' and new.status is distinct from 'paid' then raise exception 'Paid payment cannot be reopened'; end if;
+ if new.env is distinct from old.env then raise exception 'Payment environment is immutable'; end if;
+ if old.status='paid' and (new.status is distinct from 'paid' or new.amount_paid is distinct from old.amount_paid or new.mpesa_receipt is distinct from old.mpesa_receipt or new.applied_at is distinct from old.applied_at) then raise exception 'Paid payment cannot be reopened or altered'; end if;
  if new.status in ('paid','underpaid') and old.status is distinct from new.status and new.mpesa_receipt is not null then
   code:=upper(btrim(new.mpesa_receipt));
   if code='' then raise exception 'Empty receipt'; end if;
@@ -228,7 +237,7 @@ begin
    raise exception 'Duplicate subscription receipt'; end if;
   new.mpesa_receipt:=code;
  end if;
- if new.status='paid' and old.status is distinct from 'paid' and (new.amount_paid is null or new.amount_paid<new.amount_expected or new.mpesa_receipt is null) then
+ if new.status='paid' and old.status is distinct from 'paid' and (new.env<>'production' or new.amount_paid is null or new.amount_paid::text in ('NaN','Infinity','-Infinity') or new.amount_paid<new.amount_expected or new.mpesa_receipt is null) then
   raise exception 'Verified full payment and receipt required';
  end if;
  return new;
@@ -257,7 +266,7 @@ create trigger trg_guard_pending_subscription before insert or update on public.
 
 -- Replace legacy trial logic with a single-use, catalog-validated owner operation.
 create or replace function public.start_free_trial(p_plan text) returns jsonb
-language plpgsql security definer set search_path=pg_catalog,public as $
+language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b public.businesses; bid uuid;
 begin
  select business_id into bid from public.profiles where id=auth.uid() and role='admin' and active=true;
@@ -271,7 +280,7 @@ begin
  update public.businesses set subscription_plan=p_plan,subscription_status='trial',
    subscription_started_at=now(),subscription_renews_at=now()+interval '7 days' where id=bid;
  return public.current_entitlements();
-end $;
+end $$;
 revoke all on function public.start_free_trial(text) from public,anon;
 grant execute on function public.start_free_trial(text) to authenticated;
 
@@ -281,5 +290,89 @@ create policy claims_super_admin_update on public.subscription_claims for update
  using(public.is_platform_admin()) with check(public.is_platform_admin());
 drop policy if exists claims_super_admin_select_all on public.subscription_claims;
 create policy claims_super_admin_select_all on public.subscription_claims for select to authenticated using(public.is_platform_admin());
+
+-- Reinstall approval transition explicitly: old production definitions may differ.
+create or replace function public.apply_subscription_claim() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if new.status='approved' and old.status='pending' then
+  update public.businesses set subscription_plan=new.plan,subscription_status='active',
+   subscription_started_at=coalesce(subscription_started_at,now()),
+   subscription_renews_at=(case when subscription_plan=new.plan and subscription_renews_at>now() then subscription_renews_at else now() end)
+     +case when new.billing='yearly' then interval '365 days' else interval '30 days' end
+  where id=new.business_id;
+  new.reviewed_at:=now();
+ elsif new.status='rejected' and old.status='pending' then new.reviewed_at:=now();
+ end if;
+ return new;
+end $$;
+revoke all on function public.apply_subscription_claim() from public,anon,authenticated;
+drop trigger if exists trg_apply_subscription_claim on public.subscription_claims;
+create trigger trg_apply_subscription_claim before update on public.subscription_claims for each row execute function public.apply_subscription_claim();
+
+-- A pending signup may revert to Free before a payment attempt; after an attempt,
+-- support must reconcile it rather than risk a late callback reopening the plan.
+create or replace function public.cancel_pending_plan() returns jsonb
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare b public.businesses;
+begin
+ select x.* into b from public.businesses x join public.profiles p on p.business_id=x.id
+ where p.id=auth.uid() and p.role='admin' and p.active=true and x.owner_id=p.id and x.active=true for update of x;
+ if not found or b.pending_plan is null or coalesce(b.subscription_plan,'Free')<>'Free' then
+  raise exception 'No cancellable pending signup' using errcode='42501'; end if;
+ if exists(select 1 from public.subscription_payments where business_id=b.id)
+    or exists(select 1 from public.subscription_claims where business_id=b.id and status<>'rejected') then
+  raise exception 'Payment attempt exists; contact support for reconciliation' using errcode='42501'; end if;
+ update public.businesses set pending_plan=null,pending_billing=null where id=b.id;
+ return public.current_entitlements();
+end $$;
+revoke all on function public.cancel_pending_plan() from public,anon;
+grant execute on function public.cancel_pending_plan() to authenticated;
+
+-- Feature-bound reads for dedicated premium tables only. Base sales and product
+-- history remain readable under existing tenant RLS; reports derived from them
+-- cannot be made secret by hiding a button.
+create or replace function public.has_current_entitlement(p_feature text) returns boolean
+language sql stable security definer set search_path=pg_catalog,public as $$
+ select coalesce(public.is_platform_admin(),false) or exists(
+  select 1 from public.current_entitlements() s where s->'allowed'='true'::jsonb and s->'flags'->p_feature='true'::jsonb)
+$$;
+revoke all on function public.has_current_entitlement(text) from public,anon;
+grant execute on function public.has_current_entitlement(text) to authenticated;
+do $$
+declare m record;
+begin
+ for m in select * from (values
+ ('customer_invoices','invoicing'),('customer_invoice_items','invoicing'),('customer_invoice_payments','invoicing'),
+ ('suppliers','purchasesSuppliers'),('purchase_orders','purchasesSuppliers'),('supplier_payments','purchasesSuppliers'),
+ ('stock_counts','inventoryControl'),('stock_count_items','inventoryControl'),
+ ('stock_transfers','inventoryControl'),('stock_transfer_items','inventoryControl'),
+ ('kitchen_tickets','restaurantKitchen'),('tables','restaurantKitchen'),('shift_sessions','shifts')
+ ) as x(tbl,flag) loop
+  execute format('alter table public.%I enable row level security',m.tbl);
+  execute format('drop policy if exists entitlement_feature_read on public.%I',m.tbl);
+  execute format('create policy entitlement_feature_read on public.%I as restrictive for select to authenticated using ((select public.has_current_entitlement(%L)))',m.tbl,m.flag);
+ end loop;
+end $$;
+
+-- The application cannot change paid receipt settings or Pochi configuration
+-- directly through REST when its entitlement is absent. Internal billing writes
+-- and platform maintenance are not customer settings changes.
+create or replace function public.guard_business_feature_settings() returns trigger
+language plpgsql set search_path=pg_catalog,public as $$
+declare a jsonb:=to_jsonb(old); b jsonb:=to_jsonb(new); k text;
+begin
+ if current_user not in ('authenticated','anon') or public.is_platform_admin() then return new; end if;
+ foreach k in array array['receipt_phone','receipt_footer','receipt_show_logo','receipt_show_vat_breakdown'] loop
+  if a->k is distinct from b->k and not public.has_current_entitlement('receiptCustomisation') then
+   raise exception 'ENTITLEMENT_DENIED: receipt customisation' using errcode='42501'; end if;
+ end loop;
+ if a->'pochi_number' is distinct from b->'pochi_number' and nullif(b->>'pochi_number','') is not null and not public.has_current_entitlement('mpesaStk') then
+  raise exception 'ENTITLEMENT_DENIED: digital payments' using errcode='42501'; end if;
+ return new;
+end $$;
+revoke all on function public.guard_business_feature_settings() from public,anon,authenticated;
+drop trigger if exists trg_guard_business_feature_settings on public.businesses;
+create trigger trg_guard_business_feature_settings before update on public.businesses for each row execute function public.guard_business_feature_settings();
 
 commit;

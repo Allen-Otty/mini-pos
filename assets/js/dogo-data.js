@@ -375,6 +375,7 @@
 
   // Download rows (array of arrays) as a CSV file.
   function downloadCSV(filename, rows) {
+    if (verifiedEntitlements?.allowed !== true || verifiedEntitlements.flags?.csvExport !== true) { toast('CSV export is not included in your subscription.'); return; }
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
