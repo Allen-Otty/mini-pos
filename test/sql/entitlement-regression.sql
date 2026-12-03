@@ -69,11 +69,29 @@ end $$;
 -- Real authenticated role, restrictive policy in addition to tenant policy.
 grant usage on schema auth to authenticated;
 grant select on public.customer_invoices to authenticated;
+grant select,update on public.businesses,public.profiles to authenticated;
+grant insert on public.profiles to authenticated;
 create policy fixture_invoice_own on public.customer_invoices for select to authenticated using(business_id=public.current_business_id());
 set local role authenticated;
 do $$ begin
  if exists(select 1 from public.customer_invoices) then raise exception 'disabled invoice read bypass'; end if;
  if has_function_privilege(current_user,'public.apply_subscription_payment(text,text,numeric,text)','EXECUTE') then raise exception 'client payment apply grant'; end if;
+ begin
+  update public.businesses set subscription_plan='Control Group' where id='00000000-0000-0000-0000-000000000001';
+  raise exception 'direct plan upgrade bypass';
+ exception when insufficient_privilege then null; end;
+ begin
+  update public.businesses set owner_id=gen_random_uuid() where id='00000000-0000-0000-0000-000000000001';
+  raise exception 'ownership bypass';
+ exception when insufficient_privilege then null; end;
+ begin
+  update public.profiles set business_id=gen_random_uuid() where id=auth.uid();
+  raise exception 'membership bypass';
+ exception when insufficient_privilege then null; end;
+ begin
+  insert into public.profiles values(gen_random_uuid(),'00000000-0000-0000-0000-000000000001','admin',true);
+  raise exception 'admin provisioning bypass';
+ exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 rollback;

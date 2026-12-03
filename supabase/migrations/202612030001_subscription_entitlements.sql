@@ -126,6 +126,9 @@ create or replace function public.enforce_team_limit()
 returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
 declare s jsonb; n bigint; lim bigint; owner uuid;
 begin
+ if tg_op='UPDATE' and new.business_id is distinct from old.business_id and auth.uid() is not null and not public.is_platform_admin() then
+  raise exception 'ENTITLEMENT_DENIED: profile tenant cannot change' using errcode='42501';
+ end if;
  if new.business_id is null or new.active is false then return new; end if;
  select owner_id into owner from public.businesses where id=new.business_id;
  if new.id=owner and new.role='admin' then return new; end if;
@@ -179,7 +182,7 @@ begin
   select * into d from public.plan_definitions where plan=new.plan and active=true and plan<>'Free';
   if not found or new.billing not in ('monthly','yearly') then raise exception 'Invalid subscription selection'; end if;
   new.amount:=case when new.billing='yearly' then d.price_yearly else d.price_monthly end;
-  if new.amount<=0 then raise exception 'Invalid catalog price'; end if;
+  if new.amount is null or new.amount<=0 or new.amount::text in ('NaN','Infinity','-Infinity') then raise exception 'Invalid catalog price'; end if;
   new.status:='pending'; new.submitted_by:=auth.uid(); new.reviewed_at:=null;
   new.reviewer_note:=null; new.verified_amount:=null; new.catalog_quote:=true; new.created_at:=now();
   new.mpesa_code:=upper(btrim(new.mpesa_code));
@@ -190,7 +193,7 @@ begin
      (to_jsonb(new)-array['status','reviewer_note','reviewed_at','verified_amount']) is distinct from (to_jsonb(old)-array['status','reviewer_note','reviewed_at','verified_amount']) then
    raise exception 'Claim is immutable after submission or review' using errcode='42501'; end if;
   if new.status='approved' then
-   if new.amount is null or new.amount<=0 or new.plan not in ('Core','Control','Core Group','Control Group') or new.billing not in ('monthly','yearly') then raise exception 'Invalid legacy claim; reconcile manually'; end if;
+   if new.amount is null or new.amount<=0 or new.amount::text in ('NaN','Infinity','-Infinity') or new.plan not in ('Core','Control','Core Group','Control Group') or new.billing not in ('monthly','yearly') then raise exception 'Invalid legacy claim; reconcile manually'; end if;
    select * into d from public.plan_definitions where plan=new.plan;
    if not found or new.verified_amount is null or new.verified_amount::text in ('NaN','Infinity','-Infinity')
       or new.verified_amount<new.amount or (not new.catalog_quote and new.verified_amount<case when new.billing='yearly' then d.price_yearly else d.price_monthly end)
@@ -216,6 +219,10 @@ returns trigger language plpgsql security definer set search_path=pg_catalog,pub
 declare code text;
 begin
  if tg_op='INSERT' then
+  -- Serialize quote creation against pending-plan cancellation and tenant changes.
+  perform 1 from public.businesses where id=new.business_id and active=true for update;
+  if not found then raise exception 'Inactive or missing business'; end if;
+  if new.amount_expected::text in ('NaN','Infinity','-Infinity') then raise exception 'Invalid catalog price'; end if;
   if new.status is distinct from 'pending' or new.amount_paid is not null or new.mpesa_receipt is not null or new.applied_at is not null or not exists (
     select 1 from public.plan_definitions d where d.plan=new.plan and d.active=true and d.plan<>'Free'
       and new.billing in ('monthly','yearly') and new.amount_expected>0
@@ -374,5 +381,79 @@ end $$;
 revoke all on function public.guard_business_feature_settings() from public,anon,authenticated;
 drop trigger if exists trg_guard_business_feature_settings on public.businesses;
 create trigger trg_guard_business_feature_settings before update on public.businesses for each row execute function public.guard_business_feature_settings();
+
+-- Reinstall the protected billing-field boundary on the actual target table.
+-- SECURITY INVOKER is required: trusted definer RPCs and service operations can
+-- perform billing transitions; a direct authenticated UPDATE cannot.
+create or replace function public.guard_business_subscription() returns trigger
+language plpgsql set search_path=pg_catalog,public as $$
+declare a jsonb; b jsonb; k text;
+begin
+ if current_user not in ('authenticated','anon') or public.is_platform_admin() then return new; end if;
+ if tg_op='INSERT' then
+  if auth.uid() is null or new.owner_id is distinct from auth.uid() then
+   raise exception 'ENTITLEMENT_DENIED: invalid owner' using errcode='42501'; end if;
+  new.subscription_plan:='Free'; new.subscription_status:='free';
+  new.subscription_started_at:=null; new.subscription_renews_at:=null;
+  new.extra_tellers:=0; new.extra_branches:=0; new.extra_products:=0;
+  new.feature_overrides:='{}'::jsonb; new.active:=true;
+  new.pending_plan:=null; new.pending_billing:=null;
+  -- Suspended columns exist on some, but not all, captured schemas.
+  new:=jsonb_populate_record(new,'{"suspended_reason":null,"suspended_at":null}');
+  return new;
+ end if;
+ a:=to_jsonb(old); b:=to_jsonb(new);
+ foreach k in array array['id','owner_id','subscription_plan','subscription_status','subscription_started_at',
+ 'subscription_renews_at','extra_tellers','extra_branches','extra_products','feature_overrides',
+ 'active','pending_plan','pending_billing','suspended_reason','suspended_at'] loop
+  if a->k is distinct from b->k then
+   raise exception 'ENTITLEMENT_DENIED: protected business field %',k using errcode='42501'; end if;
+ end loop;
+ return new;
+end $$;
+revoke all on function public.guard_business_subscription() from public,anon,authenticated;
+drop trigger if exists trg_guard_business_subscription on public.businesses;
+create trigger trg_guard_business_subscription before insert or update on public.businesses for each row execute function public.guard_business_subscription();
+
+create or replace function public.is_current_business_owner(p_business uuid) returns boolean
+language sql stable security definer set search_path=pg_catalog,public as $$
+ select exists(select 1 from public.businesses where id=p_business and owner_id=auth.uid() and active=true)
+$$;
+revoke all on function public.is_current_business_owner(uuid) from public,anon;
+grant execute on function public.is_current_business_owner(uuid) to authenticated;
+
+-- Protect membership even if a legacy profile policy allows direct self updates.
+-- New staff identities must be provisioned through the authenticated service
+-- function; direct owner bootstrap may only bind the actual owner to their tenant.
+create or replace function public.guard_profile_membership() returns trigger
+language plpgsql set search_path=pg_catalog,public as $$
+declare s jsonb;
+begin
+ if current_user not in ('authenticated','anon') or public.is_platform_admin() then return new; end if;
+ if tg_op='INSERT' then
+  if new.id is distinct from auth.uid() or new.role is distinct from 'admin' or new.active is distinct from true
+     or not public.is_current_business_owner(new.business_id) then
+   raise exception 'ENTITLEMENT_DENIED: use authorized account provisioning' using errcode='42501'; end if;
+  return new;
+ end if;
+ if new.id is distinct from old.id or new.business_id is distinct from old.business_id then
+  raise exception 'ENTITLEMENT_DENIED: immutable profile membership' using errcode='42501'; end if;
+ if new.role is distinct from old.role or new.active is distinct from old.active
+    or (to_jsonb(new)->'branch_id') is distinct from (to_jsonb(old)->'branch_id') then
+  s:=public.current_entitlements();
+  if s->'allowed' is distinct from 'true'::jsonb or s->>'role'<>'admin'
+    or s->>'business_id' is distinct from old.business_id::text
+    or not public.is_current_business_owner(old.business_id) then
+   raise exception 'ENTITLEMENT_DENIED: owner authorization required' using errcode='42501'; end if;
+  if new.role='admin' and old.role is distinct from 'admin' then
+   raise exception 'ENTITLEMENT_DENIED: platform admin promotion required' using errcode='42501'; end if;
+  if old.id=auth.uid() and (new.role is distinct from old.role or new.active is distinct from old.active) then
+   raise exception 'ENTITLEMENT_DENIED: owner role and status are protected' using errcode='42501'; end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.guard_profile_membership() from public,anon,authenticated;
+drop trigger if exists aaa_guard_profile_membership on public.profiles;
+create trigger aaa_guard_profile_membership before insert or update on public.profiles for each row execute function public.guard_profile_membership();
 
 commit;
