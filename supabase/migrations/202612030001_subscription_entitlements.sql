@@ -94,6 +94,7 @@ begin
  -- Maintenance statements without a JWT are not application requests.
  if auth.uid() is null and auth.role() is distinct from 'service_role' then return case when tg_op='DELETE' then old else new end; end if;
  perform public.assert_business_entitlement(bid,feature);
+ if tg_table_name in ('stock_transfers','stock_transfer_items') then perform public.assert_business_entitlement(bid,'multiBranch'); end if;
  if tg_table_name='sales' and tg_op='INSERT' then
   method:=lower(coalesce(v->>'payment_method','cash'));
   perform public.assert_business_entitlement(bid,case when method='cash' then 'cashSales' else 'mpesaStk' end);
@@ -156,6 +157,12 @@ begin
  return new;
 end $$;
 revoke all on function public.enforce_team_limit(),public.enforce_branch_limit(),public.enforce_product_limit() from public,anon,authenticated;
+drop trigger if exists trg_enforce_team_limit on public.profiles;
+create trigger trg_enforce_team_limit before insert or update of role,active,business_id on public.profiles for each row execute function public.enforce_team_limit();
+drop trigger if exists trg_enforce_branch_limit on public.branches;
+create trigger trg_enforce_branch_limit before insert or update of active,business_id on public.branches for each row execute function public.enforce_branch_limit();
+drop trigger if exists trg_enforce_product_limit on public.products;
+create trigger trg_enforce_product_limit before insert on public.products for each row execute function public.enforce_product_limit();
 
 -- Manual payment claims: a tenant can only submit a pending claim. Quote price is
 -- server-owned; approval is an explicit platform-admin attestation of actual payment.

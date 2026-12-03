@@ -19,9 +19,13 @@ test('HTTP integration: tenant isolation, authorization, validation, callbacks a
   globalThis.fetch=async (url,opts={})=>{
     if(!String(url).startsWith('https://fixture.invalid/')) throw Error('Unexpected outbound network call');
     const token=opts.headers.Authorization?.split(' ')[1];
-    const id=token==='a'?'a':token==='b'?'b':token==='platform'?'platform':token==='inactive'?'inactive':null;
+    const id=token==='a'?'a':token==='b'?'b':token==='platform'?'platform':['inactive','free','expired','unavailable','wrongtenant','wronguser'].includes(token)?token:null;
     if(String(url).endsWith('/auth/v1/user')) return Response.json({id},{status:id?200:401});
     if(String(url).includes('/rpc/is_platform_admin')) return Response.json(id==='platform');
+    if(String(url).includes('/rpc/current_entitlements')) {
+      if(id==='unavailable') return Response.json({error:'unavailable'},{status:503});
+      return Response.json({allowed:id!=='expired',business_id:id==='b'||id==='wrongtenant'?'B':'A',user_id:id==='wronguser'?'other':id,flags:{mpesaStk:id!=='free',scanInvoice:id!=='free'}});
+    }
     if(String(url).includes('/profiles?')) return Response.json([{id,role:'admin',business_id:id==='b'?'B':'A',active:id!=='inactive'}]);
     if(String(url).includes('/businesses?')) return Response.json([{id:id==='b'?'B':'A',active:true}]);
     throw Error('Unexpected mock path');
@@ -45,6 +49,10 @@ test('HTTP integration: tenant isolation, authorization, validation, callbacks a
     assert.equal((await call(api+'/config/paystack','a',{enabled:false})).status,403);
     assert.equal((await call(api+'/config/paystack','platform',{is_production:false})).status,400);
     assert.equal((await call(api+'/initiate','a',{gateway:'paystack',amount:'NaN'})).status,400);
+    for (const id of ['free','expired','wrongtenant','wronguser']) {
+      assert.equal((await call(api+'/initiate',id,{gateway:'paystack',amount:100})).status,403,id);
+    }
+    assert.equal((await call(api+'/initiate','unavailable',{gateway:'paystack',amount:100})).status,503);
     assert.equal((await call(api+'/initiate','a',{gateway:'airtel',amount:100})).status,503);
     const p=createPaymentRequest({gateway:'paystack',amount:100,metadata:{business_id:'A'}});
     updatePaymentRequest(p.id,{status:'success',receipt_reference:'fixture'});
