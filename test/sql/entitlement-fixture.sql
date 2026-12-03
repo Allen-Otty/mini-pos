@@ -29,4 +29,5 @@ end $$;
 create table public.subscription_claims(id uuid primary key default gen_random_uuid(),business_id uuid,submitted_by uuid,plan text,billing text,branches int default 1,amount numeric,phone text,mpesa_code text,status text default 'pending',reviewer_note text,reviewed_at timestamptz,created_at timestamptz default now());
 alter table public.subscription_claims enable row level security;
 create table public.audit_log(business_id uuid,actor_id uuid,actor_role text,action text,target_table text,target_id text,details jsonb);
+alter table public.plan_definitions add column updated_at timestamptz default now();
 -- Actual payment migration is loaded by the CI workflow, not a mock implementation.

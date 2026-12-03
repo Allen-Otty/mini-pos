@@ -49,3 +49,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261027_subscription_payments.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030001_subscription_entitlements.sql
           psql -v ON_ERROR_STOP=1 -f test/sql/entitlement-regression.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030002_subscription_reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql

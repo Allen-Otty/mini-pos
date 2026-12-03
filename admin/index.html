@@ -2381,6 +2381,8 @@ async function renderSubscriptionsViews(businesses) {
     .select('*').eq('status', 'pending').order('created_at', { ascending: false });
   if (claimsErr) console.warn('subscription_claims not available yet (run the 20260930 migration):', claimsErr.message);
   const pendingList = claims || [];
+  const {data:stkRows,error:stkError}=await sb.from('subscription_payments').select('id,business_id,plan,billing,amount_expected,status,checkout_request_id,provider_state,created_at').eq('status','pending').order('created_at',{ascending:false}).limit(100);
+  if(stkError) console.warn('Subscription reconciliation queue unavailable');
   const bizName = id => (allBusinessesCache.find(b => b.id === id) || {}).name || id;
 
   let paidCount = 0, totalMrr = 0;
@@ -2415,6 +2417,8 @@ async function renderSubscriptionsViews(businesses) {
       `).join('');
   }
 
+  if(pBody && stkRows?.length) pBody.insertAdjacentHTML('beforeend',stkRows.map(item=>`<tr><td>${escapeHtml(new Date(item.created_at).toLocaleDateString())}</td><td>${escapeHtml(bizName(item.business_id))}</td><td>${escapeHtml(item.plan)}</td><td>STK reconciliation</td><td>KES ${Number(item.amount_expected).toLocaleString()}</td><td>${escapeHtml(item.checkout_request_id || item.provider_state || 'Unknown checkout')}</td><td><button onclick="reconcileStkPayment('${item.id}')">Verify statement</button> <button onclick="closeStkPayment('${item.id}')">Confirm no funds</button></td></tr>`).join(''));
+  if(sn) sn.textContent=pendingList.length+(stkRows?.length||0);
   const hBody = document.getElementById('subsHistoryBody');
   if (hBody) {
     hBody.innerHTML = businesses.map(b => {
@@ -2439,6 +2443,22 @@ async function renderSubscriptionsViews(businesses) {
   }
 }
 
+async function reconcileStkPayment(id) {
+  if(!confirm('Confirm independent verification of the PLATFORM statement, receiving account, checkout/account reference, receipt and amount. Do not rely on a customer SMS or callback.'))return;
+  const checkout=prompt('Verified checkout request ID:');if(!checkout?.trim())return;
+  const receipt=prompt('Verified M-Pesa receipt:');if(!receipt?.trim())return;
+  const amount=Number(prompt('Verified statement amount in KES:'));if(!Number.isFinite(amount)||amount<=0)return;
+  const note=prompt('Statement reference and checkout/account match evidence:');if(!note||note.trim().length<8)return;
+  const {data,error}=await sb.rpc('reconcile_subscription_statement',{p_payment:id,p_receipt:receipt,p_amount:amount,p_reference:note,p_checkout:checkout});
+  if(error||data?.ok!==true)return showToast('Reconciliation not applied: '+(error?.message||data?.reason||'Unknown error'));
+  showToast(data.status==='paid'?'Payment verified and plan activated.':'Payment underpaid; plan unchanged.');loadDashboard();
+}
+async function closeStkPayment(id) {
+  if(!confirm('Only close after confirming the checkout cannot charge and no funds were received.'))return;
+  const note=prompt('Provider/statement no-funds reference:');if(!note||note.trim().length<8)return;
+  const {error}=await sb.rpc('close_subscription_checkout',{p_payment:id,p_reference:note});
+  if(error)return showToast(error.message);showToast('Checkout closed after verification.');loadDashboard();
+}
 async function approveSubscriptionPayment(claimId) {
   // The apply_subscription_claim() trigger activates the business's plan in the same
   // transaction as this update, so "approved" and "actually on the plan" can't drift.

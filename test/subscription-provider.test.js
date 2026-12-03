@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizePhone,checkoutInput,providerAccepted,callbackHint,queryHint,safeStatus} from '../supabase/functions/_shared/subscription-provider.mjs';
+test('Kenyan phone validation',()=>{for(const n of ['0712345678','+254712345678','712345678'])assert.equal(normalizePhone(n),'254712345678');for(const n of ['',null,'123','0712345678x'])assert.throws(()=>normalizePhone(n));});
+test('all paid plans ignore client prices and tenant IDs',()=>{for(const plan of ['Core','Control','Core Group','Control Group'])assert.deepEqual(checkoutInput({plan,phone:'0712345678',amount:1,business_id:'other'}),{plan,billing:'monthly',phone:'254712345678'});assert.throws(()=>checkoutInput({plan:'Free',phone:'0712345678'}));});
+test('provider acknowledgement requires both identifiers',()=>{assert.deepEqual(providerAccepted({ResponseCode:'0',CheckoutRequestID:'C',MerchantRequestID:'M'}),{checkout:'C',merchant:'M'});assert.throws(()=>providerAccepted({ResponseCode:0,CheckoutRequestID:'C'}));});
+test('callback cannot supply settlement evidence',()=>{assert.deepEqual(callbackHint({Body:{stkCallback:{CheckoutRequestID:'C',MerchantRequestID:'M',ResultCode:0,CallbackMetadata:{Item:[{Name:'Amount',Value:1}]}}}}),{checkout:'C',merchant:'M',code:0});assert.throws(()=>callbackHint({Body:{stkCallback:{ResultCode:0}}}));});
+test('query matches checkout and does not activate payment',()=>{assert.equal(queryHint({CheckoutRequestID:'C',ResultCode:'0'},'C'),0);assert.throws(()=>queryHint({CheckoutRequestID:'X',ResultCode:0},'C'));assert.equal(safeStatus({id:'P',status:'pending',query_result_code:0}).status,'pending');assert.equal('phone' in safeStatus({phone:'private'}),false);});
