@@ -131,3 +131,20 @@ async function authorize(req, res, next, adminOnly, platformOnly = false) {
     res.status(500).json({ success: false, error: 'Authorization check failed.' });
   }
 }
+
+export function requireEntitlement(feature) {
+  return async (req,res,next) => {
+    try {
+      if (!req.admin?.business_id) return res.status(403).json({success:false,error:'Business membership required.'});
+      const response = await fetch(SUPABASE_URL + '/rest/v1/rpc/current_entitlements', {
+        method:'POST', headers:{apikey:SUPABASE_ANON_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},
+        body:'{}', signal:AbortSignal.timeout(8000)
+      });
+      if (!response.ok) return res.status(503).json({success:false,error:'Subscription verification unavailable.'});
+      const s = await response.json();
+      if (s?.allowed !== true || s.business_id !== req.admin.business_id || s.user_id !== req.admin.id || s.flags?.[feature] !== true)
+        return res.status(403).json({success:false,error:'Feature not included in active subscription.'});
+      return next();
+    } catch { return res.status(503).json({success:false,error:'Subscription verification unavailable.'}); }
+  };
+}

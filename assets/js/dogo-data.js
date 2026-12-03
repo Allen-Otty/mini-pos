@@ -190,6 +190,8 @@
       let { data: { session } } = await sb.auth.getSession();
       if (!session) { try { const r = await sb.auth.refreshSession(); session = r.data && r.data.session; } catch (e) {} }
       if (!session) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
+      const { data: entitlement, error: entitlementError } = await sb.rpc('current_entitlements');
+      if (entitlementError || entitlement?.allowed !== true || entitlement.business_id !== ctx.businessId || entitlement.user_id !== uid) { lastError = 'Subscription verification required; queued records retained.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
       syncing = true; lastError = '';
       let synced = 0, rejected = 0;
       try {
@@ -205,6 +207,7 @@
             ({ error } = await sb.from('products').update(e.rec).eq('id', e.id));
           }
           if (error) {
+            if (error.code === '42501' || /ENTITLEMENT_DENIED/i.test(error.message || '')) { lastError = 'Subscription or permissions changed; queued records retained.'; break; }
             if (isNetworkErr(error) || !isOnline()) { lastError = 'Connection dropped - will retry.'; break; }
             const f = prodFailed(uid); f.push({ entry: e, reason: error.message, at: Date.now() }); lsSet(k('prodfailed', uid), f);
             lastError = 'Server rejected an item: ' + error.message; rejected++;
@@ -231,6 +234,7 @@
           // process_sale_offline = process_sale + the time the sale was really made, so trading hours are judged on that time, not the sync time
           const { error } = await sb.rpc('process_sale_offline', Object.assign({}, e.args, { p_receipt_no: receipt, p_sold_at: e.at ? new Date(e.at).toISOString() : null }));
           if (error) {
+            if (error.code === '42501' || /ENTITLEMENT_DENIED/i.test(error.message || '')) { lastError = 'Subscription or permissions changed; queued records retained.'; break; }
             if (isNetworkErr(error) || !isOnline()) { lastError = 'Connection dropped - will retry.'; break; }
             const f = failed(uid); f.push({ entry: e, reason: error.message, at: Date.now() }); saveFailed(uid, f);
             lastError = 'Server rejected a sale: ' + error.message;
@@ -314,7 +318,34 @@
       document.querySelector('main').innerHTML = '<div class="dogo-card"><div class="dogo-card__empty">This page is for the business Admin only.</div></div>';
       return null;
     }
+    const entitlementKey = ctx.businessId + ':' + ctx.profile.id;
+    const ent = window.DogoSubGuard && await window.DogoSubGuard.check(sb, { key: entitlementKey, isAdmin: ctx.isAdmin, onLogout: logout });
+    const blocked = !ent || ent.allowed !== true || (ent.business_id !== ctx.businessId) || (ent.user_id !== ctx.profile.id);
+    const pageFlags = {"sell":"cashSales","customers":"customers","purchases":"purchasesSuppliers","invoices":"invoicing","reports":"profitReports","fixedassets":"accounting","loans":"accounting","equity":"accounting","orders":"restaurantKitchen","tables":"restaurantKitchen","kitchen":"restaurantKitchen","bills":"restaurantKitchen"};
+    const required = pageFlags[active];
+    if (blocked || (required && ent.flags?.[required] !== true)) {
+      const main = document.querySelector('main');
+      if (main) main.innerHTML = '<div class="dogo-card" style="padding:24px"><h2>Access restricted</h2><p>Verify your subscription online or ask your business owner to upgrade.</p><a href="index.html?legacy=1&renew=1">Subscription and renewal</a></div>';
+      return null;
+    }
+    ctx.entitlements = ent;
+    ctx.hasFeature = flag => ent.flags?.[flag] === true;
     Offline.watch(ctx);
+    // Refresh on reconnect, focus and every minute; never continue with a revoked entitlement.
+    let checking = false;
+    const recheck = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const next = await window.DogoSubGuard.check(sb, { key: entitlementKey, isAdmin: ctx.isAdmin, onLogout: logout });
+        if (!next || next.allowed !== true || next.business_id !== ctx.businessId || next.user_id !== ctx.profile.id ||
+            JSON.stringify(next.flags) !== JSON.stringify(ent.flags) || next.plan !== ent.plan ||
+            ['max_tellers','max_branches','max_products'].some(k => next[k] !== ent[k])) location.reload();
+      } finally { checking = false; }
+    };
+    window.addEventListener('online', recheck);
+    window.addEventListener('focus', recheck);
+    setInterval(recheck, 60000);
     // Ask existing shop owners (once per session) for a contact number so the Dogo team can reach them.
     try {
       if (ctx.isAdmin && ctx.business && 'owner_phone' in ctx.business && !ctx.business.owner_phone && isOnline() && !sessionStorage.getItem('dogo_phone_ask')) {
@@ -338,12 +369,6 @@
         }
       }
     } catch (e) {}
-    // 3-day warning / expired lock screen (assets/js/subscription-guard.js). Never blocks page start-up.
-    try {
-      if (window.DogoSubGuard && ctx.businessId) {
-        window.DogoSubGuard.check(sb, { key: ctx.businessId, isAdmin: ctx.isAdmin, onLogout: logout }).catch(function () {});
-      }
-    } catch (e) {}
     return ctx;
   }
 
@@ -361,7 +386,7 @@
   // if this drifts or a request skips this check entirely, the database still refuses
   // an insert that goes over plan.
   const PLAN_LIMITS = {
-    'Free':          { maxUsers: 1,      maxBranches: 1, maxProducts: 20,       name: 'Free (Starter)' },
+    'Free':          { maxUsers: 1,      maxBranches: 1, maxProducts: 5,       name: 'Free (Starter)' },
     'Core':          { maxUsers: 3,      maxBranches: 1, maxProducts: Infinity, name: 'Core POS (1 Branch)' },
     'Core Group':    { maxUsers: Infinity, maxBranches: 5, maxProducts: Infinity, name: 'Core Group (Up to 5 Branches)' },
     'Control':       { maxUsers: 6,      maxBranches: 3, maxProducts: Infinity, name: 'Control POS (1 Branch)' },

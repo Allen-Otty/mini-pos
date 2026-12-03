@@ -385,6 +385,7 @@
 
     const $ = id => document.getElementById(id);
     let products = [], cart = [], currentShift = null, shiftSales = [];
+    const shiftsAllowed = ctx.hasFeature('shifts');
     // Trading hours: tellers can only sell between opening and closing time (admins are exempt). Overnight hours (e.g. 18:00-02:00) work too.
     function tradingOpen() {
       const b = ctx.business || {};
@@ -545,6 +546,7 @@
     };
 
     $('btnConfirmOpenShift').onclick = async () => {
+      if (!shiftsAllowed) return toast('Shift reconciliation requires an upgraded plan.');
       const floatVal = parseFloat($('modalFloatInput').value) || 0;
       const row = { id: crypto.randomUUID(), business_id: ctx.businessId, user_id: ctx.profile.id,
         opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
@@ -631,6 +633,7 @@
     }
 
     $('btnConfirmCloseShift').onclick = async () => {
+      if (!shiftsAllowed) return toast('Shift reconciliation requires an upgraded plan.');
       if (!currentShift) return;
       if (!OFF.isOnline()) return toast('Closing a shift needs a connection. Sell offline now and close once you are back online.');
       if (OFF.queue(uid).length || OFF.shiftQueue(uid).length) return toast('Sync the offline sale(s) / shift first (tap the bar at the bottom), then close the shift so the cash count is right.');
@@ -872,7 +875,7 @@
         </div>
       `).join('') : '<div class="dogo-card__empty">Cart is empty. Tap a product to add it.</div>';
 
-      $('payBtn').disabled = busy || !cart.length || !currentShift || !tradingOpen();
+      $('payBtn').disabled = busy || !cart.length || (shiftsAllowed && !currentShift) || !tradingOpen();
     }
 
     $('grid').onclick = e => {
@@ -929,6 +932,7 @@
     const POCHI = ctx.business && ctx.business.pochi_number;
     if (POCHI) { const o = document.createElement('option'); o.value = 'pochi'; o.textContent = 'Pochi la Biashara'; $('payMethod').appendChild(o); }
     NAMES.pochi = 'Pochi la Biashara';
+    if (!ctx.hasFeature('mpesaStk')) for (const option of [...$('payMethod').options]) { if (option.value !== 'cash') option.remove(); }
     function drawPayFields() {
       if ($('payMethod').value === 'pochi') {
         $('payFields').innerHTML = `<div class="dogo-field"><div style="background:#fef9c3;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px;">Ask the customer to send the total to Pochi <strong>${esc(POCHI)}</strong>, then type the M-Pesa code from their confirmation SMS.</div>
@@ -1079,7 +1083,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
     window.addEventListener('focus', () => refreshStock());
     window.addEventListener('online', () => refreshStock(true));
-    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
+    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (cart.length && (!shiftsAllowed || currentShift) && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
     window.addEventListener('storage', e => { if (e.key === 'dogo_products_changed') refreshStock(true); });
     setInterval(() => refreshStock(), 90000);
     window.addEventListener('dogo:synced', e => {
@@ -1186,7 +1190,7 @@
       setWaiting('<div class="dogo-card__empty">Sending request…</div>');
       const init = await initiate(method, snap, grand, contact, customerId);
       if (init.error) { busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); return toast(init.error); }
-      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift.id, startedAt: Date.now() };
+      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift?.id || null, startedAt: Date.now() };
       localStorage.setItem(PENDING_KEY, JSON.stringify(pd)); startPolling(pd);
       if (method === 'paystack' && init.authorizationUrl) {
         const url = new URL(init.authorizationUrl);
@@ -1197,7 +1201,7 @@
     }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
-      if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
+      if (shiftsAllowed && !currentShift) { toast('Open a shift first before making a sale.'); return; }
       if (!cart.length || busy) return;
       const method = $('payMethod').value;
       let serialPicks = null;
@@ -1224,7 +1228,7 @@
         }
       }
       $('payBtn').disabled = true;
-      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
+      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift?.id || null, pay: method, ref: pochiRef });
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
       if (serialPicks && !r.offline) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });

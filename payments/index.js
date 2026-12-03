@@ -18,7 +18,7 @@ import {
 } from './store.js';
 import crypto from 'crypto';
 import { rateLimit as scopedRateLimit, clientIp } from './rate-limit.js';
-import { requireBusinessAdmin, requireSession, requirePlatformAdmin } from './auth.js';
+import { requireBusinessAdmin, requireSession, requirePlatformAdmin, requireEntitlement } from './auth.js';
 import { validatePaymentAmount, gatewayAvailable, validateGatewayUpdate } from './security-policy.js';
 
 export const paymentRouter = express.Router();
@@ -116,7 +116,7 @@ const callbackLimiter = scopedRateLimit({
   message: 'Webhook rate limit exceeded'
 });
 
-paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res) => {
+paymentRouter.post('/initiate', requireSession, requireEntitlement('mpesaStk'), initiateLimiter, async (req, res) => {
   try {
     const { gateway, phone, account, email, amount, customerId, cart } = req.body || {};
     // business_id is stamped from the verified login and overrides anything the client sent.
