@@ -14,6 +14,7 @@ create table if not exists public.subscription_reconciliation_events (
 alter table public.subscription_reconciliation_events enable row level security;
 revoke all on public.subscription_reconciliation_events from public,anon,authenticated;
 grant select on public.subscription_reconciliation_events to authenticated;
+drop policy if exists subscription_reconciliation_admin_read on public.subscription_reconciliation_events;
 create policy subscription_reconciliation_admin_read on public.subscription_reconciliation_events for select to authenticated using(public.is_platform_admin());
 
 -- Service-only reservation; caller identity must come from verified JWT.
@@ -92,8 +93,9 @@ begin
  if sp.checkout_request_id is null and sp.provider_state not in ('reserved','dispatch_uncertain','legacy') then raise exception 'Checkout mismatch'; end if;
  select * into b from public.businesses where id=sp.business_id for update;
  if not found or b.active is distinct from true then raise exception 'Inactive business; reconcile without activating'; end if;
- if b.subscription_started_at is not null and b.subscription_plan<>sp.plan and exists(
- select 1 from public.subscription_payments other where other.business_id=b.id and other.id<>sp.id and other.status='paid' and other.applied_at>sp.created_at
+ if b.subscription_started_at is not null and b.subscription_plan<>sp.plan and (
+ exists(select 1 from public.subscription_payments other where other.business_id=b.id and other.id<>sp.id and other.status='paid' and other.applied_at>sp.created_at)
+ or exists(select 1 from public.subscription_claims other where other.business_id=b.id and other.status='approved' and other.reviewed_at>sp.created_at)
  ) then raise exception 'Conflicting later plan payment; support review required'; end if;
  if sp.checkout_request_id is null then update public.subscription_payments set checkout_request_id=p_checkout where id=sp.id; end if;
  r:=public.apply_subscription_payment(p_checkout,upper(btrim(p_receipt)),p_amount,'Verified platform statement');

@@ -1,4 +1,4 @@
-const CACHE_NAME = "dogo-pos-cache-entitlements-v1";
+const CACHE_NAME = "dogo-pos-cache-entitlements-v2";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",

@@ -52,3 +52,12 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030002_subscription_reconciliation.sql
           psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
           psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql
+  edge-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --no-lock supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts

@@ -42,6 +42,23 @@ begin
  perform public.close_subscription_checkout(pid,'verified no funds fixture');
  if (select status from public.subscription_payments where id=pid)<>'failed' then raise exception 'Close failed';end if;
  if (select count(*) from public.subscription_reconciliation_events where action='statement_verified')<>4 then raise exception 'Audit replay';end if;
+ -- A quote remains immutable across subsequent pricing edits; underpayment is retained.
+ perform set_config('fixture.platform','no',true);
+ q:=public.reserve_subscription_checkout(u,'Core','yearly','254712345678','production');pid:=(q->>'payment_id')::uuid;
+ expected:=(q->>'amount')::numeric;
+ update public.plan_definitions set price_yearly=price_yearly+1 where plan='Core';
+ perform public.record_subscription_dispatch(pid,'underpaid-checkout','merchant-u',false);
+ perform set_config('fixture.platform','yes',true);
+ q2:=public.reconcile_subscription_statement(pid,'UNDERPAID001',expected-1,'statement underpayment','underpaid-checkout');
+ if q2->>'status'<>'underpaid' or (select subscription_plan from public.businesses where id=b)<>'Control Group' then raise exception 'Underpayment activated plan';end if;
+ q:=public.reserve_subscription_checkout(u,'Core','yearly','254712345678','production');pid:=(q->>'payment_id')::uuid;
+ if (q->>'amount')::numeric<>expected+1 then raise exception 'Stale catalog quote';end if;
+ perform public.record_subscription_dispatch(pid,'duplicate-checkout','merchant-d',false);
+ begin
+  q2:=public.reconcile_subscription_statement(pid,'testreceipt1',expected+1,'statement duplicate','duplicate-checkout');
+  if q2->>'reason' is distinct from 'duplicate_receipt' then raise exception 'Duplicate receipt accepted';end if;
+ exception when raise_exception then if sqlerrm<>'Duplicate subscription receipt' then raise;end if;end;
+ if (select subscription_plan from public.businesses where id=b)<>'Control Group' then raise exception 'Duplicate changed plan';end if;
  if has_function_privilege('service_role','public.apply_subscription_payment(text,text,numeric,text)','execute') then raise exception 'Legacy apply bypass';end if;
  if has_function_privilege('authenticated','public.reserve_subscription_checkout(uuid,text,text,text,text)','execute') then raise exception 'Client reservation bypass';end if;
 end $$;

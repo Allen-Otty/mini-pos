@@ -185,7 +185,7 @@
           if (!d.payment_id) { msg(em || 'Could not start the payment. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; return; }
         }
         if (d.error && !d.payment_id) { msg(d.error, true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; return; }
-        msg('Check your phone and enter your M-Pesa PIN. Amount: KES ' + (d.amount || '') + '.');
+        msg(d.reused || d.message ? 'Existing checkout awaiting verification. Do not pay again.' : 'Check your phone and enter your M-Pesa PIN. Amount: KES ' + (d.amount || '') + '.');
         pay.textContent = 'Waiting for payment...';
         var tries = 0;
         var t = setInterval(async function () {
@@ -197,7 +197,7 @@
             else if (st && st !== 'pending') { clearInterval(t); msg((q.data.message || 'The payment did not go through') + '. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; }
           } catch (e) {}
           polling = false;
-          if (tries > 80) { clearInterval(t); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; msg('We did not get a confirmation. If you paid, wait a minute and reload.', true); }
+          if (tries > 80) { clearInterval(t); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; msg('Checkout is unresolved. Do not pay again. Reload to check status or contact support.', true); }
         }, 3000);
       } catch (e) { msg('Network problem. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; }
     };

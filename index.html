@@ -16278,6 +16278,7 @@ async function submitModalStkPush() {
   }
 
   const paymentId = init.payment_id;
+  const reusedCheckout = init.reused || !!init.message;
   const amount = Number(init.amount || currentSelectedPrice || 0);
   const started = Date.now();
   const UI_WAIT_MS = 120000; // the server keeps reconciling for 10 minutes; this is only how long we watch here
@@ -16286,7 +16287,8 @@ async function submitModalStkPush() {
     `<div style="font-weight:800; font-size:14px; margin-bottom:4px;"><i class="fa-solid fa-mobile-screen fa-bounce"></i> M-Pesa prompt sent</div>` +
     `<div style="font-size:13px; line-height:1.4;">Check your phone (<strong>${escapeHtml(phone)}</strong>) and enter your <strong>M-Pesa PIN</strong> to pay <strong>KES ${amount.toLocaleString()}</strong>.</div>` +
     `<div style="font-size:12px; color:#64748b; margin-top:6px;"><i class="fa-regular fa-clock"></i> Waiting for Safaricom to confirm...</div>`));
-  if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Waiting for M-Pesa PIN...';
+  if (reusedCheckout) showMsg('#b45309', box('#fffbeb','#fde68a','#92400e','Existing checkout awaiting verification. Do not pay again.'));
+  if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Waiting for verification...';
   trackPlatformEvent('subscription_stk_sent', { plan: planKey, value: amount });
 
   let polling = false;
@@ -16339,7 +16341,7 @@ async function submitModalStkPush() {
         resetBtn('<i class="fa-solid fa-rotate-right"></i> Send again');
         showMsg('#b45309', box('#fffbeb', '#fde68a', '#92400e',
           `<i class="fa-regular fa-clock"></i> <strong>Still waiting for confirmation</strong><br>` +
-          `<span style="font-size:12.5px;">If you already entered your PIN, your plan switches on automatically within a few minutes. Otherwise tap Send again.</span>`));
+          `<span style="font-size:12.5px;">Your checkout remains reserved until verified. Do not send another payment; contact support if confirmation is delayed.</span>`));
       }
     } catch (err) {
       console.warn('Poll error:', err);
