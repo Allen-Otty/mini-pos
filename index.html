@@ -9969,7 +9969,7 @@ const PLAN_FEATURES = {
     name: 'Free (Starter)',
     tier: 'Free',
     priceMonth: 0,
-    maxProducts: 20,
+    maxProducts: 5,
     maxUsers: 1,
     maxBranches: 1,
     cashSales: true,
@@ -10298,6 +10298,7 @@ async function startInstantTrialSelection() {
   await applySubscriptionSuccess(branchCfg.title, 'TRIAL-7DAYS', profile?.phone || '', true, posfitiSelectedBranches, posfitiSelectedBilling);
 }
 
+let verifiedLegacyEntitlements = null;
 function getCurrentBusinessPlan() {
   if (isPlatformAdmin && profile && profile.email === PLATFORM_SUPER_ADMIN_EMAIL) {
     return {
@@ -10336,6 +10337,17 @@ function getCurrentBusinessPlan() {
   cfg.maxProducts = addOn(cfg.maxProducts, business?.extra_products);
   const fo = business?.feature_overrides;
   if (fo && typeof fo === 'object') Object.keys(fo).forEach(k => { if (typeof fo[k] === 'boolean') cfg[k] = fo[k]; });
+  if (!isPlatformAdmin) {
+    // Cached catalog is pricing display only, never an authorization source.
+    for (const k of Object.keys(cfg)) if (typeof cfg[k] === 'boolean') cfg[k] = false;
+    const e=verifiedLegacyEntitlements;
+    if (e?.allowed === true && e.business_id === business?.id && e.user_id === profile?.id) {
+      for (const [k,v] of Object.entries(e.flags || {})) if (typeof v === 'boolean') cfg[k]=v;
+      cfg.maxUsers=e.max_tellers === null ? Infinity : Number(e.max_tellers)+1;
+      cfg.maxBranches=e.max_branches === null ? Infinity : Number(e.max_branches);
+      cfg.maxProducts=e.max_products === null ? Infinity : Number(e.max_products);
+    } else { cfg.maxUsers=0;cfg.maxBranches=0;cfg.maxProducts=0; }
+  }
   const status = business?.subscription_status || (planKey === 'Free' ? 'free' : 'active');
   const renewsAt = business?.subscription_renews_at ? new Date(business.subscription_renews_at) : null;
   return {
@@ -11203,18 +11215,24 @@ async function afterLogin() {
     localStorage.removeItem('dogo_new_ui_ok');
   } catch (e) {}
 
-  // 3-day warning / expired lock screen. The platform admin is never locked (decided by the server).
-  try {
-    if (window.DogoSubGuard && business && business.id && !String(business.id).startsWith('biz-') && business.id !== 'default-biz') {
-      window.DogoSubGuard.check(sb, {
-        key: business.id,
-        isAdmin: !!(profile && profile.role === 'admin'),
-        onRenew: renewCurrentPlan,
-        onLogout: handleLogout,
-        autoRenew: /[?&]renew=1/.test(location.search)
-      }).catch(function () {});
+  // Keep the existing renewal flow accessible without loading operational data.
+  verifiedLegacyEntitlements = null;
+  if (!isPlatformAdmin) {
+    const key=business.id+':'+user.id;
+    const opts={key,isAdmin:profile?.role==='admin',onRenew:renewCurrentPlan,onLogout:handleLogout,autoRenew:/[?&]renew=1/.test(location.search)};
+    const ent = window.DogoSubGuard && await window.DogoSubGuard.check(sb,opts);
+    verifiedLegacyEntitlements=ent && ent.business_id===business.id && ent.user_id===user.id ? ent : null;
+    if (verifiedLegacyEntitlements?.allowed !== true) {
+      setAppLoggedIn(true);
+      switchTab('subscription');
+      if (!ent) showToast('Subscription verification unavailable. Connect and sign in again.');
+      return;
     }
-  } catch (e) {}
+    if (!window.__dogoEntitlementTimer) window.__dogoEntitlementTimer=setInterval(async()=>{
+      const next=await window.DogoSubGuard.check(sb,opts);
+      if (!next || next.allowed!==true || next.business_id!==business?.id || next.user_id!==profile?.id || JSON.stringify(next.flags)!==JSON.stringify(verifiedLegacyEntitlements?.flags) || next.plan!==verifiedLegacyEntitlements?.plan || ['max_tellers','max_branches','max_products'].some(k=>next[k]!==verifiedLegacyEntitlements?.[k])) location.reload();
+    },60000);
+  }
 
   // Update sidebar user display
   const sName = document.getElementById('sidebarUserName');
@@ -11299,6 +11317,13 @@ function applyBusinessTheme() {
    TAB SWITCHING
 ===================================================================== */
 function switchTab(name) {
+  if (!isPlatformAdmin && name !== 'subscription') {
+    const e=verifiedLegacyEntitlements;
+    const feature={sell:'cashSales',customers:'customers',reports:'profitReports',team:'teamAccounts',menu:'restaurantKitchen','restaurant-module':'restaurantKitchen','restaurant-order':'restaurantKitchen',kitchen:'restaurantKitchen',integrations:'mpesaStk'}[name];
+    if (!e || e.allowed!==true || e.business_id!==business?.id || e.user_id!==profile?.id || (feature && e.flags?.[feature]!==true)) {
+      showToast('This feature requires an active eligible subscription.'); return;
+    }
+  }
   if (name === 'product-create') {
     if (!checkProductLimitBeforeCreate()) return;
   }

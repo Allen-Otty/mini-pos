@@ -473,6 +473,10 @@
 
     function renderShiftBar() {
       const bar = $('shiftStatusBar');
+      if (!shiftsAllowed) {
+        bar.style.display='none'; $('shiftLockNotice').style.display='none'; $('btnShiftHistory').style.display='none';
+        currentShift=null; return;
+      }
       if (currentShift) {
         const floatVal = Number(currentShift.opening_float || 0);
         const cashSalesTotal = shiftSales
@@ -1204,6 +1208,8 @@
       if (shiftsAllowed && !currentShift) { toast('Open a shift first before making a sale.'); return; }
       if (!cart.length || busy) return;
       const method = $('payMethod').value;
+      if (method !== 'cash' && !ctx.hasFeature('mpesaStk')) return toast('Digital checkout is not included in your plan.');
+      if (!OFF.isOnline() && !ctx.hasFeature('offlineStorage')) return toast('Connect to complete this sale.');
       let serialPicks = null;
       if (cart.some(l => l.p.track_serials)) {
         if (!OFF.isOnline()) return toast('Serial-number items need a connection to pick the units.');

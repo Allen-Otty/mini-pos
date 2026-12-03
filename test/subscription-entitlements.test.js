@@ -42,3 +42,11 @@ test('database and API wiring contracts (not a DB integration test)',()=>{
  assert.match(read('assets/js/dogo-data.js'),/await window\.DogoSubGuard\.check/);
  assert.match(read('sell.html'),/shiftsAllowed && !currentShift/);
 });
+
+test('catalog quote, trial and legacy startup protections are wired',()=>{
+ assert.match(sql,/Subscription quote is immutable/);
+ assert.match(sql,/Trial unavailable/);
+ assert.match(read('index.html'),/await window\.DogoSubGuard\.check/);
+ assert.match(read('index.html'),/verifiedLegacyEntitlements/);
+ assert.match(read('assets/js/dogo-data.js'),/verifiedEntitlements = ent/);
+});
