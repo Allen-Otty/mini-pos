@@ -53,6 +53,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
           psql -v ON_ERROR_STOP=1 -f test/sql/live-catalog-contract-regression.sql
           psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612040001_dogopay_financial_integrity.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-regression.sql
   edge-types:
     runs-on: ubuntu-latest
     timeout-minutes: 10

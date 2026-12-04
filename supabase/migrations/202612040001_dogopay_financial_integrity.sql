@@ -29,7 +29,7 @@ create table public.finance_checkouts(
 alter table public.sales add constraint sales_finance_checkout_fk foreign key(finance_checkout_id) references public.finance_checkouts(id);
 create unique index sales_finance_checkout_unique on public.sales(finance_checkout_id) where finance_checkout_id is not null;
 create unique index finance_open_cashier_unique on public.finance_checkouts(business_id,initiated_by) where state not in ('settled','cancelled','sandbox_verified');
-create unique index finance_open_ticket_unique on public.finance_checkouts(business_id,ticket_id) where ticket_id is not null and state<>'cancelled';
+create unique index finance_open_ticket_unique on public.finance_checkouts(business_id,ticket_id) where ticket_id is not null and state not in ('cancelled','sandbox_verified');
 create unique index finance_provider_tracking_unique on public.finance_checkouts(method,provider_binding,provider_tracking) where provider_tracking is not null;
 create table public.finance_checkout_events(
  id bigint generated always as identity primary key, checkout_id uuid not null references public.finance_checkouts(id),
@@ -112,7 +112,7 @@ begin
   perform public.assert_business_entitlement(b,'restaurantKitchen');
   select * into t from public.kitchen_tickets where id=p_ticket and business_id=b for update;
   if not found or t.paid or t.status='cancelled' then raise exception 'Ticket not available';end if;
-  if exists(select 1 from public.finance_checkouts where business_id=b and ticket_id=p_ticket and state<>'cancelled') then raise exception 'Ticket has an existing checkout; recover it instead';end if;
+  if exists(select 1 from public.finance_checkouts where business_id=b and ticket_id=p_ticket and state not in ('cancelled','sandbox_verified')) then raise exception 'Ticket has an existing checkout; recover it instead';end if;
   input:=t.items;
  end if;
  if p_customer is not null and not exists(select 1 from public.customers where id=p_customer and business_id=b) then raise exception 'Invalid customer';end if;
@@ -151,6 +151,7 @@ create function public.claim_finance_payment(p_id uuid,p_receipt text)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
 declare c public.finance_checkouts; b uuid:=public.current_business_id(); r text:=upper(btrim(p_receipt));
 begin
+ if auth.uid() is null or b is null then raise exception 'Authentication required' using errcode='42501';end if;
  perform public.assert_business_entitlement(b,'mpesaStk');
  select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
  if not found or c.initiated_by is distinct from auth.uid() or c.method not in ('pochi','till','paybill') then raise exception 'Checkout unavailable' using errcode='42501';end if;
@@ -246,12 +247,14 @@ create function public.finalize_finance_checkout(p_id uuid)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b uuid:=public.current_business_id(); c public.finance_checkouts; p public.products; x jsonb; sid uuid; t public.kitchen_tickets; e jsonb;
 begin
+ if auth.uid() is null or b is null then raise exception 'Authentication required' using errcode='42501';end if;
  e:=public.assert_business_entitlement(b,'cashSales');
  select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
  if not found or (c.initiated_by is distinct from auth.uid() and public.is_current_business_owner(b) is distinct from true) then raise exception 'Checkout unavailable' using errcode='42501';end if;
  if c.state='settled' then return c;end if;
  if c.method<>'cash' then perform public.assert_business_entitlement(b,'mpesaStk');end if;
  if c.state<>'verified' or (c.method<>'cash' and (c.received_amount is distinct from c.amount or c.receipt is null or c.verified_at is null)) or c.provider_environment='sandbox' then raise exception 'Payment is not verified';end if;
+ if c.shift_id is not null and not exists(select 1 from public.shift_sessions where id=c.shift_id and business_id=b and user_id=c.initiated_by and upper(status)='OPEN') then raise exception 'Original shift is closed; payment retained for support';end if;
  if c.ticket_id is not null then
   perform public.assert_business_entitlement(b,'restaurantKitchen');
   select * into t from public.kitchen_tickets where id=c.ticket_id and business_id=b for update;
@@ -290,6 +293,7 @@ create function public.cancel_finance_checkout(p_id uuid) returns public.finance
 language plpgsql security definer set search_path=pg_catalog,public as $$
 declare c public.finance_checkouts; b uuid:=public.current_business_id();
 begin
+ if auth.uid() is null or b is null then raise exception 'Authentication required' using errcode='42501';end if;
  perform public.assert_business_entitlement(b,null);
  select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
  if not found or auth.uid() is null or (c.initiated_by is distinct from auth.uid() and public.is_current_business_owner(b) is distinct from true) then raise exception 'Checkout unavailable' using errcode='42501';end if;

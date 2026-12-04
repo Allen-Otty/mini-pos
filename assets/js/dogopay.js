@@ -20,6 +20,7 @@
   const previous=await sb.from('finance_checkouts').select('*').eq('business_id',ctx.businessId).eq('initiated_by',ctx.profile.id).not('state','in','(settled,cancelled,sandbox_verified)').limit(1).maybeSingle();
   if(previous.error)throw Error('Cannot verify existing checkout');
   let c=existing||previous.data;
+  if(c&&!existing&&!confirm('Recover existing checkout '+c.id+' ('+names[c.method]+', KES '+c.amount+'). This is the original order, not a new payment.'))return;
   if(c&&((c.ticket_id||null)!==(ticket||null)))throw Error('An unresolved checkout belongs to another sale. Recover it in Settings > M-Pesa > Payment reconciliation.');
   if(!c){
    let pending;try{pending=JSON.parse(localStorage.getItem(key)||'null');}catch{}
