@@ -1,7 +1,7 @@
 name: Subscription regression (isolated)
 on:
   push:
-    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening]
+    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening, feat/dogopay-financial-integrity]
   pull_request:
     branches: [fix/security-hardening, main]
 permissions:
@@ -61,4 +61,4 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts
+      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts supabase/functions/finance-managed-payment/index.ts

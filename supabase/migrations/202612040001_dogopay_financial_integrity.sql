@@ -28,6 +28,7 @@ create table public.finance_checkouts(
 );
 alter table public.sales add constraint sales_finance_checkout_fk foreign key(finance_checkout_id) references public.finance_checkouts(id);
 create unique index sales_finance_checkout_unique on public.sales(finance_checkout_id) where finance_checkout_id is not null;
+create unique index finance_open_cashier_unique on public.finance_checkouts(business_id,initiated_by) where state not in ('settled','cancelled','sandbox_verified');
 create unique index finance_open_ticket_unique on public.finance_checkouts(business_id,ticket_id) where ticket_id is not null and state<>'cancelled';
 create unique index finance_provider_tracking_unique on public.finance_checkouts(method,provider_binding,provider_tracking) where provider_tracking is not null;
 create table public.finance_checkout_events(
@@ -56,7 +57,7 @@ create function public.set_finance_destination(p_method text,p_destination text,
 returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b uuid:=public.current_business_id(); n text:=regexp_replace(coalesce(p_destination,''),'[ +()-]','','g'); a text:=nullif(btrim(p_account),'');
 begin
- if auth.uid() is null or not public.is_current_business_owner(b) then raise exception 'Business owner required' using errcode='42501';end if;
+ if auth.uid() is null or public.is_current_business_owner(b) is distinct from true then raise exception 'Business owner required' using errcode='42501';end if;
  perform public.assert_business_entitlement(b,'mpesaStk');
  if p_method='pochi' then
   if n ~ '^0[17][0-9]{8}$' then n:='254'||substr(n,2);end if;
@@ -106,6 +107,7 @@ begin
   if c.business_id<>b or c.initiated_by<>auth.uid() or c.method<>p_method or c.ticket_id is distinct from p_ticket or c.customer_id is distinct from p_customer or c.shift_id is distinct from p_shift or c.amount is distinct from p_expected then raise exception 'Checkout identity mismatch' using errcode='42501';end if;
   return c;
  end if;
+ if exists(select 1 from public.finance_checkouts where business_id=b and initiated_by=auth.uid() and state not in ('settled','cancelled','sandbox_verified')) then raise exception 'Recover the existing checkout before starting another';end if;
  if p_ticket is not null then
   perform public.assert_business_entitlement(b,'restaurantKitchen');
   select * into t from public.kitchen_tickets where id=p_ticket and business_id=b for update;
@@ -168,7 +170,7 @@ create function public.review_finance_payment(p_id uuid,p_amount numeric,p_evide
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b uuid:=public.current_business_id(); c public.finance_checkouts;
 begin
- if auth.uid() is null or not public.is_current_business_owner(b) then raise exception 'Business owner required' using errcode='42501';end if;
+ if auth.uid() is null or public.is_current_business_owner(b) is distinct from true then raise exception 'Business owner required' using errcode='42501';end if;
  perform public.assert_business_entitlement(b,'mpesaStk');
  select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
  if not found or c.method not in ('pochi','till','paybill') or c.state not in ('claimed','review') then raise exception 'Payment not reviewable';end if;
@@ -191,8 +193,8 @@ returns public.finance_checkouts language plpgsql security definer set search_pa
 declare c public.finance_checkouts;
 begin
  select * into c from public.finance_checkouts where id=p_id for update;
- if not found or c.initiated_by<>p_user or c.method not in ('paystack','pesapal') or not exists(select 1 from public.profiles where id=p_user and active and business_id=c.business_id) then raise exception 'Checkout unavailable' using errcode='42501';end if;
- if p_env not in ('sandbox','production') or nullif(btrim(p_binding),'') is null then raise exception 'Provider binding required';end if;
+ if not found or p_user is null or c.initiated_by<>p_user or c.method not in ('paystack','pesapal') or not exists(select 1 from public.profiles where id=p_user and active and business_id=c.business_id) then raise exception 'Checkout unavailable' using errcode='42501';end if;
+ if p_env is null or p_env not in ('sandbox','production') or nullif(btrim(p_binding),'') is null then raise exception 'Provider binding required';end if;
  if c.state<>'pending' then raise exception 'Checkout already dispatched; reconcile rather than retry';end if;
  if (public.resolve_business_entitlements(c.business_id)->'flags'->'mpesaStk') is distinct from 'true'::jsonb then raise exception 'Digital checkout not entitled';end if;
  update public.finance_checkouts set state='dispatching',provider_binding=p_binding,provider_environment=p_env,updated_at=now() where id=p_id returning * into c;
@@ -246,7 +248,7 @@ declare b uuid:=public.current_business_id(); c public.finance_checkouts; p publ
 begin
  e:=public.assert_business_entitlement(b,'cashSales');
  select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
- if not found or (c.initiated_by is distinct from auth.uid() and not public.is_current_business_owner(b)) then raise exception 'Checkout unavailable' using errcode='42501';end if;
+ if not found or (c.initiated_by is distinct from auth.uid() and public.is_current_business_owner(b) is distinct from true) then raise exception 'Checkout unavailable' using errcode='42501';end if;
  if c.state='settled' then return c;end if;
  if c.method<>'cash' then perform public.assert_business_entitlement(b,'mpesaStk');end if;
  if c.state<>'verified' or (c.method<>'cash' and (c.received_amount is distinct from c.amount or c.receipt is null or c.verified_at is null)) or c.provider_environment='sandbox' then raise exception 'Payment is not verified';end if;
@@ -281,6 +283,23 @@ end $$;
 revoke all on function public.finalize_finance_checkout(uuid) from public,anon;
 grant execute on function public.finalize_finance_checkout(uuid) to authenticated;
 
+-- Cancel only an untouched direct checkout or an undispatched provider order.
+-- Cash checkout can be cancelled before settlement; receipt claims/uncertain
+-- dispatches remain in the ledger until an authorized resolution workflow.
+create function public.cancel_finance_checkout(p_id uuid) returns public.finance_checkouts
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare c public.finance_checkouts; b uuid:=public.current_business_id();
+begin
+ perform public.assert_business_entitlement(b,null);
+ select * into c from public.finance_checkouts where id=p_id and business_id=b for update;
+ if not found or auth.uid() is null or (c.initiated_by is distinct from auth.uid() and public.is_current_business_owner(b) is distinct from true) then raise exception 'Checkout unavailable' using errcode='42501';end if;
+ if not (c.state='pending' or (c.method='cash' and c.state='verified')) then raise exception 'Payment may already exist; reconcile before closing';end if;
+ update public.finance_checkouts set state='cancelled',updated_at=now() where id=p_id returning * into c;
+ perform public.finance_event(p_id,'checkout_cancelled');return c;
+end $$;
+revoke all on function public.cancel_finance_checkout(uuid) from public,anon;
+grant execute on function public.cancel_finance_checkout(uuid) to authenticated;
+
 -- Capture cost for legacy sales too; do not retroactively guess historical costs.
 create function public.capture_sale_unit_cost() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
 begin
@@ -310,6 +329,15 @@ begin
 end $$;
 revoke all on function public.guard_finance_sale() from public,anon,authenticated;
 create trigger finance_guard_sale before insert or update or delete on public.sales for each row execute function public.guard_finance_sale();
+create function public.guard_finance_sale_item() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if tg_op<>'INSERT' and exists(select 1 from public.sales where id=old.sale_id and finance_checkout_id is not null) then raise exception 'Posted finance line cannot change';end if;
+ if tg_op='UPDATE' and exists(select 1 from public.sales where id=new.sale_id and finance_checkout_id is not null) then raise exception 'Cannot append to posted finance sale';end if;
+ if tg_op='INSERT' and exists(select 1 from public.sales s join public.finance_checkouts c on c.id=s.finance_checkout_id where s.id=new.sale_id and c.state='settled') then raise exception 'Cannot append to posted finance sale';end if;
+ return case when tg_op='DELETE' then old else new end;
+end $$;
+revoke all on function public.guard_finance_sale_item() from public,anon,authenticated;
+create trigger finance_guard_sale_item before insert or update or delete on public.sale_items for each row execute function public.guard_finance_sale_item();
 -- Direct authenticated writes must go through RPCs, not bypass cart validation.
 revoke insert,update,delete on public.sales,public.sale_items from public,anon,authenticated;
 commit;
