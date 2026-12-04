@@ -13,7 +13,7 @@
  function safeLink(value,method){
   const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname!==(method==='paystack'?'checkout.paystack.com':'cybqa.pesapal.com'))throw Error('Unexpected hosted checkout');return u.href;
  }
- async function open({sb,ctx,method,items,amount,customer=null,shift=null,ticket=null,onSettled,existing=null}){
+ async function open({sb,ctx,method,items,amount,customer=null,shift=null,ticket=null,table=null,onSettled,existing=null}){
   // Server-side one-open-checkout index is the authoritative recovery lock.
   if(!navigator.onLine)throw Error('Connect to use DogoPay.');
   const key=root.DogoConnection.cacheKey('finance_checkout:'+ctx.businessId+':'+ctx.profile.id);
@@ -21,13 +21,13 @@
   if(previous.error)throw Error('Cannot verify existing checkout');
   let c=existing||previous.data;
   if(c&&!existing&&!confirm('Recover existing checkout '+c.id+' ('+names[c.method]+', KES '+c.amount+'). This is the original order, not a new payment.'))return;
-  if(c&&((c.ticket_id||null)!==(ticket||null)))throw Error('An unresolved checkout belongs to another sale. Recover it in Settings > M-Pesa > Payment reconciliation.');
+  if(c&&((c.ticket_id||null)!==(ticket||null)||(c.table_id||null)!==(table||null)))throw Error('An unresolved checkout belongs to another sale. Recover it in Settings > M-Pesa > Payment reconciliation.');
   if(!c){
    let pending;try{pending=JSON.parse(localStorage.getItem(key)||'null');}catch{}
-   const signature=JSON.stringify({method,items,amount,customer,shift,ticket});
+   const signature=JSON.stringify({method,items,amount,customer,shift,ticket,table});
    const id=pending?.signature===signature?pending.id:crypto.randomUUID();
    localStorage.setItem(key,JSON.stringify({id,signature}));
-   c=await rpc(sb,'create_finance_checkout',{p_id:id,p_method:method,p_items:items,p_customer:customer,p_shift:shift,p_ticket:ticket,p_expected:amount});
+   c=await rpc(sb,'create_finance_checkout',{p_id:id,p_method:method,p_items:items,p_customer:customer,p_shift:shift,p_ticket:ticket,p_expected:amount,p_table:table});
   }
   const dialog=node('dialog');dialog.style.cssText='width:min(480px,94vw);max-height:90vh;overflow:auto;padding:20px;border:1px solid #9ca3af;border-radius:12px;background:var(--dogo-surface,#fff);color:var(--dogo-ink,#111827)';
   const body=node('div');dialog.append(body);document.body.append(dialog);
@@ -83,7 +83,7 @@
    const r=await sb.from('finance_checkouts').select('*').eq('business_id',ctx.businessId).not('state','in','(settled,cancelled,sandbox_verified)').order('created_at',{ascending:false}).limit(100);
    if(r.error){queue.append(node('p',r.error.message));return;}
    if(!r.data?.length)queue.append(node('p','No unresolved checkouts.'));
-   for(const c of r.data||[]){const b=node('button',names[c.method]+' · KES '+c.amount+' · '+c.state);b.className='dogo-btn dogo-btn--outline';b.style.margin='4px';b.onclick=()=>open({sb,ctx,existing:c,ticket:c.ticket_id,onSettled:load}).catch(e=>alert(e.message));queue.append(b);}
+   for(const c of r.data||[]){const b=node('button',names[c.method]+' · KES '+c.amount+' · '+c.state);b.className='dogo-btn dogo-btn--outline';b.style.margin='4px';b.onclick=()=>open({sb,ctx,existing:c,ticket:c.ticket_id,table:c.table_id,onSettled:load}).catch(e=>alert(e.message));queue.append(b);}
   }
   const refresh=node('button','Refresh reconciliation');refresh.className='dogo-btn dogo-btn--outline';refresh.onclick=load;panel.append(refresh);await load();
  }

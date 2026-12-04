@@ -16,7 +16,7 @@ create table public.finance_checkouts(
  id uuid primary key, business_id uuid not null references public.businesses(id),
  initiated_by uuid not null, method text not null check(method in ('cash','pochi','till','paybill','paystack','pesapal')),
  state text not null default 'pending' check(state in ('pending','claimed','dispatching','provider_pending','review','verified','sandbox_verified','settled','cancelled')),
- destination text, account_reference text, ticket_id uuid, customer_id uuid, shift_id uuid,
+ destination text, account_reference text, ticket_id uuid, table_id uuid references public.tables(id), customer_id uuid, shift_id uuid,
  items jsonb not null, subtotal numeric(18,2) not null, vat numeric(18,2) not null,
  amount numeric(18,2) not null check(amount>0), currency text not null default 'KES' check(currency='KES'),
  receipt_scope text, receipt text, received_amount numeric(18,2), verification_kind text,
@@ -29,6 +29,7 @@ create table public.finance_checkouts(
 alter table public.sales add constraint sales_finance_checkout_fk foreign key(finance_checkout_id) references public.finance_checkouts(id);
 create unique index sales_finance_checkout_unique on public.sales(finance_checkout_id) where finance_checkout_id is not null;
 create unique index finance_open_cashier_unique on public.finance_checkouts(business_id,initiated_by) where state not in ('settled','cancelled','sandbox_verified');
+create unique index finance_open_table_unique on public.finance_checkouts(business_id,table_id) where table_id is not null and state not in ('settled','cancelled','sandbox_verified');
 create unique index finance_open_ticket_unique on public.finance_checkouts(business_id,ticket_id) where ticket_id is not null and state not in ('cancelled','sandbox_verified');
 create unique index finance_provider_tracking_unique on public.finance_checkouts(method,provider_binding,provider_tracking) where provider_tracking is not null;
 create table public.finance_checkout_events(
@@ -93,9 +94,9 @@ begin
 end $$;
 revoke all on function public.finance_bundle_total(integer,numeric,jsonb) from public,anon,authenticated;
 
-create function public.create_finance_checkout(p_id uuid,p_method text,p_items jsonb,p_customer uuid,p_shift uuid,p_ticket uuid,p_expected numeric)
+create function public.create_finance_checkout(p_id uuid,p_method text,p_items jsonb,p_customer uuid,p_shift uuid,p_ticket uuid,p_expected numeric,p_table uuid default null)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
-declare b uuid:=public.current_business_id(); e jsonb; c public.finance_checkouts; d public.finance_payment_destinations; t public.kitchen_tickets;
+declare b uuid:=public.current_business_id(); e jsonb; c public.finance_checkouts; d public.finance_payment_destinations; t public.kitchen_tickets; floor_table public.tables;
  p public.products; x record; h public.businesses; local_t time; opens time; closes time; input jsonb:=p_items; lines jsonb:='[]'; v_total numeric:=0; v_vat numeric:=0; lt numeric; lv numeric; n int;
 begin
  if auth.uid() is null or b is null or p_id is null then raise exception 'Authentication required' using errcode='42501';end if;
@@ -110,10 +111,20 @@ begin
  if p_method<>'cash' then perform public.assert_business_entitlement(b,'mpesaStk');end if;
  select * into c from public.finance_checkouts where id=p_id;
  if found then
-  if c.business_id<>b or c.initiated_by<>auth.uid() or c.method<>p_method or c.ticket_id is distinct from p_ticket or c.customer_id is distinct from p_customer or c.shift_id is distinct from p_shift or c.amount is distinct from p_expected then raise exception 'Checkout identity mismatch' using errcode='42501';end if;
+  if c.business_id<>b or c.initiated_by<>auth.uid() or c.method<>p_method or c.ticket_id is distinct from p_ticket or c.table_id is distinct from p_table or c.customer_id is distinct from p_customer or c.shift_id is distinct from p_shift or c.amount is distinct from p_expected then raise exception 'Checkout identity mismatch' using errcode='42501';end if;
   return c;
  end if;
  if exists(select 1 from public.finance_checkouts where business_id=b and initiated_by=auth.uid() and state not in ('settled','cancelled','sandbox_verified')) then raise exception 'Recover the existing checkout before starting another';end if;
+ if p_ticket is not null and p_table is not null then raise exception 'Choose one restaurant order source';end if;
+ if p_table is not null then
+  perform public.assert_business_entitlement(b,'restaurantKitchen');
+  select * into floor_table from public.tables where id=p_table and business_id=b for update;
+  if not found or floor_table.status<>'occupied' then raise exception 'Table not available';end if;
+  if exists(select 1 from public.finance_checkouts where business_id=b and table_id=p_table and state not in ('settled','cancelled','sandbox_verified')) then raise exception 'Table already has an open checkout';end if;
+  -- Legacy floor orders identify items by code. Resolve codes against this tenant, never trust prices.
+  select jsonb_agg(jsonb_build_object('product_id',p.id,'qty',v->'qty')) into input
+  from jsonb_array_elements(floor_table.current_order) v left join public.products p on p.business_id=b and p.code=v->>'code';
+ end if;
  if p_ticket is not null then
   perform public.assert_business_entitlement(b,'restaurantKitchen');
   select * into t from public.kitchen_tickets where id=p_ticket and business_id=b for update;
@@ -132,7 +143,7 @@ begin
   if coalesce(p.track_serials,false) or coalesce(p.track_lots,false) then raise exception 'Tracked inventory requires the dedicated lot/serial workflow';end if;
   if p.vat_rate is null or p.vat_rate::text in ('NaN','Infinity','-Infinity') or p.vat_rate<0 or p.vat_rate>1 then raise exception 'Invalid tax configuration';end if;
   n:=x.qty;
-  lt:=public.finance_bundle_total(n,p.price,case when p_ticket is null then p.price_breaks else null end);
+  lt:=public.finance_bundle_total(n,p.price,case when p_ticket is null and p_table is null then p.price_breaks else null end);
   lv:=round(lt-lt/(1+p.vat_rate),2);
   v_total:=v_total+lt;v_vat:=v_vat+lv;
   lines:=lines||jsonb_build_array(jsonb_build_object('product_id',p.id,'code',p.code,'name',p.name,'qty',n,'price',round(lt/n,4),'vat_rate',p.vat_rate,'line_total',lt,'unit',coalesce(p.unit,'piece')));
@@ -142,14 +153,14 @@ begin
   select * into d from public.finance_payment_destinations where business_id=b and method=p_method and enabled;
   if not found then raise exception 'Payment destination is not configured';end if;
  end if;
- insert into public.finance_checkouts(id,business_id,initiated_by,method,state,destination,account_reference,ticket_id,customer_id,shift_id,items,subtotal,vat,amount)
- values(p_id,b,auth.uid(),p_method,case when p_method='cash' then 'verified' else 'pending' end,d.destination,case when p_method='paybill' then coalesce(d.account_reference,'DG'||upper(substr(replace(p_id::text,'-',''),1,12))) end,p_ticket,p_customer,p_shift,lines,v_total-v_vat,v_vat,v_total)
+ insert into public.finance_checkouts(id,business_id,initiated_by,method,state,destination,account_reference,ticket_id,table_id,customer_id,shift_id,items,subtotal,vat,amount)
+ values(p_id,b,auth.uid(),p_method,case when p_method='cash' then 'verified' else 'pending' end,d.destination,case when p_method='paybill' then coalesce(d.account_reference,'DG'||upper(substr(replace(p_id::text,'-',''),1,12))) end,p_ticket,p_table,p_customer,p_shift,lines,v_total-v_vat,v_vat,v_total)
  returning * into c;
  perform public.finance_event(c.id,'checkout_created');
  return c;
 end $$;
-revoke all on function public.create_finance_checkout(uuid,text,jsonb,uuid,uuid,uuid,numeric) from public,anon;
-grant execute on function public.create_finance_checkout(uuid,text,jsonb,uuid,uuid,uuid,numeric) to authenticated;
+revoke all on function public.create_finance_checkout(uuid,text,jsonb,uuid,uuid,uuid,numeric,uuid) from public,anon;
+grant execute on function public.create_finance_checkout(uuid,text,jsonb,uuid,uuid,uuid,numeric,uuid) to authenticated;
 
 -- References are globally reserved in the new ledger. Historical sale references
 -- are checked before accepting them; a text code is NOT proof of payment.
@@ -251,7 +262,7 @@ grant execute on function public.record_finance_provider_verification(uuid,text,
 -- Verified money remains recoverable if stock or entitlement changes before finalization.
 create function public.finalize_finance_checkout(p_id uuid)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
-declare b uuid:=public.current_business_id(); c public.finance_checkouts; p public.products; x jsonb; sid uuid; t public.kitchen_tickets; e jsonb;
+declare b uuid:=public.current_business_id(); c public.finance_checkouts; p public.products; x jsonb; sid uuid; t public.kitchen_tickets; floor_table public.tables; e jsonb;
 begin
  if auth.uid() is null or b is null then raise exception 'Authentication required' using errcode='42501';end if;
  e:=public.assert_business_entitlement(b,'cashSales');
@@ -261,6 +272,11 @@ begin
  if c.method<>'cash' then perform public.assert_business_entitlement(b,'mpesaStk');end if;
  if c.state<>'verified' or (c.method<>'cash' and (c.received_amount is distinct from c.amount or c.receipt is null or c.verified_at is null)) or c.provider_environment='sandbox' then raise exception 'Payment is not verified';end if;
  if c.shift_id is not null and not exists(select 1 from public.shift_sessions where id=c.shift_id and business_id=b and user_id=c.initiated_by and upper(status)='OPEN') then raise exception 'Original shift is closed; payment retained for support';end if;
+ if c.table_id is not null then
+  perform public.assert_business_entitlement(b,'restaurantKitchen');
+  select * into floor_table from public.tables where id=c.table_id and business_id=b for update;
+  if not found or floor_table.status<>'occupied' then raise exception 'Table order unavailable';end if;
+ end if;
  if c.ticket_id is not null then
   perform public.assert_business_entitlement(b,'restaurantKitchen');
   select * into t from public.kitchen_tickets where id=c.ticket_id and business_id=b for update;
@@ -285,6 +301,7 @@ begin
   update public.products set stock=stock-(x->>'qty')::numeric where id=p.id;
  end loop;
  if c.ticket_id is not null then update public.kitchen_tickets set paid=true,sale_id=sid where id=c.ticket_id;end if;
+ if c.table_id is not null then update public.tables set current_order='[]',status='free' where id=c.table_id;end if;
  update public.finance_checkouts set state='settled',sale_id=sid,updated_at=now() where id=p_id returning * into c;
  perform public.finance_event(p_id,'sale_settled',jsonb_build_object('sale_id',sid));
  return c;
@@ -387,6 +404,22 @@ begin
 end $$;
 revoke all on function public.guard_finance_ticket() from public,anon,authenticated;
 create trigger finance_guard_ticket before update or delete on public.kitchen_tickets for each row execute function public.guard_finance_ticket();
+
+-- Lock the floor order until its own durable verified sale exists.
+create function public.guard_finance_table() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare c public.finance_checkouts;
+begin
+ select * into c from public.finance_checkouts where table_id=old.id and business_id=old.business_id and state not in ('settled','cancelled','sandbox_verified') limit 1;
+ if not found then return case when tg_op='DELETE' then old else new end;end if;
+ if tg_op='DELETE' then raise exception 'Table has an open checkout';end if;
+ if new.business_id is distinct from old.business_id or new.current_order is distinct from old.current_order or new.status is distinct from old.status then
+  if c.state<>'verified' or new.business_id is distinct from old.business_id or new.current_order is distinct from '[]'::jsonb or new.status<>'free' or not exists(select 1 from public.sales where finance_checkout_id=c.id and business_id=c.business_id) then raise exception 'Table has an open checkout';end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.guard_finance_table() from public,anon,authenticated;
+create trigger finance_guard_table before update or delete on public.tables for each row execute function public.guard_finance_table();
 
 -- Legacy cash/offline clients still use process_sale. Validate the complete
 -- transaction at commit, after the RPC has inserted its item rows. Do not allow

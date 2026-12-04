@@ -6,5 +6,6 @@ alter table public.sale_items add column product_id uuid,add column code text,ad
 alter table public.products add column code text,add column name text,add column price numeric,add column vat_rate numeric default 0,add column stock numeric default 100,add column cost numeric,add column unit text,add column price_breaks jsonb,add column archived boolean default false,add column track_serials boolean default false,add column track_lots boolean default false;
 alter table public.kitchen_tickets add column paid boolean default false,add column status text default 'ready',add column items jsonb,add column sale_id uuid,add column created_at timestamptz default now();
 alter table public.shift_sessions add column user_id uuid,add column status text default 'OPEN',add column created_at timestamptz default now();
+alter table public.tables add column current_order jsonb default '[]',add column status text default 'free';
 grant usage on schema auth to authenticated;
 grant select on public.profiles to authenticated;

@@ -49,6 +49,15 @@ begin
  begin update public.kitchen_tickets set items='[]' where id=ticket;raise exception 'TEST active ticket changed';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
  c:=public.finalize_finance_checkout(j);
  if not (select paid from public.kitchen_tickets where id=ticket) or c.sale_id is distinct from (select sale_id from public.kitchen_tickets where id=ticket) then raise exception 'Ticket not atomically settled';end if;
+ -- Floor order is frozen, settled atomically and reusable for the next customer.
+ insert into public.tables(id,business_id,status,current_order) values(ticket,b,'occupied','[{"code":"P","qty":1,"price":1}]');
+ j:=gen_random_uuid();c:=public.create_finance_checkout(j,'cash','[]',null,null,null,116,ticket);
+ begin update public.tables set current_order='[]' where id=ticket;raise exception 'TEST floor order changed';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ c:=public.finalize_finance_checkout(j);
+ if (select status from public.tables where id=ticket)<>'free' or (select current_order from public.tables where id=ticket)<>'[]'::jsonb then raise exception 'Floor order not atomically cleared';end if;
+ update public.tables set status='occupied',current_order='[{"code":"P","qty":1}]' where id=ticket;
+ c:=public.create_finance_checkout(gen_random_uuid(),'cash','[]',null,null,null,116,ticket);
+ perform public.cancel_finance_checkout(c.id);
  foreach mode in array array['paystack','pesapal'] loop
   j:=gen_random_uuid();c:=public.create_finance_checkout(j,mode,cart,null,null,null,220);
   c:=public.reserve_finance_provider(j,u,'fixture-'||mode,'sandbox');

@@ -284,12 +284,7 @@
     };
 
 
-    // Resume a payment left waiting when the page was closed or refreshed.
-    await loadList();
-    for (const t of tickets) { try { const saved = JSON.parse(localStorage.getItem(PENDING_PREFIX + t.id) || 'null');
-      if (saved && saved.id && currentShift) { busy = true; activeId = t.id; billMethod = saved.method; drawBillMethods(); $('billModal').classList.add('open'); startPolling(saved); toast('Resumed a payment for ' + t.shortId); break; }
-      else if (saved) localStorage.removeItem(PENDING_PREFIX + t.id);
-    } catch (_) { localStorage.removeItem(PENDING_PREFIX + t.id); } }
+    await loadList(); // Shared ledger recovery replaces legacy payment polling.
 
     // Arriving from the Kitchen Board ("Served & clear bill" / "Clear bill") goes straight to the bill.
     const want = new URLSearchParams(location.search).get('ticket');
