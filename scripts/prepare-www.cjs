@@ -59,7 +59,7 @@ fs.writeFileSync(path.join(vendor, 'fonts.css'), faces.join('\n'));
 fs.writeFileSync(path.join(vendor, 'dogo-config.js'),
   "// Set api_url to your hosted Dogo POS server (e.g. https://your-app.onrender.com) to enable\n" +
   "// KCB / Paystack / Airtel / M-Pesa payments inside the Android and Windows apps.\n" +
-  "window.DOGO_CONFIG = window.DOGO_CONFIG || { api_url: '' };\n" +
+  "window.DOGO_CONFIG = window.DOGO_CONFIG || {};\n" +
   "document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('.js-web-only').forEach(function (e) { e.style.display = 'none'; }); });\n" +
   "(function () { var s = document.currentScript; if (!s) return; var t = new URL('tess/', s.src).href.replace(/\\/$/, '');\n" +
   "  window.DOGO_TESS = { script: new URL('tesseract.min.js', s.src).href, worker: t + '/worker.min.js', core: t, lang: t }; })();\n");

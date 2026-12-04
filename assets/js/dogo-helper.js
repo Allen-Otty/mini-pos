@@ -4,9 +4,9 @@
 (function () {
   if (window.__dogoHelper) return; window.__dogoHelper = true;
   if (/\/admin\//.test(location.pathname)) return;
-  var URL_ = 'https://uzwomzkzqrpiumtnniik.supabase.co';
-  var ANON = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
-  var TOKEN_KEY = 'sb-uzwomzkzqrpiumtnniik-auth-token';
+  var URL_ = window.DogoConnection.supabaseUrl;
+  var ANON = window.DogoConnection.publishableKey;
+  var TOKEN_KEY = 'sb-' + window.DogoConnection.projectRef + '-auth-token';
   var hist = { help: [], business: [] };
   var tab = 'help', open = false, busy = false, unavailable = false;
 

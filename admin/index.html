@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="../assets/js/connection.js"></script>
 <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="../icons/favicon-48.png">
@@ -1949,8 +1950,8 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const SUPABASE_URL = "https://uzwomzkzqrpiumtnniik.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D";
+const SUPABASE_URL = window.DogoConnection.supabaseUrl;
+const SUPABASE_ANON_KEY = window.DogoConnection.publishableKey;
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentAdminId = null;
@@ -4055,12 +4056,7 @@ function exportThreatCSV() {
 }
 
 /* ================= EXPRESS GATEWAY LIVE CONTROL ================= */
-function getExpressBase() {
-  const custom = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-  if (custom) return custom.replace(/\/+$/, '');
-  if (['localhost', '127.0.0.1'].indexOf(window.location.hostname) !== -1) return '';
-  return null;
-}
+function getExpressBase() { return window.DogoConnection.apiBase; }
 
 async function expressAuthHeaders() {
   const { data } = await sb.auth.getSession();
@@ -4073,11 +4069,11 @@ async function refreshExpressGatewayStatus() {
   if (!wrap) return;
   const base = getExpressBase();
   if (base === null) {
-    wrap.innerHTML = '<div style="padding:14px; color:var(--text-muted); font-size:13px;"><i class="fa-solid fa-plug-circle-xmark"></i> Express payment server not reachable from this host. Open the console on the POS server host (or set <code>dogo_api_url</code> in that browser) to control gateways live.</div>';
+    wrap.innerHTML = '<div style="padding:14px; color:var(--text-muted); font-size:13px;"><i class="fa-solid fa-plug-circle-xmark"></i> Express payment server not reachable from this host. Open the console on the POS server host to control gateways live.</div>';
     return;
   }
   try {
-    const res = await fetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() });
+    const res = await window.DogoConnection.apiFetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() });
     const body = await res.json();
     if (!body.success) throw new Error(body.error || 'unavailable');
     renderExpressGateways(body.gateways, base);
@@ -4104,10 +4100,10 @@ async function toggleGatewayEnabled(gateway) {
   const base = getExpressBase();
   if (base === null) return;
   try {
-    const gRes = await (await fetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() })).json();
+    const gRes = await (await window.DogoConnection.apiFetch(base + '/api/payments/platform/gateways', { headers: await expressAuthHeaders() })).json();
     const g = (gRes.gateways || []).find(x => x.gateway === gateway);
     if (!g) return;
-    const res = await fetch(base + '/api/payments/config/' + gateway, { method: 'POST', headers: await expressAuthHeaders(), body: JSON.stringify({ enabled: !g.enabled }) });
+    const res = await window.DogoConnection.apiFetch(base + '/api/payments/config/' + gateway, { method: 'POST', headers: await expressAuthHeaders(), body: JSON.stringify({ enabled: !g.enabled }) });
     const body = await res.json();
     showToast(body.success ? gateway.toUpperCase() + (g.enabled ? ' disabled.' : ' enabled.') : 'Failed: ' + (body.error || ''));
     refreshExpressGatewayStatus();

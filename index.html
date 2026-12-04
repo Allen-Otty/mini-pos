@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
 <script>
 /* NEW-LOOK DEFAULT: signed-in users go straight to the new multipage UI (dashboard.html).
    ?legacy=1 keeps the classic single-page app for this browser tab; ?signin=1 forces the sign-in screen.
@@ -8876,8 +8877,8 @@
 /* =====================================================================
    CONFIG
 ===================================================================== */
-const SUPABASE_URL = "https://uzwomzkzqrpiumtnniik.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D";
+const SUPABASE_URL = window.DogoConnection.supabaseUrl;
+const SUPABASE_ANON_KEY = window.DogoConnection.publishableKey;
 // Password-recovery / email-link detection must run before supabase-js clears the URL hash.
 window.__dogoRecovery = /[#&]type=recovery/.test(location.hash);
 window.__dogoLinkError = (location.hash.match(/error_description=([^&]+)/) || [])[1] || '';
@@ -14412,14 +14413,7 @@ function cancelDigitalPrompt() {
    UNIFIED CLOUD & LOCAL PAYMENT GATEWAY BRIDGE
    (Supports GitHub Pages, Netlify, PWA, and local/cloud Express servers)
 ===================================================================== */
-function getPaymentApiBaseUrl() {
-  const custom = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-  if (custom) return custom.replace(/\/+$/, '');
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return '';
-  }
-  return null;
-}
+function getPaymentApiBaseUrl() { return window.DogoConnection.apiBase; }
 
 async function safeFetchJson(url, options = {}) {
   try {
@@ -14433,7 +14427,7 @@ async function safeFetchJson(url, options = {}) {
         options = { ...options, headers: { ...hdrs, ...authHdr } };
       }
     }
-    const res = await fetch(url, options);
+    const res = await window.DogoConnection.apiFetch(url, options);
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
       return { ok: false, status: res.status, error: `Static host returned non-JSON response (${res.status}).` };
@@ -14483,7 +14477,7 @@ async function initiatePaymentRequest(payload) {
   const apiBase = getPaymentApiBaseUrl();
 
   // 1. If running on local server or custom API URL configured: try Express endpoint first
-  if (apiBase !== null) {
+  if (payload.gateway !== 'mpesa' && apiBase !== null) {
     try {
       const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
         method: 'POST',
@@ -14510,31 +14504,10 @@ async function initiatePaymentRequest(payload) {
   // 2. On static cloud hosts (GitHub Pages, Netlify): call Supabase Edge Function 'mpesa-stk-push'
   if (payload.gateway === 'mpesa') {
     try {
-      await ensureMpesaSettingsSynced();
-
-      let edgeRes = await callEdgeFunction('mpesa-stk-push', {
-        phone: payload.phone,
-        amount: payload.amount,
-        cart: payload.cart,
-        customer_id: payload.customerId,
-        plan: payload.plan || null,
-        metadata: payload.metadata || {}
+      const edgeRes = await callEdgeFunction('mpesa-stk-push', {
+        phone: payload.phone, amount: payload.amount, cart: payload.cart,
+        customer_id: payload.customerId, plan: null, metadata: {}
       });
-
-      // If the edge function reported unconfigured store, auto-sync from Admin Console platform settings and retry
-      if (edgeRes && edgeRes.error && (edgeRes.error.includes('not set up') || edgeRes.error.includes('credentials') || edgeRes.error.includes('Settings'))) {
-        const didSync = await forceSyncPlatformDarajaSettings();
-        if (didSync) {
-          edgeRes = await callEdgeFunction('mpesa-stk-push', {
-            phone: payload.phone,
-            amount: payload.amount,
-            cart: payload.cart,
-            customer_id: payload.customerId,
-            plan: payload.plan || null,
-            metadata: payload.metadata || {}
-          });
-        }
-      }
 
       if (edgeRes && !edgeRes.error && (edgeRes.payment_request_id || edgeRes.id)) {
         return {
