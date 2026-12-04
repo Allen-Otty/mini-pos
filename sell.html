@@ -3,6 +3,7 @@
 <head>
 <script src="assets/js/connection.js"></script>
 <script src="assets/js/dogopay.js"></script>
+<script src="assets/js/catalog-cache.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -406,22 +407,26 @@
     const OFF = window.DogoData.Offline, uid = ctx.profile.id;
 
     // Load initial data (falls back to what this device saved last time when there is no connection)
+    const productCache=DogoCatalogCache.create(ctx);
+    let cachedProducts=await productCache.read();
+    const fetchProducts=()=>DogoCatalogCache.fetchCatalog(sb,ctx.businessId);
     let pRes, cRes, shRes;
     try {
       // No connection: go straight to the copy saved on this device. Weak signal: give up after 4s and use it.
-      if (!OFF.isOnline() && OFF.cacheGet('sell_products', uid)) throw new Error('offline');
+      if (!OFF.isOnline()) throw new Error('offline');
       [pRes, cRes, shRes] = await window.DogoData.withTimeout(Promise.all([
-        sb.from('products').select('*').order('name'),
+        fetchProducts(),
         sb.from('customers').select('id,name').order('name'),
         sb.from('shift_sessions').select('*').eq('business_id', ctx.businessId).order('created_at', { ascending: false }).limit(20)
-      ]), OFF.cacheGet('sell_products', uid) ? 4000 : 20000);
+      ]), cachedProducts ? 4000 : 20000);
       const netErr = [pRes, cRes, shRes].find(r => r.error && OFF.isNetworkErr(r.error));
       if (netErr) throw netErr.error;
-      OFF.cacheSet('sell_products', uid, pRes.data || []);
+      if(pRes.error) throw pRes.error;
+      cachedProducts=pRes.data||[]; await productCache.write(cachedProducts);
       OFF.cacheSet('sell_customers', uid, cRes.data || []);
       OFF.cacheSet('sell_shifts', uid, shRes.data || []);
     } catch (e) {
-      const cp = OFF.cacheGet('sell_products', uid);
+      const cp = ctx.hasFeature('offlineStorage')&&(OFF.isNetworkErr(e)||!OFF.isOnline()||/timeout|timed out/i.test(e?.message||'')) ? cachedProducts : null;
       pRes = { data: cp || [] };
       cRes = { data: OFF.cacheGet('sell_customers', uid) || [] };
       shRes = { data: OFF.cacheGet('sell_shifts', uid) || [] };
@@ -1027,19 +1032,20 @@
       const args = { p_business_id: ctx.businessId, p_cashier_id: ctx.profile.id, p_customer_id: customerId || null,
         p_subtotal_excl_vat: +sub.toFixed(2), p_vat_total: +vat.toFixed(2), p_total: +grand.toFixed(2), p_offline_uuid: uuid, p_items: items,
         p_payment_method: pay, p_shift_id: shiftId, p_mpesa_receipt_no: ref || null };
-      const queueIt = () => {
+      const queueIt = async () => {
+        if(!ctx.hasFeature('offlineStorage')||pay!=='cash')return {error:{message:'Connect to complete this sale.'}};
         if (!OFF.enqueueSale(uid, { args, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
-        const saved = OFF.cacheGet('sell_products', uid) || [];
+        const saved = cachedProducts || [];
         items.forEach(i => {
           const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp) mp.stock = Number(mp.stock) - i.qty;
           const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp) cp.stock = Number(cp.stock) - i.qty;
         });
-        OFF.cacheSet('sell_products', uid, saved);
+        cachedProducts=saved; await productCache.write(saved);
         OFF.refreshBar();
         return { id: uuid, receipt: 'OFFLINE-' + uuid.slice(0, 6).toUpperCase(), grand, sub, vat, items, offline: true };
       };
-      if (!OFF.isOnline()) return queueIt();
+      if (!OFF.isOnline()) return ctx.hasFeature('offlineStorage')&&pay==='cash' ? queueIt() : {error:{message:'Connect to complete this sale.'}};
       try {
         const { count, error: cErr } = await sb.from('sales').select('id', { count: 'exact', head: true });
         if (cErr && OFF.isNetworkErr(cErr)) return queueIt();
@@ -1062,9 +1068,9 @@
     }
     async function afterSale() {
       if (!OFF.isOnline()) { await loadShiftSales(); drawGrid(); drawCart(); renderShiftBar(); return; }   // stock already adjusted locally
-      const [r] = await Promise.all([sb.from('products').select('*').order('name'), loadShiftSales()]);
+      const [r] = await Promise.all([fetchProducts(), loadShiftSales()]);
       if (r.error) { drawGrid(); drawCart(); renderShiftBar(); return; }
-      OFF.cacheSet('sell_products', uid, r.data || []);
+      cachedProducts=r.data||[]; await productCache.write(cachedProducts);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : (r.data ? live : products);
       drawGrid(); drawCart(); renderShiftBar();
@@ -1077,9 +1083,9 @@
       if (busy || document.hidden || !OFF.isOnline()) return;
       if (!force && Date.now() - lastStockPull < 15000) return;
       lastStockPull = Date.now();
-      let r; try { r = await sb.from('products').select('*').order('name'); } catch (e) { return; }
+      let r; try { r = await fetchProducts(); } catch (e) { return; }
       if (!r || r.error) return;
-      OFF.cacheSet('sell_products', uid, r.data || []);
+      cachedProducts=r.data||[]; await productCache.write(cachedProducts);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : live;
       cart.forEach(l => { const np = products.find(x => String(x.id) === String(l.p.id)); if (np) l.p = np; });

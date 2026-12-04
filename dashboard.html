@@ -118,22 +118,19 @@
     const all = async (q) => { let rows = [], from = 0; for (;;) { const r = await q().range(from, from + 999); if (r.error) return { data: rows, error: r.error }; rows = rows.concat(r.data || []); if ((r.data || []).length < 1000) break; from += 1000; } return { data: rows }; };
     const count = t => sb.from(t).select('id', { count: 'exact', head: true });
 
-    const [prod, custN, salesN, expN, monthSales, recentSales, monthExp, tbl] = await Promise.all([
+    const [prod, custN, summary, expN, recentSales, tbl] = await Promise.all([
       all(() => sb.from('products').select('*').order('name')),
       count('customers'),
-      count('sales'),
+      sb.rpc('finance_dashboard_summary'),
       isAdmin ? count('expenses') : Promise.resolve({ count: 0 }),
-      all(() => sb.from('sales').select('id,total,created_at').gte('created_at', monthStartISO).order('created_at', { ascending: false })),
       sb.from('sales').select('id,receipt_no,payment_method,total,created_at').order('created_at', { ascending: false }).limit(6),
-      isAdmin ? all(() => sb.from('expenses').select('amount,created_at').gte('created_at', monthStartISO).order('created_at', { ascending: false })) : Promise.resolve({ data: [] }),
       isRest ? sb.from('tables').select('*').order('created_at') : Promise.resolve({ data: [] })
     ]);
 
     const products = (prod.data || []).filter(x => !x.archived);
     // Sales totals come straight from each sale's recorded total (it always equals the sum of its lines).
-    let todayTotal = 0, monthTotal = 0;
-    (monthSales.data || []).forEach(s => { const t = Number(s.total || 0); monthTotal += t; if (dayOf(s.created_at) === today) todayTotal += t; });
-    const monthExpTotal = (monthExp.data || []).reduce((a, e) => a + Number(e.amount || 0), 0);
+    const totals = summary.error ? null : summary.data;
+    const todayTotal=totals?.today_total,monthTotal=totals?.month_total;
     const profit = null; // no profit without cost snapshots and complete expense classification
     const saleRows = recentSales.data || [], totalBySale = {};
     saleRows.forEach(s => { totalBySale[s.id] = Number(s.total || 0); });
@@ -143,14 +140,14 @@
     const sv = DogoData.stockValue(products), stockValue = sv.value;
 
     const set = (id, v) => { document.getElementById(id).textContent = v; };
-    set('kpiToday', kes(todayTotal)); set('kpiMonth', kes(monthTotal));
+    set('kpiToday', totals ? kes(todayTotal) : 'Unavailable'); set('kpiMonth', totals ? kes(monthTotal) : 'Unavailable');
     set('kpiProfit', '—'); // use cost-aware report; do not display sales minus expenses as profit
     document.getElementById('kpiProfit').classList.toggle('is-negative', profit < 0);
     set('kpiStock', kes(stockValue)); set('kpiOut', out.length); set('kpiLow', low.length);
     set('stat4Label', sv.basis === 'cost' ? 'Stock value (at cost)' : 'Stock value (at selling price)');
     set('kpiNote', sv.basis === 'price' ? ' · add buying prices for cost value' : (sv.missing ? ' · ' + sv.missing + ' without buying price' : ''));
     set('tCustomers', custN.count || 0); set('tProducts', products.length);
-    set('tSales', salesN.count || 0); set('tExpenses', expN.count || 0);
+    set('tSales', totals ? totals.sale_count : 'Unavailable'); set('tExpenses', expN.count || 0);
 
     const recent = saleRows.slice(0, 6);
     set('recentCount', recent.length + ' active');
