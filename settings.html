@@ -1011,7 +1011,7 @@
       const { error } = await sb.from('businesses').update({ pochi_number: num || null }).eq('id', ctx.businessId);
       if (error) return toast('Could not save Pochi: ' + error.message);
       b.pochi_number = num || null;
-      try { const c = JSON.parse(localStorage.getItem('dogo_ctx_v1') || 'null'); if (c && c.business) { c.business.pochi_number = num || null; localStorage.setItem('dogo_ctx_v1', JSON.stringify(c)); } } catch (e) {}
+      try { const c = JSON.parse(localStorage.getItem(window.DogoConnection.cacheKey('dogo_ctx_v1')) || 'null'); if (c && c.business) { c.business.pochi_number = num || null; localStorage.setItem(window.DogoConnection.cacheKey('dogo_ctx_v1'), JSON.stringify(c)); } } catch (e) {}
       toast(num ? 'Pochi la Biashara is on. Cashiers will see it as a payment method.' : 'Pochi la Biashara turned off.');
     };
     $('btnSavePochi').onclick = () => {

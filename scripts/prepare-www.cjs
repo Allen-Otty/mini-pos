@@ -56,10 +56,18 @@ for (const w of [400, 500, 600, 700]) {
 }
 fs.writeFileSync(path.join(vendor, 'fonts.css'), faces.join('\n'));
 
+const deployment = {};
+const stageUrl = process.env.DOGO_PUBLIC_SUPABASE_URL;
+const stageKey = process.env.DOGO_PUBLIC_SUPABASE_KEY;
+if (stageUrl || stageKey) {
+  if (!stageUrl || !stageKey || !/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(stageUrl) || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(stageKey)) throw Error('Staging URL and publishable key must be configured together');
+  deployment.supabase_url = stageUrl; deployment.publishable_key = stageKey;
+  // Never fall back to the production payment API for a staging build.
+  deployment.api_url = process.env.DOGO_PUBLIC_API_URL || null;
+} else if (process.env.DOGO_PUBLIC_API_URL) deployment.api_url = process.env.DOGO_PUBLIC_API_URL;
 fs.writeFileSync(path.join(vendor, 'dogo-config.js'),
-  "// Set api_url to your hosted Dogo POS server (e.g. https://your-app.onrender.com) to enable\n" +
-  "// KCB / Paystack / Airtel / M-Pesa payments inside the Android and Windows apps.\n" +
-  "window.DOGO_CONFIG = window.DOGO_CONFIG || {};\n" +
+  "// Public deployment configuration. Never put provider secrets or service-role keys here.\n" +
+  "window.DOGO_CONFIG = " + JSON.stringify(deployment).replace(/</g, '\\u003c') + ";\n" +
   "document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('.js-web-only').forEach(function (e) { e.style.display = 'none'; }); });\n" +
   "(function () { var s = document.currentScript; if (!s) return; var t = new URL('tess/', s.src).href.replace(/\\/$/, '');\n" +
   "  window.DOGO_TESS = { script: new URL('tesseract.min.js', s.src).href, worker: t + '/worker.min.js', core: t, lang: t }; })();\n");

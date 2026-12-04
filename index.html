@@ -10822,7 +10822,7 @@ async function performLogin(identifier, password) {
   try {
     const r = await fetch(SUPABASE_URL + '/functions/v1/secure-login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ email: identifier, password })
     });
     resp = await r.json();
@@ -10868,7 +10868,7 @@ async function dogoOfflineLogin(identifier, password) {
   try {
     const map = JSON.parse(localStorage.getItem(OFFLINE_CRED_KEY) || '{}');
     const rec = map[identifier.toLowerCase()];
-    const ctx = JSON.parse(localStorage.getItem('dogo_ctx_v1') || 'null');
+    const ctx = JSON.parse(localStorage.getItem(window.DogoConnection.cacheKey('dogo_ctx_v1')) || 'null');
     if (!rec || !ctx || ctx.userId !== rec.userId) return { error: 'No internet. Offline sign-in only works on a device where you have already signed in online with this account.' };
     if (rec.until && Date.now() < rec.until) return { error: 'Too many wrong attempts. Try again in a few minutes, or sign in online.' };
     const got = b64(await dogoPwHash(password, unb64(rec.salt)));

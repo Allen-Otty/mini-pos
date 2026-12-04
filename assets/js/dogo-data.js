@@ -164,7 +164,7 @@
      instead of retrying forever. Note: the sale's date on the server is the sync
      time, because process_sale has no date parameter. */
   const Offline = (function () {
-    const k = (n, uid) => 'dogo_off_' + n + '_' + uid;
+    const k = (n, uid) => window.DogoConnection.cacheKey('dogo_off_' + n + '_' + uid);
     const queue = uid => lsGet(k('sales', uid), []);
     const failed = uid => lsGet(k('failed', uid), []);
     const saveQueue = (uid, q) => lsSet(k('sales', uid), q);

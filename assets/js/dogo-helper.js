@@ -78,7 +78,7 @@
     var wait = add('b', '…');
     var mode = tab;
     try {
-      var headers = { 'Content-Type': 'application/json', apikey: ANON, Authorization: 'Bearer ' + (mode === 'business' ? token() : ANON) };
+      var headers = { 'Content-Type': 'application/json', apikey: ANON }; if (mode === 'business' && token()) headers.Authorization = 'Bearer ' + token();
       var r = await fetch(URL_ + '/functions/v1/ai-assistant', { method: 'POST', headers: headers,
         body: JSON.stringify({ mode: mode, messages: hist[mode], page: location.pathname.split('/').pop() || 'home' }) });
       var d = await r.json().catch(function () { return {}; });
