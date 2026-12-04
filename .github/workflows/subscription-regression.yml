@@ -1,7 +1,7 @@
 name: Subscription regression (isolated)
 on:
   push:
-    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening]
+    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening, feat/dogopay-financial-integrity]
   pull_request:
     branches: [fix/security-hardening, main]
 permissions:
@@ -53,6 +53,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
           psql -v ON_ERROR_STOP=1 -f test/sql/live-catalog-contract-regression.sql
           psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612040001_dogopay_financial_integrity.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-regression.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612040002_finance_performance.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-performance-regression.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612040003_finance_registers.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/finance-register-regression.sql
   edge-types:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,4 +68,4 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts
+      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts supabase/functions/finance-managed-payment/index.ts

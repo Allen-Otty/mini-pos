@@ -11884,6 +11884,7 @@ async function handleTableCheckoutClick(btn) {
 }
 
 async function checkout() {
+  if(profile?.business_id){showToast('Use the updated Sales screen for financial checkout.');location.href='sell.html';return false;}
   // remember the cash handed over so the receipt can print Amount Tendered / Change Given
   window.__lastTendered = parseFloat((document.getElementById('cashTenderedInput') || {}).value || '0') || 0;
   if (cart.length === 0) return false;
@@ -14172,6 +14173,7 @@ function sendToKitchen() {
 function closeKOT() { document.getElementById('kotModal').classList.remove('show'); }
 
 async function checkoutTableOrder() {
+  if(profile?.business_id){showToast('Use the updated table checkout.');location.href='tables.html';return;}
   const t = hotelTables.find(x => x.id === activeOrderTableId);
   if (!t || !(t.current_order || []).length) { showToast('No items to checkout'); return; }
 
@@ -14474,6 +14476,7 @@ async function ensureMpesaSettingsSynced() {
 }
 
 async function initiatePaymentRequest(payload) {
+  if(profile?.business_id){return {success:false,error:'Use the updated Sales screen for verified payments.'};}
   const apiBase = getPaymentApiBaseUrl();
 
   // 1. If running on local server or custom API URL configured: try Express endpoint first
@@ -14816,6 +14819,7 @@ function handleCreateBranchClick() {
 }
 
 async function completeDigitalSale(gateway, paymentRequest) {
+  if(profile?.business_id){showToast('Legacy payment needs reconciliation. Do not charge the customer again.');return;}
   const now = new Date();
   const custId = paymentRequest.customer_id;
   const offlineUuid = crypto.randomUUID ? crypto.randomUUID() : ('pay-' + now.getTime());

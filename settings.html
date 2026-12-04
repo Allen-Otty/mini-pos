@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script src="assets/js/connection.js"></script>
+<script src="assets/js/dogopay.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -1004,6 +1005,7 @@
       }
     }
     loadSavedGatewayConfigs();
+    if(ctx.hasFeature('mpesaStk')&&ctx.isAdmin) DogoPay.mountSettings(sb,ctx,$('tab-mpesa')).catch(e=>toast(e.message));
 
     $('pochiNumber').value = b.pochi_number || '';
     const savePochi = async (num) => {

@@ -134,7 +134,7 @@
   <script src="assets/js/app-shell.js"></script>
   <script>
   (async function () {
-    const { boot, toast, downloadCSV, esc } = window.DogoData;
+    const { sb, boot, toast, downloadCSV, esc } = window.DogoData;
     const ksh = n => 'Ksh ' + Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const ctx = await boot('equity');
@@ -142,22 +142,26 @@
     const { businessId } = ctx;
     const $ = id => document.getElementById(id);
 
-    const STORAGE_KEY = 'dogo_equity_' + (businessId || 'def');
-    let transactions = [];
-
-    function loadPersisted() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) transactions = JSON.parse(raw);
-      } catch(e) {}
+    let transactions=[];let request=null;
+    async function loadPersisted(){
+      const rows=[];let cursor=null;
+      for(;;){
+        let q=sb.from('equity_transactions').select('*').eq('business_id',businessId).order('id').limit(500);
+        if(cursor)q=q.gt('id',cursor);
+        const r=await q;if(r.error){toast('Register unavailable: '+r.error.message);return false;}
+        rows.push(...(r.data||[]));if((r.data||[]).length<500)break;cursor=r.data[r.data.length-1].id;
+      }
+      transactions=rows.map(r=>({...r,date:r.txn_date})).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));return true;
     }
-
-    function savePersisted() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
-      } catch(e) {}
+    async function saveRecord(data){
+      const signature=JSON.stringify(data);
+      if(request&&request.signature!==signature)throw Error('Previous save outcome uncertain. Retry the original values before creating another entry.');
+      if(!request)request={id:crypto.randomUUID(),signature};
+      const r=await sb.rpc('record_finance_register',{p_kind:'equity',p_id:request.id,p_data:data});
+      if(r.error){if(r.error.code)request=null;throw Error(r.error.message);}
+      request=null;await loadPersisted();
     }
-
+    if(localStorage.getItem('dogo_equity_'+businessId))toast('Previous device-only records retained; review them before any manual import.');
     function renderTable() {
       const q = ($('searchInput').value || '').trim().toLowerCase();
       const list = transactions.filter(t => !q || (t.txn_no || '').toLowerCase().includes(q) || (t.type || '').toLowerCase().includes(q));
@@ -176,25 +180,13 @@
           <td><strong>${ksh(t.amount)}</strong></td>
           <td>${esc(t.date)}</td>
           <td>
-            <button class="dogo-btn dogo-btn--outline dogo-btn--sm" data-del="${idx}">Delete</button>
+            <span class="dogo-muted">Recorded</span>
           </td>
         </tr>
       `).join('');
 
       $('pageInfo').textContent = `Showing 1 to ${list.length} of ${list.length} entries`;
     }
-
-    $('rowsBody').onclick = (e) => {
-      const delIdx = e.target.dataset.del;
-      if (delIdx !== undefined) {
-        if (confirm('Delete this transaction?')) {
-          transactions.splice(Number(delIdx), 1);
-          savePersisted();
-          renderTable();
-          toast('Transaction deleted');
-        }
-      }
-    };
 
     $('searchInput').oninput = renderTable;
 
@@ -219,7 +211,7 @@
     $('btnCloseModal').onclick = closeModal;
     $('btnCancelModal').onclick = closeModal;
 
-    $('btnSaveTx').onclick = () => {
+    $('btnSaveTx').onclick = async () => {
       const type = $('txType').value;
       const amount = parseFloat($('txAmount').value);
       const date = $('txDate').value;
@@ -237,14 +229,14 @@
         created_at: new Date().toISOString()
       };
 
-      transactions.unshift(newTx);
-      savePersisted();
+      $('btnSaveTx').disabled=true;
+      try{await saveRecord({name:type,amount,date,payment_method});}catch(e){toast(e.message);return;}finally{$('btnSaveTx').disabled=false;}
       closeModal();
       renderTable();
       toast('Equity transaction recorded');
     };
 
-    loadPersisted();
+    await loadPersisted();
     renderTable();
   })();
   </script>
