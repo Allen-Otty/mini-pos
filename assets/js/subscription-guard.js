@@ -29,7 +29,8 @@
     var plan = s.plan || 'Free';
     var renews = s.renews_at ? new Date(s.renews_at).getTime() : null;
     var paid = plan !== 'Free' && renews != null && !isNaN(renews);
-    s.expired = !!(paid && renews < nowMs);
+    s.expired = !!(s.expired || (paid && renews <= nowMs));
+    if (s.expired) { s.allowed = false; s.reason = 'expired'; }
     s.expiring = !!(paid && !s.expired && renews - nowMs <= 3 * DAY);
     s.msLeft = paid ? renews - nowMs : null;
     s.days_left = paid ? Math.ceil((renews - nowMs) / DAY) : null;
@@ -184,7 +185,7 @@
           if (!d.payment_id) { msg(em || 'Could not start the payment. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; return; }
         }
         if (d.error && !d.payment_id) { msg(d.error, true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; return; }
-        msg('Check your phone and enter your M-Pesa PIN. Amount: KES ' + (d.amount || '') + '.');
+        msg(d.reused || d.message ? 'Existing checkout awaiting verification. Do not pay again.' : 'Check your phone and enter your M-Pesa PIN. Amount: KES ' + (d.amount || '') + '.');
         pay.textContent = 'Waiting for payment...';
         var tries = 0;
         var t = setInterval(async function () {
@@ -196,7 +197,7 @@
             else if (st && st !== 'pending') { clearInterval(t); msg((q.data.message || 'The payment did not go through') + '. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; }
           } catch (e) {}
           polling = false;
-          if (tries > 80) { clearInterval(t); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; msg('We did not get a confirmation. If you paid, wait a minute and reload.', true); }
+          if (tries > 80) { clearInterval(t); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; msg('Checkout is unresolved. Do not pay again. Reload to check status or contact support.', true); }
         }, 3000);
       } catch (e) { msg('Network problem. Try again.', true); pay.disabled = false; pay.textContent = 'Pay with M-Pesa'; }
     };
@@ -214,8 +215,8 @@
 
   async function fetchState(sb, key) {
     try {
-      var res = await sb.rpc('subscription_state');
-      if (res.error || !res.data) throw (res.error || new Error('empty state'));
+      var res = await sb.rpc('current_entitlements');
+      if (res.error || !res.data || typeof res.data.allowed !== 'boolean') throw (res.error || new Error('empty state'));
       var data = res.data;
       lsSet(CACHE_KEY + key, { state: data, savedAt: Date.now() });
       // trust the server clock, not the device clock
@@ -223,7 +224,10 @@
       return { state: derive(data, isNaN(serverNow) ? Date.now() : serverNow), online: true };
     } catch (e) {
       var c = lsGet(CACHE_KEY + key);
-      if (c && c.state) return { state: derive(c.state, Date.now()), online: false };
+      if (navigator.onLine === false && c && c.state && c.state.allowed === true && c.state.flags && c.state.flags.offlineStorage === true && Date.now() >= c.savedAt && Date.now() - c.savedAt <= 12 * DAY / 24) {
+        var serverMs = new Date(c.state.now).getTime();
+        if (Number.isFinite(serverMs)) return { state: derive(c.state, serverMs + Date.now() - c.savedAt), online: false };
+      }
       return null;
     }
   }
@@ -244,9 +248,9 @@
     var got = await fetchState(sb, key);
     if (!got) return null;
     var s = got.state;
-    if (s.bypass) { unlock(); removeEl('dsg-bar'); return s; }   // platform admin: never locked
+    // Platform console remains separate; tenant operations follow tenant entitlements.
 
-    if (s.pending_plan && !s.expired) { showPayLock(s, opts); return s; }
+    if (s.reason === 'payment_pending' && s.pending_plan) { showPayLock(s, opts); return s; }
 
     if (s.expired) {
       var p = got.online ? await pendingClaim(sb) : null;
@@ -255,9 +259,9 @@
       // while locked, look for approval every minute and reload when it comes through
       if (!pollTimer) pollTimer = setInterval(async function () {
         var again = await fetchState(sb, key);
-        if (again && again.online && !again.state.expired) { clearInterval(pollTimer); pollTimer = null; location.reload(); }
+        if (again && again.online && again.state.allowed === true) { clearInterval(pollTimer); pollTimer = null; location.reload(); }
       }, 60000);
-    } else {
+    } else if (s.allowed === true) {
       unlock();
       if (s.expiring) {
         showBanner(s, opts);
@@ -267,5 +271,5 @@
     return s;
   }
 
-  window.DogoSubGuard = { check: check, derive: derive, renewUrl: renewUrl };
+  window.DogoSubGuard = { check: check, derive: derive, renewUrl: renewUrl, fetchState: fetchState };
 })();

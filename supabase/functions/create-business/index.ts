@@ -37,6 +37,12 @@ Deno.serve(async (req: Request) => {
     const { data: ps } = await adminClient.from("platform_settings").select("require_email_verification").eq("id", true).maybeSingle();
     const needVerify = !!(ps && ps.require_email_verification);
 
+    const selectedPlan = plan || "Free";
+    const selectedBilling = billing || "monthly";
+    const { data: selected, error: selectedErr } = await adminClient.from("plan_definitions").select("plan,active,price_monthly,price_yearly").eq("plan", selectedPlan).maybeSingle();
+    if (selectedErr || !selected?.active || !["monthly","yearly"].includes(selectedBilling) || (selectedPlan !== "Free" && Number(selectedBilling === "yearly" ? selected.price_yearly : selected.price_monthly) <= 0)) {
+      return new Response(JSON.stringify({error:"Invalid or unavailable subscription plan"}), {status:400,headers:J});
+    }
     // Create the auth user directly via the Admin API. This endpoint IS the signup flow (verify_jwt=false).
     const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
       email, password, email_confirm: !needVerify,
@@ -77,12 +83,13 @@ Deno.serve(async (req: Request) => {
     // (the payment functions clear pending_plan). Price/validity come from plan_definitions, never the browser.
     let pendingPlan: string | null = null;
     if (plan && plan !== "Free") {
-      const { data: pd } = await adminClient.from("plan_definitions").select("plan, active").eq("plan", String(plan)).maybeSingle();
-      if (pd && pd.active) {
-        pendingPlan = pd.plan;
-        await adminClient.from("businesses")
-          .update({ pending_plan: pendingPlan, pending_billing: billing === "yearly" ? "yearly" : "monthly" })
-          .eq("id", biz.id);
+      pendingPlan = selected.plan;
+      const { error: pendingErr } = await adminClient.from("businesses")
+        .update({ pending_plan: pendingPlan, pending_billing: selectedBilling }).eq("id", biz.id);
+      if (pendingErr) {
+        await adminClient.from("businesses").delete().eq("id", biz.id);
+        await adminClient.auth.admin.deleteUser(user.id);
+        return new Response(JSON.stringify({error:"Could not record subscription selection"}), {status:500,headers:J});
       }
     }
 

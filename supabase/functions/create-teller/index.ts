@@ -41,6 +41,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Only admins can create teller accounts" }, 403);
     }
 
+    const { data: entitlement, error: entitlementErr } = await callerClient.rpc('current_entitlements');
+    if (entitlementErr || entitlement?.allowed !== true || entitlement.business_id !== callerProfile.business_id || entitlement.flags?.teamAccounts !== true) return json({ error: 'Active team subscription required' }, 403);
     const body = await req.json();
     const email = String(body.email || "").trim().toLowerCase();
     const full_name = body.full_name;

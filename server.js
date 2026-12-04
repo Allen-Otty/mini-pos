@@ -35,7 +35,7 @@ function loadLocalEnv() {
 loadLocalEnv();
 // Load environment-dependent modules only after local configuration is loaded.
 const { paymentRouter } = await import('./payments/index.js');
-const { requireSession } = await import('./payments/auth.js');
+const { requireSession, requireEntitlement } = await import('./payments/auth.js');
 const { scanInvoiceHandler } = await import('./scan-invoice.js');
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,7 +46,7 @@ const PORT = 3000;
 const HOST = '0.0.0.0';
 
 // Invoice photo reading (AI). Registered before the global JSON parser because photos exceed its default size limit.
-app.post('/api/scan-invoice', express.json({ limit: '12mb' }), requireSession, scanInvoiceHandler);
+app.post('/api/scan-invoice', express.json({ limit: '12mb' }), requireSession, requireEntitlement('scanInvoice'), scanInvoiceHandler);
 
 // Body parsing with rawBody retention for webhook cryptographic signatures (HMAC verification)
 app.use(express.json({
