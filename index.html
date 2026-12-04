@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
 <script>
 /* NEW-LOOK DEFAULT: signed-in users go straight to the new multipage UI (dashboard.html).
    ?legacy=1 keeps the classic single-page app for this browser tab; ?signin=1 forces the sign-in screen.
@@ -6456,7 +6457,7 @@
           <i class="fa-solid fa-chevron-down faq-icon"></i>
         </button>
         <div class="faq-content">
-          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (up to 5 products), or start a 7-day free trial on Core or Control POS with zero payment card required.
+          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (with catalog-configured limits), or start a 7-day free trial on Core or Control POS with zero payment card required.
         </div>
       </div>
     </div>
@@ -6549,7 +6550,7 @@
         <div class="su-plan-selector" id="suPlanSelector">
           <div class="su-plan-option active" id="suPlanOptFree" onclick="setSignupPlan('Free')">
             <div class="su-plan-title">Free</div>
-            <div class="su-plan-sub">KES 0/mo · Up to 5 products, 1 branch</div>
+            <div class="su-plan-sub">KES 0/mo · Catalog-configured limits</div>
           </div>
           <div class="su-plan-option" id="suPlanOptCore" onclick="setSignupPlan('Core')">
             <div class="su-plan-badge">Pay via M-Pesa</div>
@@ -8876,8 +8877,8 @@
 /* =====================================================================
    CONFIG
 ===================================================================== */
-const SUPABASE_URL = "https://uzwomzkzqrpiumtnniik.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D";
+const SUPABASE_URL = window.DogoConnection.supabaseUrl;
+const SUPABASE_ANON_KEY = window.DogoConnection.publishableKey;
 // Password-recovery / email-link detection must run before supabase-js clears the URL hash.
 window.__dogoRecovery = /[#&]type=recovery/.test(location.hash);
 window.__dogoLinkError = (location.hash.match(/error_description=([^&]+)/) || [])[1] || '';
@@ -10501,17 +10502,13 @@ function applyPlanFeaturesVisibility() {
   }
   if (planLimitBadge) {
     const count = CATALOG ? CATALOG.length : (products ? products.length : 0);
-    if (planInfo.plan === 'Free') {
-      planLimitBadge.textContent = `${count} / 5 products (Free Plan)`;
-      planLimitBadge.style.background = count >= 5 ? '#fef2f2' : '#f0fdf4';
-      planLimitBadge.style.color = count >= 5 ? '#dc2626' : '#16a34a';
-      planLimitBadge.style.border = count >= 5 ? '1px solid #fecaca' : '1px solid #bbf7d0';
-    } else {
-      planLimitBadge.textContent = `${count} products (${planInfo.plan} POS · Unlimited)`;
-      planLimitBadge.style.background = '#f0fdf4';
-      planLimitBadge.style.color = '#16a34a';
-      planLimitBadge.style.border = '1px solid #bbf7d0';
-    }
+    const limit = f.maxProducts;
+    const finite = Number.isFinite(limit);
+    const full = finite && count >= limit;
+    planLimitBadge.textContent = finite ? `${count} / ${limit} products (${planInfo.plan})` : `${count} products (${planInfo.plan} · Unlimited)`;
+    planLimitBadge.style.background = full ? '#fef2f2' : '#f0fdf4';
+    planLimitBadge.style.color = full ? '#dc2626' : '#16a34a';
+    planLimitBadge.style.border = full ? '1px solid #fecaca' : '1px solid #bbf7d0';
   }
 
   // 3. M-Pesa STK pill badge in checkout
@@ -10825,7 +10822,7 @@ async function performLogin(identifier, password) {
   try {
     const r = await fetch(SUPABASE_URL + '/functions/v1/secure-login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ email: identifier, password })
     });
     resp = await r.json();
@@ -10871,7 +10868,7 @@ async function dogoOfflineLogin(identifier, password) {
   try {
     const map = JSON.parse(localStorage.getItem(OFFLINE_CRED_KEY) || '{}');
     const rec = map[identifier.toLowerCase()];
-    const ctx = JSON.parse(localStorage.getItem('dogo_ctx_v1') || 'null');
+    const ctx = JSON.parse(localStorage.getItem(window.DogoConnection.cacheKey('dogo_ctx_v1')) || 'null');
     if (!rec || !ctx || ctx.userId !== rec.userId) return { error: 'No internet. Offline sign-in only works on a device where you have already signed in online with this account.' };
     if (rec.until && Date.now() < rec.until) return { error: 'Too many wrong attempts. Try again in a few minutes, or sign in online.' };
     const got = b64(await dogoPwHash(password, unb64(rec.salt)));
@@ -14416,14 +14413,7 @@ function cancelDigitalPrompt() {
    UNIFIED CLOUD & LOCAL PAYMENT GATEWAY BRIDGE
    (Supports GitHub Pages, Netlify, PWA, and local/cloud Express servers)
 ===================================================================== */
-function getPaymentApiBaseUrl() {
-  const custom = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-  if (custom) return custom.replace(/\/+$/, '');
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return '';
-  }
-  return null;
-}
+function getPaymentApiBaseUrl() { return window.DogoConnection.apiBase; }
 
 async function safeFetchJson(url, options = {}) {
   try {
@@ -14437,7 +14427,7 @@ async function safeFetchJson(url, options = {}) {
         options = { ...options, headers: { ...hdrs, ...authHdr } };
       }
     }
-    const res = await fetch(url, options);
+    const res = await window.DogoConnection.apiFetch(url, options);
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
       return { ok: false, status: res.status, error: `Static host returned non-JSON response (${res.status}).` };
@@ -14487,7 +14477,7 @@ async function initiatePaymentRequest(payload) {
   const apiBase = getPaymentApiBaseUrl();
 
   // 1. If running on local server or custom API URL configured: try Express endpoint first
-  if (apiBase !== null) {
+  if (payload.gateway !== 'mpesa' && apiBase !== null) {
     try {
       const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
         method: 'POST',
@@ -14514,31 +14504,10 @@ async function initiatePaymentRequest(payload) {
   // 2. On static cloud hosts (GitHub Pages, Netlify): call Supabase Edge Function 'mpesa-stk-push'
   if (payload.gateway === 'mpesa') {
     try {
-      await ensureMpesaSettingsSynced();
-
-      let edgeRes = await callEdgeFunction('mpesa-stk-push', {
-        phone: payload.phone,
-        amount: payload.amount,
-        cart: payload.cart,
-        customer_id: payload.customerId,
-        plan: payload.plan || null,
-        metadata: payload.metadata || {}
+      const edgeRes = await callEdgeFunction('mpesa-stk-push', {
+        phone: payload.phone, amount: payload.amount, cart: payload.cart,
+        customer_id: payload.customerId, plan: null, metadata: {}
       });
-
-      // If the edge function reported unconfigured store, auto-sync from Admin Console platform settings and retry
-      if (edgeRes && edgeRes.error && (edgeRes.error.includes('not set up') || edgeRes.error.includes('credentials') || edgeRes.error.includes('Settings'))) {
-        const didSync = await forceSyncPlatformDarajaSettings();
-        if (didSync) {
-          edgeRes = await callEdgeFunction('mpesa-stk-push', {
-            phone: payload.phone,
-            amount: payload.amount,
-            cart: payload.cart,
-            customer_id: payload.customerId,
-            plan: payload.plan || null,
-            metadata: payload.metadata || {}
-          });
-        }
-      }
 
       if (edgeRes && !edgeRes.error && (edgeRes.payment_request_id || edgeRes.id)) {
         return {

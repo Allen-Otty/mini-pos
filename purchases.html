@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -1193,6 +1194,7 @@
 
     // ---------- Scanned invoices ----------
     async function commitScannedInvoice(inv) {
+      if (!ctx.hasFeature('scanInvoice')) throw Error('Invoice scanning is not included in your plan.');
       const biz2 = DogoBiz.profileFor(ctx.business && ctx.business.business_type);
       const lines = [];
       for (let idx = 0; idx < inv.items.length; idx++) {
@@ -1250,7 +1252,9 @@
         : `Stock updated. ${ksh(inv.total)} added to what you owe ${sup.name}.`);
     }
 
+    $('btnScanInvoice').hidden = !ctx.hasFeature('scanInvoice');
     $('btnScanInvoice').onclick = () => {
+      if (!ctx.hasFeature('scanInvoice')) return toast('Invoice scanning is not included in your plan.');
       DogoInvoiceScan.open({
         products, suppliers,
         getToken: async () => { const r = await sb.auth.getSession(); return r.data && r.data.session ? r.data.session.access_token : null; },

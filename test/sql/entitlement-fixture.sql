@@ -1,4 +1,5 @@
 -- Disposable synthetic schema, never a production schema or customer data.
+-- Seed defaults intentionally exercise older catalog configurations; the separate catalog regression tests current admin configuration.
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
@@ -31,3 +32,6 @@ alter table public.subscription_claims enable row level security;
 create table public.audit_log(business_id uuid,actor_id uuid,actor_role text,action text,target_table text,target_id text,details jsonb);
 alter table public.plan_definitions add column updated_at timestamptz default now();
 -- Actual payment migration is loaded by the CI workflow, not a mock implementation.
+
+-- Captured production RPC return contract: CREATE OR REPLACE cannot change it.
+create function public.cancel_pending_plan() returns void language plpgsql as $$ begin return; end $$;

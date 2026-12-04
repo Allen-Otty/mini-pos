@@ -51,6 +51,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f test/sql/entitlement-regression.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030002_subscription_reconciliation.sql
           psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/live-catalog-contract-regression.sql
           psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql
   edge-types:
     runs-on: ubuntu-latest

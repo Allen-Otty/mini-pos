@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   var DAY = 86400000;
-  var CACHE_KEY = 'dogo_sub_state_v1:';
+  var CACHE_KEY = window.DogoConnection?.cacheKey('dogo_sub_state_v1:') || 'dogo_sub_state_v1:';
   var STYLE_ID = 'dogo-sub-style';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -203,7 +203,7 @@
     };
     var fr = document.getElementById('dsg-free');
     if (fr) fr.onclick = async function () {
-      if (!confirm('Switch to the Free plan (up to 5 products, 1 branch)?')) return;
+      if (!confirm('Switch to the Free plan under its current administrator-configured limits?')) return;
       try { var r = await sb.rpc('cancel_pending_plan'); if (r.error) throw r.error; location.reload(); } catch (e) { msg('Could not switch: ' + (e.message || e), true); }
     };
   }

@@ -10,6 +10,7 @@ RUN npm install --omit=dev
 COPY server.js scan-invoice.js public-routes.js ./
 COPY payments ./payments
 COPY payment-complete.html ./
+COPY assets/js/connection.js ./assets/js/connection.js
 
 ENV NODE_ENV=production
 ENV DOGO_API_ONLY=1

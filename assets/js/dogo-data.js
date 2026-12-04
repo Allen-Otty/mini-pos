@@ -1,8 +1,8 @@
 /* Shared Supabase client + session helpers for every page.
    Only the publishable anon key lives here; RLS enforces access. */
 (function () {
-  const SUPABASE_URL = 'https://uzwomzkzqrpiumtnniik.supabase.co';
-  const SUPABASE_ANON_KEY = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
+  const SUPABASE_URL = window.DogoConnection.supabaseUrl;
+  const SUPABASE_ANON_KEY = window.DogoConnection.publishableKey;
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: true, autoRefreshToken: true }
   });
@@ -14,7 +14,7 @@
      The last good { profile, business } is remembered per signed-in user so the
      app can reopen with no connection. It only ever restores data that came from
      a real earlier sign-in; it never invents a user. */
-  const CTX_KEY = 'dogo_ctx_v1';
+  const CTX_KEY = window.DogoConnection.cacheKey('dogo_ctx_v1');
   const isOnline = () => navigator.onLine !== false;
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -164,7 +164,7 @@
      instead of retrying forever. Note: the sale's date on the server is the sync
      time, because process_sale has no date parameter. */
   const Offline = (function () {
-    const k = (n, uid) => 'dogo_off_' + n + '_' + uid;
+    const k = (n, uid) => window.DogoConnection.cacheKey('dogo_off_' + n + '_' + uid);
     const queue = uid => lsGet(k('sales', uid), []);
     const failed = uid => lsGet(k('failed', uid), []);
     const saveQueue = (uid, q) => lsSet(k('sales', uid), q);
@@ -407,11 +407,11 @@
       };
     });
   }
-  try { applyPlanCatalog(JSON.parse(localStorage.getItem('dogo_plan_defs_v2') || 'null')); } catch (e) {}
+  try { applyPlanCatalog(JSON.parse(localStorage.getItem(window.DogoConnection.cacheKey('dogo_plan_defs_v2')) || 'null')); } catch (e) {}
   try {
-    fetch(SUPABASE_URL + '/rest/v1/plan_definitions?select=*&order=sort_order', { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY } })
+    fetch(SUPABASE_URL + '/rest/v1/plan_definitions?select=*&order=sort_order', { headers: { apikey: SUPABASE_ANON_KEY } })
       .then(r => r.ok ? r.json() : null)
-      .then(rows => { if (Array.isArray(rows) && rows.length) { localStorage.setItem('dogo_plan_defs_v2', JSON.stringify(rows)); applyPlanCatalog(rows); } })
+      .then(rows => { if (Array.isArray(rows) && rows.length) { localStorage.setItem(window.DogoConnection.cacheKey('dogo_plan_defs_v2'), JSON.stringify(rows)); applyPlanCatalog(rows); } })
       .catch(() => {});
   } catch (e) {}
   function planKeyFor(business) {
