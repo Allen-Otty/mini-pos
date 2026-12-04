@@ -96,10 +96,16 @@ revoke all on function public.finance_bundle_total(integer,numeric,jsonb) from p
 create function public.create_finance_checkout(p_id uuid,p_method text,p_items jsonb,p_customer uuid,p_shift uuid,p_ticket uuid,p_expected numeric)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b uuid:=public.current_business_id(); e jsonb; c public.finance_checkouts; d public.finance_payment_destinations; t public.kitchen_tickets;
- p public.products; x record; input jsonb:=p_items; lines jsonb:='[]'; v_total numeric:=0; v_vat numeric:=0; lt numeric; lv numeric; n int;
+ p public.products; x record; h public.businesses; local_t time; opens time; closes time; input jsonb:=p_items; lines jsonb:='[]'; v_total numeric:=0; v_vat numeric:=0; lt numeric; lv numeric; n int;
 begin
  if auth.uid() is null or b is null or p_id is null then raise exception 'Authentication required' using errcode='42501';end if;
  e:=public.assert_business_entitlement(b,'cashSales');
+ select * into h from public.businesses where id=b;
+ if h.owner_id is distinct from auth.uid() and coalesce(h.hours_enabled,false) then
+  local_t:=(now() at time zone 'Africa/Nairobi')::time;
+  opens:=h.opening_time::time; closes:=h.closing_time::time;
+  if opens is null or closes is null or not (case when opens<closes then local_t>=opens and local_t<closes when opens>closes then local_t>=opens or local_t<closes else true end) then raise exception 'Sales are closed';end if;
+ end if;
  if p_method is null or p_method not in ('cash','pochi','till','paybill','paystack','pesapal') then raise exception 'Unsupported checkout method';end if;
  if p_method<>'cash' then perform public.assert_business_entitlement(b,'mpesaStk');end if;
  select * into c from public.finance_checkouts where id=p_id;
@@ -158,7 +164,7 @@ begin
  if r is null or r !~ '^[A-Z0-9]{10}$' then raise exception 'Invalid M-Pesa receipt';end if;
  if c.state='claimed' and c.receipt=r then return c;end if;
  if c.state<>'pending' then raise exception 'Checkout not claimable';end if;
- perform pg_advisory_xact_lock(hashtextextended('mpesa:'||r,0));
+ perform pg_advisory_xact_lock(hashtextextended('subscription-receipt:'||r,0));
  if exists(select 1 from public.sales where upper(btrim(mpesa_receipt_no))=r) or exists(select 1 from public.subscription_payments where upper(btrim(mpesa_receipt))=r) or exists(select 1 from public.subscription_claims where upper(btrim(mpesa_code))=r) then raise exception 'Receipt already recorded';end if;
  update public.finance_checkouts set state='claimed',receipt_scope='mpesa',receipt=r,updated_at=now() where id=p_id returning * into c;
  perform public.finance_event(p_id,'receipt_claimed');
@@ -195,7 +201,7 @@ declare c public.finance_checkouts;
 begin
  select * into c from public.finance_checkouts where id=p_id for update;
  if not found or p_user is null or c.initiated_by<>p_user or c.method not in ('paystack','pesapal') or not exists(select 1 from public.profiles where id=p_user and active and business_id=c.business_id) then raise exception 'Checkout unavailable' using errcode='42501';end if;
- if p_env is null or p_env not in ('sandbox','production') or nullif(btrim(p_binding),'') is null then raise exception 'Provider binding required';end if;
+ if p_env is distinct from 'sandbox' or nullif(btrim(p_binding),'') is null then raise exception 'Provider binding required';end if;
  if c.state<>'pending' then raise exception 'Checkout already dispatched; reconcile rather than retry';end if;
  if (public.resolve_business_entitlements(c.business_id)->'flags'->'mpesaStk') is distinct from 'true'::jsonb then raise exception 'Digital checkout not entitled';end if;
  update public.finance_checkouts set state='dispatching',provider_binding=p_binding,provider_environment=p_env,updated_at=now() where id=p_id returning * into c;
@@ -261,7 +267,7 @@ begin
   if not found or t.paid or t.status='cancelled' then raise exception 'Ticket already settled or cancelled';end if;
  end if;
  if c.method in ('pochi','till','paybill') then
-  perform pg_advisory_xact_lock(hashtextextended('mpesa:'||c.receipt,0));
+  perform pg_advisory_xact_lock(hashtextextended('subscription-receipt:'||c.receipt,0));
   if exists(select 1 from public.sales where upper(btrim(mpesa_receipt_no))=c.receipt) then raise exception 'Receipt already used';end if;
  end if;
  -- The tenant is locked by assert_business_entitlement; acquire catalogue locks deterministically.
@@ -324,7 +330,7 @@ begin
   return old;
  end if;
  if tg_op='UPDATE' and old.finance_checkout_id is not null and (new.finance_checkout_id is distinct from old.finance_checkout_id or new.business_id is distinct from old.business_id or new.total is distinct from old.total or new.vat_total is distinct from old.vat_total or new.subtotal_excl_vat is distinct from old.subtotal_excl_vat or new.mpesa_receipt_no is distinct from old.mpesa_receipt_no or new.payment_method is distinct from old.payment_method) then raise exception 'Posted finance sale is immutable';end if;
- if tg_op='INSERT' and new.payment_method in ('pochi','till','paybill','paystack','pesapal') and new.finance_checkout_id is null then raise exception 'Verified finance checkout required';end if;
+ if tg_op='INSERT' and new.payment_method is distinct from 'cash' and new.finance_checkout_id is null then raise exception 'Verified finance checkout required';end if;
  if tg_op='INSERT' and new.finance_checkout_id is not null then
   select * into c from public.finance_checkouts where id=new.finance_checkout_id;
   if not found or c.state<>'verified' or c.business_id<>new.business_id or c.amount<>new.total or c.method<>new.payment_method or c.receipt is distinct from new.mpesa_receipt_no or c.provider_environment='sandbox' then raise exception 'Finance checkout mismatch';end if;
@@ -342,6 +348,72 @@ begin
 end $$;
 revoke all on function public.guard_finance_sale_item() from public,anon,authenticated;
 create trigger finance_guard_sale_item before insert or update or delete on public.sale_items for each row execute function public.guard_finance_sale_item();
+-- Prevent paid merchant and subscription collections from consuming the same
+-- receipt even under concurrent requests. Both paths share the existing lock key.
+create function public.guard_subscription_finance_reference() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare r text;
+begin
+ if tg_table_name='subscription_claims' then
+  if new.status<>'approved' or (tg_op='UPDATE' and old.status='approved') then return new;end if;
+  r:=upper(btrim(new.mpesa_code));
+ else
+  if new.status not in ('paid','underpaid') or (tg_op='UPDATE' and old.status=new.status) then return new;end if;
+  r:=upper(btrim(new.mpesa_receipt));
+ end if;
+ if r is not null and r<>'' then
+  perform pg_advisory_xact_lock(hashtextextended('subscription-receipt:'||r,0));
+  if exists(select 1 from public.finance_checkouts where receipt_scope='mpesa' and receipt=r and state<>'cancelled') or exists(select 1 from public.sales where upper(btrim(mpesa_receipt_no))=r) then
+   raise exception 'Receipt already reserved for a merchant payment';end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.guard_subscription_finance_reference() from public,anon,authenticated;
+create trigger z_finance_subscription_claim_reference before insert or update on public.subscription_claims for each row execute function public.guard_subscription_finance_reference();
+create trigger z_finance_subscription_payment_reference before insert or update on public.subscription_payments for each row execute function public.guard_subscription_finance_reference();
+
+create function public.guard_finance_ticket() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare c public.finance_checkouts;
+begin
+ select * into c from public.finance_checkouts where ticket_id=old.id and business_id=old.business_id and state not in ('cancelled','sandbox_verified') limit 1;
+ if not found then return case when tg_op='DELETE' then old else new end;end if;
+ if tg_op='DELETE' then raise exception 'Ticket has a durable checkout';end if;
+ if new.business_id is distinct from old.business_id or new.items is distinct from old.items or (new.status='cancelled' and old.status is distinct from 'cancelled') then raise exception 'Ticket has a durable checkout';end if;
+ if new.paid is distinct from old.paid or new.sale_id is distinct from old.sale_id then
+  if c.state<>'verified' or new.paid is distinct from true or not exists(select 1 from public.sales where id=new.sale_id and finance_checkout_id=c.id and business_id=c.business_id) then raise exception 'Ticket settlement must use its verified checkout';end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.guard_finance_ticket() from public,anon,authenticated;
+create trigger finance_guard_ticket before update or delete on public.kitchen_tickets for each row execute function public.guard_finance_ticket();
+
+-- Legacy cash/offline clients still use process_sale. Validate the complete
+-- transaction at commit, after the RPC has inserted its item rows. Do not allow
+-- any legacy digital tender to be represented as verified through this RPC.
+create function public.validate_legacy_cash_sale() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s public.sales; p public.products; it record; lt numeric; grand numeric:=0; tax numeric:=0; n int:=0;
+begin
+ select * into s from public.sales where id=new.id;
+ if not found or s.finance_checkout_id is not null then return null;end if;
+ if s.payment_method is distinct from 'cash' then raise exception 'Digital sale requires verified ledger checkout';end if;
+ if s.cashier_id is null or (auth.uid() is not null and s.cashier_id<>auth.uid()) then raise exception 'Cashier identity mismatch';end if;
+ if s.offline_uuid is null or btrim(s.offline_uuid)='' then raise exception 'Stable sale idempotency key required';end if;
+ for it in select * from public.sale_items where sale_id=s.id loop
+  n:=n+1;
+  select * into p from public.products where id=it.product_id and business_id=s.business_id;
+  if not found or p.archived or it.qty is null or it.qty::text in ('NaN','Infinity','-Infinity') or it.qty<1 or it.qty>2000 or trunc(it.qty)<>it.qty or p.vat_rate is null or p.vat_rate::text in ('NaN','Infinity','-Infinity') or p.vat_rate<0 or p.vat_rate>1 or it.vat_rate is distinct from p.vat_rate then raise exception 'Legacy cash sale has invalid catalogue item';end if;
+  lt:=public.finance_bundle_total(it.qty::int,p.price,p.price_breaks);
+  if it.line_total is distinct from lt or it.price is null or it.price::text in ('NaN','Infinity','-Infinity') or abs(it.price*it.qty-lt)>greatest(0.01,it.qty*0.00005) then raise exception 'Legacy cash sale price mismatch';end if;
+  grand:=grand+lt;tax:=tax+lt-lt/(1+p.vat_rate);
+ end loop;
+ if n<1 or n>100 or grand<=0 or s.total is distinct from round(grand,2) or s.vat_total is distinct from round(tax,2) or s.subtotal_excl_vat is distinct from round(grand-tax,2) then raise exception 'Legacy cash sale totals mismatch';end if;
+ return null;
+end $$;
+revoke all on function public.validate_legacy_cash_sale() from public,anon,authenticated;
+create constraint trigger finance_validate_legacy_cash after insert on public.sales deferrable initially deferred for each row execute function public.validate_legacy_cash_sale();
+
 -- Direct authenticated writes must go through RPCs, not bypass cart validation.
 revoke insert,update,delete on public.sales,public.sale_items from public,anon,authenticated;
 commit;

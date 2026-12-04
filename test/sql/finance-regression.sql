@@ -28,6 +28,14 @@ begin
  if c.state<>'verified' then raise exception 'Exact payment not verified';end if;
  c:=public.finalize_finance_checkout(i);sid:=c.sale_id;
  if c.state<>'settled' or sid is null then raise exception 'Sale failed';end if;
+ -- Attempt subscription approval with the merchant's already reserved receipt.
+ begin
+  perform set_config('fixture.platform','yes',true);
+  insert into public.subscription_claims(business_id,submitted_by,plan,billing,amount,mpesa_code) values(b,u,'Core','monthly',999,'AB12345678');
+  update public.subscription_claims set status='approved',verified_amount=999,reviewer_note='fixture verification' where mpesa_code='AB12345678';
+  raise exception 'TEST subscription reused merchant receipt';
+ exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ perform set_config('fixture.platform','no',true);
  if (select stock from public.products where id=p)<>18 or (select unit_cost_at_sale from public.sale_items where sale_id=sid)<>60 then raise exception 'Stock/cost mismatch';end if;
  update public.products set cost=90 where id=p;
  c:=public.finalize_finance_checkout(i);
@@ -38,6 +46,7 @@ begin
  perform public.cancel_finance_checkout(j);
  insert into public.kitchen_tickets(id,business_id,items) values(ticket,b,jsonb_build_array(jsonb_build_object('id',p,'qty',1)));
  j:=gen_random_uuid();c:=public.create_finance_checkout(j,'cash','[]',null,null,ticket,116);
+ begin update public.kitchen_tickets set items='[]' where id=ticket;raise exception 'TEST active ticket changed';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
  c:=public.finalize_finance_checkout(j);
  if not (select paid from public.kitchen_tickets where id=ticket) or c.sale_id is distinct from (select sale_id from public.kitchen_tickets where id=ticket) then raise exception 'Ticket not atomically settled';end if;
  foreach mode in array array['paystack','pesapal'] loop
@@ -51,6 +60,17 @@ begin
   if c.state<>'sandbox_verified' then raise exception 'Sandbox verification failed';end if;
   begin perform public.finalize_finance_checkout(j);raise exception 'TEST sandbox sale created';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
  end loop;
+ -- Legacy cash uses a deferred constraint to validate the completed RPC.
+ begin
+  insert into public.sales(business_id,cashier_id,receipt_no,payment_method,offline_uuid,total,subtotal_excl_vat,vat_total) values(b,u,'BAD','cash','bad-fixture',1,1,0) returning id into sid;
+  insert into public.sale_items(sale_id,product_id,qty,price,vat_rate,line_total) values(sid,p,1,1,0,1);
+  set constraints finance_validate_legacy_cash immediate;
+  raise exception 'TEST legacy manipulated total accepted';
+ exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ insert into public.sales(business_id,cashier_id,receipt_no,payment_method,offline_uuid,total,subtotal_excl_vat,vat_total) values(b,u,'GOOD','cash','good-fixture',116,100,16) returning id into sid;
+ insert into public.sale_items(sale_id,product_id,qty,price,vat_rate,line_total) values(sid,p,1,116,0.16,116);
+ set constraints finance_validate_legacy_cash immediate;
+ set constraints finance_validate_legacy_cash deferred;
  perform set_config('fixture.uid','00000000-0000-0000-0000-000000000062',true);
  begin perform public.finalize_finance_checkout(i);raise exception 'TEST cross-tenant checkout accepted';exception when insufficient_privilege then null;end;
  if has_function_privilege('authenticated','public.record_finance_provider_verification(uuid,text,text,text,numeric,text)','execute') then raise exception 'Client can forge provider evidence';end if;
