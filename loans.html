@@ -116,7 +116,7 @@
   <script src="assets/js/app-shell.js"></script>
   <script>
   (async function () {
-    const { boot, toast, downloadCSV, esc } = window.DogoData;
+    const { sb, boot, toast, downloadCSV, esc } = window.DogoData;
     const ksh = n => 'Ksh ' + Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const ctx = await boot('loans');
@@ -124,22 +124,26 @@
     const { businessId } = ctx;
     const $ = id => document.getElementById(id);
 
-    const STORAGE_KEY = 'dogo_loans_' + (businessId || 'def');
-    let loans = [];
-
-    function loadPersisted() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) loans = JSON.parse(raw);
-      } catch(e) {}
+    let loans=[];let request=null;
+    async function loadPersisted(){
+      const rows=[];let cursor=null;
+      for(;;){
+        let q=sb.from('loans').select('*').eq('business_id',businessId).order('id').limit(500);
+        if(cursor)q=q.gt('id',cursor);
+        const r=await q;if(r.error){toast('Register unavailable: '+r.error.message);return false;}
+        rows.push(...(r.data||[]));if((r.data||[]).length<500)break;cursor=r.data[r.data.length-1].id;
+      }
+      loans=rows.map(r=>({...r,date:r.start_date})).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));return true;
     }
-
-    function savePersisted() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(loans));
-      } catch(e) {}
+    async function saveRecord(data){
+      const signature=JSON.stringify(data);
+      if(request&&request.signature!==signature)throw Error('Previous save outcome uncertain. Retry the original values before creating another entry.');
+      if(!request)request={id:crypto.randomUUID(),signature};
+      const r=await sb.rpc('record_finance_register',{p_kind:'loan',p_id:request.id,p_data:data});
+      if(r.error){if(r.error.code)request=null;throw Error(r.error.message);}
+      request=null;await loadPersisted();
     }
-
+    if(localStorage.getItem('dogo_loans_'+businessId))toast('Previous device-only records retained; review them before any manual import.');
     function renderTable() {
       const q = ($('searchInput').value || '').trim().toLowerCase();
       const list = loans.filter(l => !q || (l.loan_no || '').toLowerCase().includes(q) || (l.lender || '').toLowerCase().includes(q));
@@ -159,7 +163,7 @@
           <td>${ksh(l.outstanding)}</td>
           <td><span class="dogo-badge ${l.status === 'Active' ? 'dogo-badge--warn' : 'dogo-badge--ok'}">${esc(l.status || 'Active')}</span></td>
           <td>
-            <button class="dogo-btn dogo-btn--outline dogo-btn--sm" data-del="${idx}">Delete</button>
+            <button class="dogo-btn dogo-btn--outline dogo-btn--sm" data-repay="${esc(l.id)}" ${Number(l.outstanding)<=0?'disabled':''}>Repay principal</button>
           </td>
         </tr>
       `).join('');
@@ -167,18 +171,14 @@
       $('pageInfo').textContent = `Showing 1 to ${list.length} of ${list.length} entries`;
     }
 
-    $('rowsBody').onclick = (e) => {
-      const delIdx = e.target.dataset.del;
-      if (delIdx !== undefined) {
-        if (confirm('Delete this loan entry?')) {
-          loans.splice(Number(delIdx), 1);
-          savePersisted();
-          renderTable();
-          toast('Loan record deleted');
-        }
-      }
+    let repayment=null;
+    $('rowsBody').onclick=async e=>{
+      const id=e.target.dataset.repay;if(!id)return;
+      const l=loans.find(x=>x.id===id);if(!l)return;
+      if(!repayment){const raw=prompt('Principal repayment in KES (exclude interest)',String(l.outstanding));if(raw===null)return;const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>Number(l.outstanding))return toast('Invalid repayment');const method=prompt('Payment method: Cash, Mobile Money or Bank','Cash');if(!['Cash','Mobile Money','Bank'].includes(method))return toast('Invalid method');repayment={p_id:crypto.randomUUID(),p_loan_id:id,p_amount:amount,p_paid_on:new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Nairobi'}),p_method:method};}
+      if(repayment.p_loan_id!==id)return toast('Retry the previous repayment first.');
+      e.target.disabled=true;try{const r=await sb.rpc('record_finance_loan_payment',repayment);if(r.error){if(r.error.code)repayment=null;throw Error(r.error.message);}repayment=null;await loadPersisted();renderTable();toast('Principal repayment recorded');}catch(err){toast(err.message);}finally{e.target.disabled=false;}
     };
-
     $('searchInput').oninput = renderTable;
 
     $('btnExport').onclick = () => {
@@ -201,7 +201,7 @@
     $('btnCloseModal').onclick = closeModal;
     $('btnCancelModal').onclick = closeModal;
 
-    $('btnSaveLoan').onclick = () => {
+    $('btnSaveLoan').onclick = async () => {
       const lender = $('loanLender').value.trim();
       const principal = parseFloat($('loanAmount').value);
 
@@ -218,14 +218,14 @@
         created_at: new Date().toISOString()
       };
 
-      loans.unshift(newLoan);
-      savePersisted();
+      $('btnSaveLoan').disabled=true;
+      try{await saveRecord({name:lender,amount:principal,date:new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Nairobi'})});}catch(e){toast(e.message);return;}finally{$('btnSaveLoan').disabled=false;}
       closeModal();
       renderTable();
       toast('Loan facility recorded');
     };
 
-    loadPersisted();
+    await loadPersisted();
     renderTable();
   })();
   </script>

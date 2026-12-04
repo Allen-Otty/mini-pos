@@ -475,6 +475,7 @@
     $('btnUpdateReport').onclick = () => renderActiveReport();
 
     // Load Supabase Data
+    let reportLoadError=null;
     async function loadData() {
       // The server returns at most 1000 rows per request, so read the big tables page by page.
       const all = async (table, order) => {
@@ -493,6 +494,7 @@
         all('expenses', { col: 'created_at', asc: false }),
         sb.from('products').select('*')
       ]);
+      reportLoadError=[s,i,e,p].find(r=>r.error)?.error||null;
       sales = s.data || [];
       saleItems = i.data || [];
       expenses = e.data || [];
@@ -501,6 +503,7 @@
     }
 
     function renderActiveReport() {
+      if(reportLoadError){$('activeReportContent').textContent='Report unavailable: '+reportLoadError.message;for(const id of ['kpiRev','kpiCogs','kpiGross','kpiOpExp','kpiFin','kpiNet'])$(id).textContent='Unavailable';return;}
       const from = $('dateFrom').value;
       const to = $('dateTo').value;
 
@@ -540,8 +543,8 @@
       $('kpiCogs').textContent = money(cogs);
       $('kpiGross').textContent = money(grossProfit);
       $('kpiOpExp').textContent = ksh(totalExp);
-      $('kpiFin').textContent = ksh(0);
-      $('kpiNet').textContent = money(netIncome);
+      $('kpiFin').textContent = 'Not reconciled';
+      $('kpiNet').textContent = 'Not reconciled';
       let cogsNote = $('cogsNote');
       if (!cogsNote) { cogsNote = document.createElement('div'); cogsNote.id = 'cogsNote'; cogsNote.style.cssText = 'font-size:12px;font-weight:700;color:#b45309;margin:10px 0 0;'; $('kpiCogs').parentElement.appendChild(cogsNote); }
       cogsNote.textContent = !cogsKnown ? 'Historical cost is missing for at least one sale line. Profit cannot be reliably calculated.'
@@ -617,131 +620,34 @@
         return;
       }
 
-      // 1. BALANCE SHEET (Screenshots 302, 303, 304)
-      if (currentReport === 'balancesheet') {
-        const stockVal = products.reduce((a, p) => a + Number(p.stock || 0) * Number(p.price || 0), 0);
-        const cashBalance = Math.max(0, totalRev - totalExp);
-        const totalCurrentAssets = cashBalance + stockVal;
-        const totalAssets = totalCurrentAssets;
-
-        container.innerHTML = `
-          <div class="stmt-banner-header">
-            <span>BALANCE SHEET</span>
-            <span style="font-size:12px;font-weight:600;">As of ${esc(to || todayStr)}</span>
-          </div>
-          <div class="stmt-body">
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-text-muted);margin-bottom:14px;">Figures in KES</div>
-            
-            <div class="stmt-section-title">Assets</div>
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-ink);margin:8px 0 4px;">Current Assets</div>
-            <div class="stmt-row sub-row"><span>Cash</span><span>${ksh(cashBalance)}</span></div>
-            <div class="stmt-row sub-row"><span>Accounts Receivable</span><span>0.00</span></div>
-            <div class="stmt-row sub-row"><span>Inventory</span><span>${ksh(stockVal)}</span></div>
-            <div class="stmt-row total-row"><span>Total Current Assets</span><span>${ksh(totalCurrentAssets)}</span></div>
-
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-ink);margin:14px 0 4px;">Non-Current Assets</div>
-            <div class="stmt-row sub-row"><span>Fixed Assets</span><span>0.00</span></div>
-            <div class="stmt-row total-row"><span>Total Non-Current Assets</span><span>0.00</span></div>
-            <div class="stmt-row total-row" style="border-top:2px solid var(--dogo-ink);margin-top:10px;font-size:15px;"><span>Total Assets</span><span>${ksh(totalAssets)}</span></div>
-
-            <div class="stmt-section-title" style="margin-top:28px;">Liabilities</div>
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-ink);margin:8px 0 4px;">Current Liabilities</div>
-            <div class="stmt-row sub-row"><span>Accounts Payable</span><span>0.00</span></div>
-            <div class="stmt-row sub-row"><span>Tax Payable</span><span>${ksh(totalRev * 0.16)}</span></div>
-            <div class="stmt-row total-row"><span>Total Current Liabilities</span><span>${ksh(totalRev * 0.16)}</span></div>
-
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-ink);margin:14px 0 4px;">Non-Current Liabilities</div>
-            <div class="stmt-row sub-row"><span>Long-Term Debt</span><span>0.00</span></div>
-            <div class="stmt-row total-row"><span>Total Non-Current Liabilities</span><span>0.00</span></div>
-            <div class="stmt-row total-row" style="border-top:2px solid var(--dogo-ink);margin-top:10px;font-size:15px;"><span>Total Liabilities</span><span>${ksh(totalRev * 0.16)}</span></div>
-
-            <div class="stmt-section-title" style="margin-top:28px;">Equity</div>
-            <div class="stmt-row sub-row"><span>Share Capital</span><span>0.00</span></div>
-            <div class="stmt-row sub-row"><span>Retained Earnings</span><span>0.00</span></div>
-            <div class="stmt-row sub-row"><span>Current Period Net Income</span><span>${money(netIncome)}</span></div>
-            <div class="stmt-row total-row" style="border-top:2px solid var(--dogo-ink);margin-top:10px;font-size:15px;"><span>Total Equity</span><span>${money(netIncome)}</span></div>
-
-            <div style="background:#fefce8;border:1.5px solid #fef08a;border-radius:10px;padding:14px 18px;margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:15px;font-weight:800;color:var(--dogo-ink);">Total Liabilities and Equity</span>
-              <div style="display:flex;align-items:center;gap:14px;">
-                <span style="font-size:18px;font-weight:800;color:var(--dogo-ink);">${ksh((totalRev * 0.16) + netIncome)}</span>
-                <span class="dogo-badge dogo-badge--ok">&check; BALANCED</span>
-              </div>
-            </div>
-          </div>
-        `;
+      if (['balancesheet','cashflow','trial'].includes(currentReport)) {
+        container.innerHTML='<div class="stmt-body"><strong>Full accounting reconciliation required</strong><p>This report is unavailable until opening balances, inventory valuation, receivables, payables, loan movements, assets and settlement accounts are posted to the accounting ledger. Estimated balances are not financial statements.</p></div>';
       }
-
-      // 2. CASH FLOW STATEMENT (Screenshots 295, 296, 297, 298)
-      else if (currentReport === 'cashflow') {
-        const netCashOps = totalRev - totalExp;
-        container.innerHTML = `
-          <div class="stmt-banner-header">
-            <span>CASH FLOW STATEMENT</span>
-            <span style="font-size:12px;font-weight:600;">${esc(from)} to ${esc(to)}</span>
-          </div>
-          <div class="stmt-body">
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-text-muted);margin-bottom:14px;">Figures in KES</div>
-            
-            <div class="stmt-row" style="font-weight:800;font-size:14.5px;"><span>Net Income</span><span>${money(netIncome)}</span></div>
-
-            <div class="stmt-section-title">Changes in Working Capital:</div>
-            <div class="stmt-row sub-row"><span>Change in Accounts Receivables</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Change in Inventory</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Change in Accounts Payable</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Change in Taxes Payable</span><span>0</span></div>
-            <div class="stmt-row total-row"><span>Cash Flow from Operating Activities</span><span>${ksh(netCashOps)}</span></div>
-
-            <div class="stmt-section-title" style="margin-top:24px;">Investing Activities:</div>
-            <div class="stmt-row sub-row"><span>Proceeds from Asset Disposals</span><span>0</span></div>
-            <div class="stmt-row total-row"><span>Cash Flow from Investing Activities</span><span>0</span></div>
-
-            <div class="stmt-section-title" style="margin-top:24px;">Financing Activities:</div>
-            <div class="stmt-row sub-row"><span>Increase in Debt (Loan Drawdowns)</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Loan Repayments</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Proceeds from Share Issuance</span><span>0</span></div>
-            <div class="stmt-row sub-row"><span>Dividends</span><span>0</span></div>
-            <div class="stmt-row total-row"><span>Cash Flow from Financing Activities</span><span>0</span></div>
-
-            <div style="margin-top:28px;border-top:1px solid var(--dogo-border);padding-top:14px;">
-              <div class="stmt-row" style="font-weight:700;"><span>Beginning Cash Balance</span><span>0</span></div>
-              <div class="stmt-row" style="font-weight:700;"><span>Change in Cash</span><span>${ksh(netCashOps)}</span></div>
-            </div>
-
-            <div style="background:#fefce8;border:1.5px solid #fef08a;border-radius:10px;padding:14px 18px;margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:15px;font-weight:800;color:var(--dogo-ink);">Ending Cash Balance</span>
-              <span style="font-size:20px;font-weight:800;color:var(--dogo-ink);">${ksh(netCashOps)}</span>
-            </div>
-          </div>
-        `;
-      }
-
-      // 3. DETAILED PROFIT & LOSS (Screenshots 300, 301)
       else if (currentReport === 'detailed_pnl' || currentReport === 'pnl') {
         container.innerHTML = `
           <div class="stmt-banner-header">
-            <span>DETAILED PROFIT &amp; LOSS</span>
+            <span>SALES &amp; OPERATING EXPENSE SUMMARY</span>
             <span style="font-size:12px;font-weight:600;">${esc(from)} - ${esc(to)}</span>
           </div>
           <div class="stmt-body">
-            <div style="font-size:13px;font-weight:700;color:var(--dogo-text-muted);margin-bottom:14px;">Figures in KES</div>
+            <div style="font-size:13px;font-weight:700;color:var(--dogo-text-muted);margin-bottom:14px;">Figures in KES · partial management report, excluding unposted accounting adjustments</div>
 
             <div style="background:var(--dogo-panel);padding:10px 14px;border-radius:8px;font-weight:800;font-size:12.5px;letter-spacing:0.5px;margin-bottom:12px;">
               CURRENT PERIOD BREAKDOWN
             </div>
 
             <div class="stmt-section-title">Income:</div>
-            <div class="stmt-row sub-row"><span>Service Revenue</span><span>0.00</span></div>
+            <div class="stmt-row sub-row"><span>Service Revenue</span><span>Not reconciled</span></div>
             <div class="stmt-row sub-row"><span>Product Revenue</span><span>${ksh(totalRev)}</span></div>
-            <div class="stmt-row sub-row"><span>Other Income</span><span>0.00</span></div>
-            <div class="stmt-row sub-row" style="color:var(--dogo-red);"><span>Product Refund</span><span>0.00</span></div>
-            <div class="stmt-row sub-row" style="color:var(--dogo-red);"><span>Service Refund</span><span>0.00</span></div>
-            <div class="stmt-row sub-row"><span>Customer Credit</span><span>0.00</span></div>
+            <div class="stmt-row sub-row"><span>Other Income</span><span>Not reconciled</span></div>
+            <div class="stmt-row sub-row" style="color:var(--dogo-red);"><span>Product Refund</span><span>Not reconciled</span></div>
+            <div class="stmt-row sub-row" style="color:var(--dogo-red);"><span>Service Refund</span><span>Not reconciled</span></div>
+            <div class="stmt-row sub-row"><span>Customer Credit</span><span>Not reconciled</span></div>
             <div class="stmt-row total-row"><span>Total Income</span><span>${ksh(totalRev)}</span></div>
 
             <div class="stmt-section-title" style="margin-top:24px;">Cost Of Sales:</div>
             <div class="stmt-row sub-row"><span>Total Cost Of Sales</span><span>${money(cogs)}</span></div>
-            <div class="stmt-row sub-row"><span>Cost Of Sales Return</span><span>0.00</span></div>
+            <div class="stmt-row sub-row"><span>Cost Of Sales Return</span><span>Not reconciled</span></div>
             <div class="stmt-row total-row"><span>Gross Profit</span><span>${money(grossProfit)}</span></div>
 
             <div class="stmt-section-title" style="margin-top:24px;">Operating Expenses:</div>
@@ -751,7 +657,7 @@
             <div class="stmt-row total-row"><span>Total Operating Expenses</span><span>${ksh(totalExp)}</span></div>
 
             <div class="stmt-row total-row" style="margin-top:14px;"><span>Operating Profit</span><span>${money(grossProfit - totalExp)}</span></div>
-            <div class="stmt-row sub-row"><span>Other Expense</span><span>0.00</span></div>
+            <div class="stmt-row sub-row"><span>Other Expense</span><span>Not reconciled</span></div>
 
             <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:10px;padding:14px 18px;margin-top:20px;display:flex;justify-content:space-between;align-items:center;">
               <span style="font-size:16px;font-weight:800;color:#166534;">Net Profit</span>
@@ -761,82 +667,14 @@
         `;
       }
 
-      // 4. TAX REPORT (Screenshots 305, 306)
-      else if (currentReport === 'tax') {
-        const vatRate = 0.16;
-        const outputVat = totalRev - (totalRev / (1 + vatRate));
-        container.innerHTML = `
-          <div class="stmt-banner-header">
-            <span>TAX SUMMARY (KRA VAT)</span>
-            <span style="font-size:12px;font-weight:600;">Tax Period ${esc(todayStr.slice(0, 7))}</span>
-          </div>
-          <div class="stmt-body">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:14px;margin-bottom:24px;">
-              <div style="background:#eff6ff;padding:16px;border-radius:12px;border:1px solid #bfdbfe;">
-                <span class="dogo-muted" style="font-size:12px;font-weight:700;">Output VAT (16%)</span>
-                <strong style="display:block;font-size:20px;color:#1e40af;margin-top:4px;">${ksh(outputVat)}</strong>
-              </div>
-              <div style="background:#fef2f2;padding:16px;border-radius:12px;border:1px solid #fecaca;">
-                <span class="dogo-muted" style="font-size:12px;font-weight:700;">VAT Reversals</span>
-                <strong style="display:block;font-size:20px;color:#b91c1c;margin-top:4px;">Ksh 0.00</strong>
-              </div>
-              <div style="background:#f0fdf4;padding:16px;border-radius:12px;border:1px solid #bbf7d0;">
-                <span class="dogo-muted" style="font-size:12px;font-weight:700;">Net VAT Due</span>
-                <strong style="display:block;font-size:20px;color:#166534;margin-top:4px;">${ksh(outputVat)}</strong>
-              </div>
-              <div style="background:#fff7ed;padding:16px;border-radius:12px;border:1px solid #fed7aa;">
-                <span class="dogo-muted" style="font-size:12px;font-weight:700;">Tax Payable</span>
-                <strong style="display:block;font-size:20px;color:#c2410c;margin-top:4px;">${ksh(outputVat)}</strong>
-              </div>
-            </div>
+      else if(currentReport==='tax'){
+        const outputVat=inRangeSales.reduce((sum,s)=>sum+Number(s.vat_total||0),0);
+        container.innerHTML='<div class="stmt-body"><h3>Recorded POS output VAT</h3><div class="stmt-row"><span>Net recorded sales</span><strong>'+ksh(totalRev)+'</strong></div><div class="stmt-row"><span>Recorded VAT</span><strong>'+ksh(outputVat)+'</strong></div><p>Input VAT, invoices, credit notes and other adjustments are not reconciled. This is not a VAT return or tax payable calculation.</p></div>';
+      }else if(currentReport==='cashcollection'){
+        const sums=new Map();for(const s of inRangeSales){const k=s.payment_method||'Unknown';sums.set(k,(sums.get(k)||0)+Number(s.total||0));}
+        container.innerHTML='<div class="stmt-body"><h3>Recorded POS tender totals</h3>'+[...sums].map(([k,v])=>'<div class="stmt-row"><span>'+esc(k)+'</span><strong>'+ksh(v)+'</strong></div>').join('')+'<p>Recorded tender totals, not bank or M-Pesa account balances.</p></div>';
+      }else container.textContent='Report unavailable.';
 
-            <div style="border:1px solid var(--dogo-border);border-radius:12px;padding:24px;text-align:center;">
-              <div style="display:flex;align-items:flex-end;justify-content:space-around;height:160px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--dogo-border);">
-                <div>
-                  <div style="background:#d97706;width:40px;height:${outputVat > 0 ? 100 : 8}px;border-radius:6px;margin:0 auto;"></div>
-                  <small style="display:block;margin-top:6px;font-weight:700;">Output VAT</small>
-                </div>
-                <div>
-                  <div style="background:#dc2626;width:40px;height:8px;border-radius:6px;margin:0 auto;"></div>
-                  <small style="display:block;margin-top:6px;font-weight:700;">Reversals</small>
-                </div>
-                <div>
-                  <div style="background:#16a34a;width:40px;height:${outputVat > 0 ? 100 : 8}px;border-radius:6px;margin:0 auto;"></div>
-                  <small style="display:block;margin-top:6px;font-weight:700;">Net VAT Due</small>
-                </div>
-                <div>
-                  <div style="background:#7c3aed;width:40px;height:${outputVat > 0 ? 100 : 8}px;border-radius:6px;margin:0 auto;"></div>
-                  <small style="display:block;margin-top:6px;font-weight:700;">Tax Payable</small>
-                </div>
-              </div>
-              <span style="font-size:12px;color:var(--dogo-text-muted);">&#9679; Amount</span>
-            </div>
-          </div>
-        `;
-      }
-
-      // Default: Trial Balance & others
-      else {
-        container.innerHTML = `
-          <div class="stmt-banner-header">
-            <span>${esc($('reportViewTitle').textContent.toUpperCase())}</span>
-            <span style="font-size:12px;font-weight:600;">As of ${esc(to)}</span>
-          </div>
-          <div class="stmt-body">
-            <div class="dogo-table-wrap">
-              <table class="dogo-table">
-                <thead><tr><th>Account Name</th><th style="text-align:right;">Debit</th><th style="text-align:right;">Credit</th></tr></thead>
-                <tbody>
-                  <tr><td>Cash &amp; Bank</td><td style="text-align:right;">${ksh(totalRev)}</td><td style="text-align:right;">0.00</td></tr>
-                  <tr><td>Inventory Stock</td><td style="text-align:right;">${ksh(window.DogoData.stockValue(products).value)}</td><td style="text-align:right;">0.00</td></tr>
-                  <tr><td>Operating Expenses</td><td style="text-align:right;">${ksh(totalExp)}</td><td style="text-align:right;">0.00</td></tr>
-                  <tr><td>Sales Revenue</td><td style="text-align:right;">0.00</td><td style="text-align:right;">${ksh(totalRev)}</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      }
     }
 
     loadData();

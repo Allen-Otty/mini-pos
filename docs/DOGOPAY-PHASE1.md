@@ -18,3 +18,5 @@ Hardening follow-up: checkout respects configured Nairobi trading hours for staf
 See docs/DATABASE-ARCHITECTURE.md for the staged performance architecture and its validation limits.
 
 Floor tables now use the durable checkout RPC with a server-resolved order, table-level uniqueness and a mutation guard until atomic settlement. No separate browser-side clear operation. Retired legacy table payment polling; existing external payment attempts need review, not automatic replay.
+
+Finance registers: existing loans, equity and fixed assets use owner-only accounting-entitled RPCs with stable IDs, no destructive client deletes, and idempotent principal repayments. Device-only records are retained for manual review, not silently imported. Report UI no longer invents cash flow, balance sheet, trial balance, net profit or tax payable; shows only recorded tender, output VAT and provisional sales/expense figures until complete posting. Not a full accounting journal or VAT return.

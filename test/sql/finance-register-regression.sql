@@ -1,0 +1,22 @@
+begin;
+update public.plan_definitions set flags=flags||'{"accounting":true}'::jsonb where plan='Free';
+insert into auth.users values('00000000-0000-0000-0000-000000000111'),('00000000-0000-0000-0000-000000000112');
+insert into public.businesses(id,owner_id) values('00000000-0000-0000-0000-000000000113','00000000-0000-0000-0000-000000000111'),('00000000-0000-0000-0000-000000000114','00000000-0000-0000-0000-000000000112');
+insert into public.profiles values('00000000-0000-0000-0000-000000000111','00000000-0000-0000-0000-000000000113','admin',true),('00000000-0000-0000-0000-000000000112','00000000-0000-0000-0000-000000000114','admin',true);
+select set_config('fixture.uid','00000000-0000-0000-0000-000000000111',true);
+do $$declare l uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); d date:=(now() at time zone 'Africa/Nairobi')::date; x jsonb;begin
+ x:=jsonb_build_object('name','Lender','amount',1000,'date',d);
+ perform public.record_finance_register('loan',l,x);
+ perform public.record_finance_register('loan',l,x);
+ if public.record_finance_loan_payment(r,l,200,d,'Cash')<>800 then raise exception 'Wrong principal';end if;
+ if public.record_finance_loan_payment(r,l,200,d,'Cash')<>800 then raise exception 'Replay double deducted';end if;
+ perform public.record_finance_register('equity',gen_random_uuid(),jsonb_build_object('name','Share Issuance','amount',100,'date',d,'payment_method','Cash'));
+ perform public.record_finance_register('asset',gen_random_uuid(),jsonb_build_object('name','Furniture','amount',50,'date',d,'description','Fixture'));
+ perform set_config('fixture.uid','00000000-0000-0000-0000-000000000112',true);
+ begin perform public.record_finance_loan_payment(gen_random_uuid(),l,200,d,'Cash');raise exception 'TEST cross tenant repayment';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ if has_table_privilege('authenticated','public.loans','DELETE') or has_table_privilege('authenticated','public.loans','UPDATE') then raise exception 'Client mutation bypass';end if;
+end$$;
+set local role authenticated;
+do $$begin if exists(select 1 from public.loans) or exists(select 1 from public.fixed_assets) or exists(select 1 from public.equity_transactions) then raise exception 'Register cross-tenant leak';end if;end$$;
+reset role;
+rollback;

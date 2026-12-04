@@ -122,8 +122,8 @@ begin
   if not found or floor_table.status<>'occupied' then raise exception 'Table not available';end if;
   if exists(select 1 from public.finance_checkouts where business_id=b and table_id=p_table and state not in ('settled','cancelled','sandbox_verified')) then raise exception 'Table already has an open checkout';end if;
   -- Legacy floor orders identify items by code. Resolve codes against this tenant, never trust prices.
-  select jsonb_agg(jsonb_build_object('product_id',p.id,'qty',v->'qty')) into input
-  from jsonb_array_elements(floor_table.current_order) v left join public.products p on p.business_id=b and p.code=v->>'code';
+  select jsonb_agg(jsonb_build_object('product_id',catalogue.id,'qty',v->'qty')) into input
+  from jsonb_array_elements(floor_table.current_order) v left join public.products catalogue on catalogue.business_id=b and catalogue.code=v->>'code';
  end if;
  if p_ticket is not null then
   perform public.assert_business_entitlement(b,'restaurantKitchen');
@@ -291,8 +291,8 @@ begin
   select * into p from public.products where id=(x->>'product_id')::uuid and business_id=b for update;
   if not found or coalesce(p.archived,false) or p.stock is null or p.stock<(x->>'qty')::numeric or coalesce(p.track_serials,false) or coalesce(p.track_lots,false) then raise exception 'Stock changed; payment retained for review';end if;
  end loop;
- insert into public.sales(business_id,cashier_id,customer_id,receipt_no,subtotal_excl_vat,vat_total,total,offline_uuid,payment_method,shift_id,mpesa_receipt_no,finance_checkout_id)
- values(b,c.initiated_by,c.customer_id,'DG-'||upper(replace(c.id::text,'-','')),c.subtotal,c.vat,c.amount,c.id::text,c.method,c.shift_id,c.receipt,c.id)
+ insert into public.sales(business_id,cashier_id,customer_id,receipt_no,subtotal_excl_vat,vat_total,total,offline_uuid,payment_method,shift_id,mpesa_receipt_no,finance_checkout_id,table_id)
+ values(b,c.initiated_by,c.customer_id,'DG-'||upper(replace(c.id::text,'-','')),c.subtotal,c.vat,c.amount,c.id::text,c.method,c.shift_id,c.receipt,c.id,c.table_id)
  returning id into sid;
  for x in select value from jsonb_array_elements(c.items) order by value->>'product_id' loop
   select * into p from public.products where id=(x->>'product_id')::uuid and business_id=b;
