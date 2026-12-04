@@ -1,0 +1,5 @@
+# Cloudflare build follow-up
+
+GitHub's Cloudflare check on PR #24, the security merge commit, and the existing main commit reports failure but provides only a build ID and a private dashboard link, not its logs. The cause of the provider-side failure is not confirmed. The PR #15 combined-tree Node failure was specifically website-page.html missing the connection contract. This patch integrates the exact GitHub-generated merge preview with main, fixes that page, adds the canonical dogopos.co.ke origins, and preserves the production Worker SEO/canonical configuration.
+
+The static build now publishes an allowlisted dist-web directory rather than repository root. Wrangler's build.command generates it automatically, and npm run build is independently usable. Worker source stays outside the published asset directory. The CI dry run uses no Cloudflare account credentials and never deploys. Check the actual Workers Builds dashboard logs, production branch and preview commands if the remote check still fails. Do not switch preview commands to production deploy. No live database or manual deployment changes.

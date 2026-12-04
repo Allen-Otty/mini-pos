@@ -6,11 +6,11 @@
 // a valid Supabase session belonging to a user whose profile.role is 'admin' before
 // either endpoint will do anything.
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://uzwomzkzqrpiumtnniik.supabase.co';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 // No embedded fallback key: if this is missing the middleware below refuses every request
 // (fails closed) instead of silently authenticating against a key baked into the source.
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
-if (!SUPABASE_ANON_KEY) {
+if (!SUPABASE_ANON_KEY || !SUPABASE_URL) {
   console.error('[payments/auth] SUPABASE_ANON_KEY is not set - all authenticated payment endpoints will return 503 until it is.');
 }
 
@@ -32,10 +32,15 @@ export async function requireSession(req, res, next) {
   return authorize(req, res, next, false);
 }
 
-async function authorize(req, res, next, adminOnly) {
+// Global gateway settings require the database's platform-admin predicate, not a tenant role.
+export async function requirePlatformAdmin(req, res, next) {
+  return authorize(req, res, next, false, true);
+}
+
+async function authorize(req, res, next, adminOnly, platformOnly = false) {
   try {
-    if (!SUPABASE_ANON_KEY) {
-      return res.status(503).json({ success: false, error: 'Server auth is not configured (SUPABASE_ANON_KEY missing).' });
+    if (!SUPABASE_ANON_KEY || !SUPABASE_URL) {
+      return res.status(503).json({ success: false, error: 'Server auth is not configured.' });
     }
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
@@ -49,7 +54,7 @@ async function authorize(req, res, next, adminOnly) {
       headers: {
         apikey: SUPABASE_ANON_KEY,
         Authorization: `Bearer ${token}`
-      }
+      }, signal: AbortSignal.timeout(8000)
     });
 
     if (!userResp.ok) {
@@ -61,15 +66,28 @@ async function authorize(req, res, next, adminOnly) {
       return res.status(401).json({ success: false, error: 'Invalid session payload.' });
     }
 
+    const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` };
+    if (platformOnly) {
+      const check = await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_platform_admin`, {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}',
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!check.ok || await check.json() !== true) {
+        return res.status(403).json({ success: false, error: 'Platform admin access required.' });
+      }
+      req.admin = { id: user.id, email: user.email, role: 'platform_admin' };
+      return next();
+    }
+
     // 2. Look up the profile row for this user (RLS-protected; we pass the caller's
     //    own token so this can only ever return their own row).
     const profileResp = await fetch(
-      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,role,business_id,full_name`,
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,role,business_id,full_name,active`,
       {
         headers: {
           apikey: SUPABASE_ANON_KEY,
           Authorization: `Bearer ${token}`
-        }
+        }, signal: AbortSignal.timeout(8000)
       }
     );
 
@@ -78,10 +96,22 @@ async function authorize(req, res, next, adminOnly) {
     }
 
     const rows = await profileResp.json();
-    const profile = Array.isArray(rows) ? rows[0] : null;
+    const profile = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
 
     if (!profile) {
       return res.status(403).json({ success: false, error: 'No business account is linked to this login.' });
+    }
+    if (profile.id !== user.id || profile.active !== true || !profile.business_id) {
+      return res.status(403).json({ success: false, error: 'Inactive or invalid business account.' });
+    }
+    const businessResp = await fetch(
+      `${SUPABASE_URL}/rest/v1/businesses?id=eq.${encodeURIComponent(profile.business_id)}&select=id,active`,
+      { headers, signal: AbortSignal.timeout(8000) }
+    );
+    const businesses = businessResp.ok ? await businessResp.json() : [];
+    if (!Array.isArray(businesses) || businesses.length !== 1 ||
+        businesses[0].id !== profile.business_id || businesses[0].active !== true) {
+      return res.status(403).json({ success: false, error: 'Business is inactive or unavailable.' });
     }
     if (adminOnly && profile.role !== 'admin') {
       return res.status(403).json({ success: false, error: 'Admin access required for this action.' });
@@ -100,4 +130,21 @@ async function authorize(req, res, next, adminOnly) {
     console.error('[Auth Middleware Error]', err);
     res.status(500).json({ success: false, error: 'Authorization check failed.' });
   }
+}
+
+export function requireEntitlement(feature) {
+  return async (req,res,next) => {
+    try {
+      if (!req.admin?.business_id) return res.status(403).json({success:false,error:'Business membership required.'});
+      const response = await fetch(SUPABASE_URL + '/rest/v1/rpc/current_entitlements', {
+        method:'POST', headers:{apikey:SUPABASE_ANON_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},
+        body:'{}', signal:AbortSignal.timeout(8000)
+      });
+      if (!response.ok) return res.status(503).json({success:false,error:'Subscription verification unavailable.'});
+      const s = await response.json();
+      if (s?.allowed !== true || s.business_id !== req.admin.business_id || s.user_id !== req.admin.id || s.flags?.[feature] !== true)
+        return res.status(403).json({success:false,error:'Feature not included in active subscription.'});
+      return next();
+    } catch { return res.status(503).json({success:false,error:'Subscription verification unavailable.'}); }
+  };
 }

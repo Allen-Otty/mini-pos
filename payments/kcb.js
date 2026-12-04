@@ -73,6 +73,9 @@ export function generateKcbSignature(dataString, secretKey) {
  * Securely verifies and processes KCB Buni callback
  */
 export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
+  if (process.env.NODE_ENV === 'production' || process.env.DOGO_ENABLE_PAYMENT_SIMULATOR !== '1' || getInternalConfig('kcb')?.is_production) {
+    return { verified: false, statusCode: 503, response: { message: 'KCB live integration not enabled' } };
+  }
   const config = getInternalConfig('kcb');
 
   if (!payload || typeof payload !== 'object') {

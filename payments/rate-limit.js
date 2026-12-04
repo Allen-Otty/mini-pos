@@ -1,7 +1,8 @@
 // Lightweight in-process rate limiter (fixed window). Chosen over a dependency
 // so the payment server stays a zero-extra-deps deploy; this is not distributed
 // — a multi-instance deployment should swap in a shared-store limiter.
-const buckets = new Map(); // key -> { count, windowStart, windowMs }
+const buckets = new Map();
+let limiterId = 0; // key -> { count, windowStart, windowMs }
 
 // periodic cleanup so long-running processes don't grow the map forever
 setInterval(() => {
@@ -17,10 +18,11 @@ setInterval(() => {
  * limits can use req.admin.business_id).
  */
 export function rateLimit({ max, windowMs, keyFn, message }) {
+  const id = ++limiterId;
   return (req, res, next) => {
     let key;
     try { key = keyFn ? keyFn(req) : clientIp(req); } catch (e) { key = clientIp(req); }
-    const bucketKey = (req.baseUrl || req.route?.path || req.path || '') + '::' + key;
+    const bucketKey = id + '::' + key;
     const now = Date.now();
     let bucket = buckets.get(bucketKey);
     if (!bucket || now - bucket.windowStart > windowMs) {
@@ -38,6 +40,5 @@ export function rateLimit({ max, windowMs, keyFn, message }) {
 }
 
 export function clientIp(req) {
-  return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
-         req.socket?.remoteAddress || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }

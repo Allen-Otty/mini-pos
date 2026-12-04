@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
 <meta charset="utf-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -30,7 +31,7 @@
 <div class="wrap"><div id="out" class="doc">Loading…</div></div>
 <script>
 (async () => {
-  const SB_URL = 'https://uzwomzkzqrpiumtnniik.supabase.co', SB_KEY = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
+  const SB_URL = window.DogoConnection.supabaseUrl, SB_KEY = window.DogoConnection.publishableKey;
   const out = document.getElementById('out');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const kes = n => 'KES ' + Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

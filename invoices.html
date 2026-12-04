@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -156,16 +157,7 @@
     const TAX = { B: ['16% (B)', 16], E: ['8% (E)', 8], C: ['Zero-rated (C)', 0], A: ['Exempt (A)', 0] };
 
     /* Plan switch: only blocks when the platform admin has explicitly turned invoicing OFF for the plan or the business. */
-    async function invoicingAllowed() {
-      try {
-        const plan = ctx.business && ctx.business.subscription_plan;
-        const { data } = await sb.from('plan_definitions').select('flags').eq('plan', plan).maybeSingle();
-        const ov = ctx.business && ctx.business.feature_overrides;
-        if (ov && ov.invoicing === false) return false;
-        if (ov && ov.invoicing === true) return true;
-        return !(data && data.flags && data.flags.invoicing === false);
-      } catch (e) { return true; }
-    }
+    async function invoicingAllowed() { return ctx.hasFeature('invoicing'); }
     if (!(await invoicingAllowed())) {
       document.querySelector('main').innerHTML = '<div class="dogo-card" style="padding:24px;"><h2>Invoicing is not on your plan</h2><p>Upgrade your plan to bill customers with invoices and take part payments.</p></div>';
       return;

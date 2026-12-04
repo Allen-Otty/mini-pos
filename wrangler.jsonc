@@ -8,8 +8,9 @@
     { "pattern": "dogopos.co.ke", "custom_domain": true },
     { "pattern": "www.dogopos.co.ke", "custom_domain": true }
   ],
+  "build": { "command": "node scripts/prepare-web.cjs" },
   "assets": {
-    "directory": "./",
+    "directory": "./dist-web",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"

@@ -128,16 +128,21 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
         });
 
         const stkData = await stkRes.json();
-        if (stkData.CheckoutRequestID) {
+        if (stkRes.ok && stkData.CheckoutRequestID) {
           updatePaymentRequest(request.id, {
             checkout_request_id: stkData.CheckoutRequestID,
             merchant_request_id: stkData.MerchantRequestID || request.merchant_request_id,
             result_desc: stkData.CustomerMessage || 'STK Push sent to phone.'
           });
+        } else {
+          throw new Error('Daraja did not accept the payment request');
         }
+      } else {
+        throw new Error('Daraja authentication failed');
       }
     } catch (err) {
-      console.warn('Daraja API network call skipped or failed, running in sandbox mode:', err.message);
+      updatePaymentRequest(request.id, { status: 'failed', result_desc: 'Daraja initiation not confirmed; reconcile before retrying.' });
+      throw new Error('M-Pesa initiation could not be confirmed. Check the transaction before retrying.');
     }
   }
 
@@ -278,14 +283,10 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
   if (!callback) return verifyAndProcessMpesaCallback(payload, headers);
 
   const request = findRequestByCheckoutId(callback.CheckoutRequestID) || findRequestByCheckoutId(callback.MerchantRequestID);
-  if (!request) return verifyAndProcessMpesaCallback(payload, headers); // acknowledges, changes nothing
+  if (!request || request.gateway !== 'mpesa') return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Unknown request' } };
 
   if (request.status !== 'pending') {
     return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Already processed' } };
-  }
-
-  if (Number(callback.ResultCode) !== 0) {
-    return verifyAndProcessMpesaCallback(payload, headers); // failure/cancel claims: low risk, request still pending
   }
 
   const config = getInternalConfig('mpesa');
@@ -295,15 +296,11 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
       console.warn(`[M-Pesa Callback] Success claim for ${request.id} NOT confirmed by Safaricom - ignored`);
       return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Received, awaiting confirmation' } };
     }
-    // Confirmed by Safaricom: record the receipt from the callback but trust OUR amount.
-    const items = ((callback.CallbackMetadata && callback.CallbackMetadata.Item) || [])
-      .filter(i => i.Name !== 'Amount')
-      .concat([{ Name: 'Amount', Value: request.amount }]);
-    const trusted = { Body: { stkCallback: { ...callback, CallbackMetadata: { Item: items } } } };
-    return verifyAndProcessMpesaCallback(trusted, headers);
+    // The unsigned callback is only a signal; never trust its receipt, phone or amount.
+    return { verified: true, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Confirmed by provider query' } };
   }
 
-  if (config && config.is_production) {
+  if (process.env.NODE_ENV === 'production' || config?.is_production || process.env.DOGO_ENABLE_PAYMENT_SIMULATOR !== '1') {
     console.error('[M-Pesa Callback] Production mode but no live credentials - cannot confirm; rejected');
     return { verified: false, statusCode: 503, response: { ResultCode: 1, ResultDesc: 'Cannot verify callback' } };
   }
@@ -361,13 +358,14 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     });
 
     const qData = await qRes.json();
-    if (qData.ResultCode === '0' || qData.ResultCode === 0) {
+    if (qRes.ok && (qData.ResultCode === '0' || qData.ResultCode === 0)) {
       updatePaymentRequest(request.id, {
         status: 'success',
         result_desc: qData.ResultDesc || 'The service request is processed successfully.',
-        receipt_reference: request.receipt_reference || `MP${Date.now().toString(36).toUpperCase()}`
+        amount_paid: request.amount,
+        receipt_reference: request.receipt_reference || request.checkout_request_id
       });
-    } else if (qData.ResultCode && qData.ResultCode !== '0' && qData.ResultCode !== 0) {
+    } else if (qRes.ok && ['1032','1037','1'].includes(String(qData.ResultCode))) {
       const isCancelled = qData.ResultCode === '1032' || qData.ResultCode === 1032;
       updatePaymentRequest(request.id, {
         status: isCancelled ? 'cancelled' : 'failed',

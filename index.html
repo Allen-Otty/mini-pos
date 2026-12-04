@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
 <script>
 /* NEW-LOOK DEFAULT: signed-in users go straight to the new multipage UI (dashboard.html).
    ?legacy=1 keeps the classic single-page app for this browser tab; ?signin=1 forces the sign-in screen.
@@ -6456,7 +6457,7 @@
           <i class="fa-solid fa-chevron-down faq-icon"></i>
         </button>
         <div class="faq-content">
-          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (up to 5 products), or start a 7-day free trial on Core or Control POS with zero payment card required.
+          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (with catalog-configured limits), or start a 7-day free trial on Core or Control POS with zero payment card required.
         </div>
       </div>
     </div>
@@ -6549,7 +6550,7 @@
         <div class="su-plan-selector" id="suPlanSelector">
           <div class="su-plan-option active" id="suPlanOptFree" onclick="setSignupPlan('Free')">
             <div class="su-plan-title">Free</div>
-            <div class="su-plan-sub">KES 0/mo · Up to 5 products, 1 branch</div>
+            <div class="su-plan-sub">KES 0/mo · Catalog-configured limits</div>
           </div>
           <div class="su-plan-option" id="suPlanOptCore" onclick="setSignupPlan('Core')">
             <div class="su-plan-badge">Pay via M-Pesa</div>
@@ -8876,8 +8877,8 @@
 /* =====================================================================
    CONFIG
 ===================================================================== */
-const SUPABASE_URL = "https://uzwomzkzqrpiumtnniik.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D";
+const SUPABASE_URL = window.DogoConnection.supabaseUrl;
+const SUPABASE_ANON_KEY = window.DogoConnection.publishableKey;
 // Password-recovery / email-link detection must run before supabase-js clears the URL hash.
 window.__dogoRecovery = /[#&]type=recovery/.test(location.hash);
 window.__dogoLinkError = (location.hash.match(/error_description=([^&]+)/) || [])[1] || '';
@@ -9969,7 +9970,7 @@ const PLAN_FEATURES = {
     name: 'Free (Starter)',
     tier: 'Free',
     priceMonth: 0,
-    maxProducts: 20,
+    maxProducts: 5,
     maxUsers: 1,
     maxBranches: 1,
     cashSales: true,
@@ -10298,6 +10299,7 @@ async function startInstantTrialSelection() {
   await applySubscriptionSuccess(branchCfg.title, 'TRIAL-7DAYS', profile?.phone || '', true, posfitiSelectedBranches, posfitiSelectedBilling);
 }
 
+let verifiedLegacyEntitlements = null;
 function getCurrentBusinessPlan() {
   if (isPlatformAdmin && profile && profile.email === PLATFORM_SUPER_ADMIN_EMAIL) {
     return {
@@ -10336,6 +10338,17 @@ function getCurrentBusinessPlan() {
   cfg.maxProducts = addOn(cfg.maxProducts, business?.extra_products);
   const fo = business?.feature_overrides;
   if (fo && typeof fo === 'object') Object.keys(fo).forEach(k => { if (typeof fo[k] === 'boolean') cfg[k] = fo[k]; });
+  if (!isPlatformAdmin) {
+    // Cached catalog is pricing display only, never an authorization source.
+    for (const k of Object.keys(cfg)) if (typeof cfg[k] === 'boolean') cfg[k] = false;
+    const e=verifiedLegacyEntitlements;
+    if (e?.allowed === true && e.business_id === business?.id && e.user_id === profile?.id) {
+      for (const [k,v] of Object.entries(e.flags || {})) if (typeof v === 'boolean') cfg[k]=v;
+      cfg.maxUsers=e.max_tellers === null ? Infinity : Number(e.max_tellers)+1;
+      cfg.maxBranches=e.max_branches === null ? Infinity : Number(e.max_branches);
+      cfg.maxProducts=e.max_products === null ? Infinity : Number(e.max_products);
+    } else { cfg.maxUsers=0;cfg.maxBranches=0;cfg.maxProducts=0; }
+  }
   const status = business?.subscription_status || (planKey === 'Free' ? 'free' : 'active');
   const renewsAt = business?.subscription_renews_at ? new Date(business.subscription_renews_at) : null;
   return {
@@ -10489,17 +10502,13 @@ function applyPlanFeaturesVisibility() {
   }
   if (planLimitBadge) {
     const count = CATALOG ? CATALOG.length : (products ? products.length : 0);
-    if (planInfo.plan === 'Free') {
-      planLimitBadge.textContent = `${count} / 5 products (Free Plan)`;
-      planLimitBadge.style.background = count >= 5 ? '#fef2f2' : '#f0fdf4';
-      planLimitBadge.style.color = count >= 5 ? '#dc2626' : '#16a34a';
-      planLimitBadge.style.border = count >= 5 ? '1px solid #fecaca' : '1px solid #bbf7d0';
-    } else {
-      planLimitBadge.textContent = `${count} products (${planInfo.plan} POS · Unlimited)`;
-      planLimitBadge.style.background = '#f0fdf4';
-      planLimitBadge.style.color = '#16a34a';
-      planLimitBadge.style.border = '1px solid #bbf7d0';
-    }
+    const limit = f.maxProducts;
+    const finite = Number.isFinite(limit);
+    const full = finite && count >= limit;
+    planLimitBadge.textContent = finite ? `${count} / ${limit} products (${planInfo.plan})` : `${count} products (${planInfo.plan} · Unlimited)`;
+    planLimitBadge.style.background = full ? '#fef2f2' : '#f0fdf4';
+    planLimitBadge.style.color = full ? '#dc2626' : '#16a34a';
+    planLimitBadge.style.border = full ? '1px solid #fecaca' : '1px solid #bbf7d0';
   }
 
   // 3. M-Pesa STK pill badge in checkout
@@ -10813,7 +10822,7 @@ async function performLogin(identifier, password) {
   try {
     const r = await fetch(SUPABASE_URL + '/functions/v1/secure-login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ email: identifier, password })
     });
     resp = await r.json();
@@ -10859,7 +10868,7 @@ async function dogoOfflineLogin(identifier, password) {
   try {
     const map = JSON.parse(localStorage.getItem(OFFLINE_CRED_KEY) || '{}');
     const rec = map[identifier.toLowerCase()];
-    const ctx = JSON.parse(localStorage.getItem('dogo_ctx_v1') || 'null');
+    const ctx = JSON.parse(localStorage.getItem(window.DogoConnection.cacheKey('dogo_ctx_v1')) || 'null');
     if (!rec || !ctx || ctx.userId !== rec.userId) return { error: 'No internet. Offline sign-in only works on a device where you have already signed in online with this account.' };
     if (rec.until && Date.now() < rec.until) return { error: 'Too many wrong attempts. Try again in a few minutes, or sign in online.' };
     const got = b64(await dogoPwHash(password, unb64(rec.salt)));
@@ -11203,18 +11212,24 @@ async function afterLogin() {
     localStorage.removeItem('dogo_new_ui_ok');
   } catch (e) {}
 
-  // 3-day warning / expired lock screen. The platform admin is never locked (decided by the server).
-  try {
-    if (window.DogoSubGuard && business && business.id && !String(business.id).startsWith('biz-') && business.id !== 'default-biz') {
-      window.DogoSubGuard.check(sb, {
-        key: business.id,
-        isAdmin: !!(profile && profile.role === 'admin'),
-        onRenew: renewCurrentPlan,
-        onLogout: handleLogout,
-        autoRenew: /[?&]renew=1/.test(location.search)
-      }).catch(function () {});
+  // Keep the existing renewal flow accessible without loading operational data.
+  verifiedLegacyEntitlements = null;
+  if (!isPlatformAdmin) {
+    const key=business.id+':'+user.id;
+    const opts={key,isAdmin:profile?.role==='admin',onRenew:renewCurrentPlan,onLogout:handleLogout,autoRenew:/[?&]renew=1/.test(location.search)};
+    const ent = window.DogoSubGuard && await window.DogoSubGuard.check(sb,opts);
+    verifiedLegacyEntitlements=ent && ent.business_id===business.id && ent.user_id===user.id ? ent : null;
+    if (verifiedLegacyEntitlements?.allowed !== true) {
+      setAppLoggedIn(true);
+      switchTab('subscription');
+      if (!ent) showToast('Subscription verification unavailable. Connect and sign in again.');
+      return;
     }
-  } catch (e) {}
+    if (!window.__dogoEntitlementTimer) window.__dogoEntitlementTimer=setInterval(async()=>{
+      const next=await window.DogoSubGuard.check(sb,opts);
+      if (!next || next.allowed!==true || next.business_id!==business?.id || next.user_id!==profile?.id || JSON.stringify(next.flags)!==JSON.stringify(verifiedLegacyEntitlements?.flags) || next.plan!==verifiedLegacyEntitlements?.plan || ['max_tellers','max_branches','max_products'].some(k=>next[k]!==verifiedLegacyEntitlements?.[k])) location.reload();
+    },60000);
+  }
 
   // Update sidebar user display
   const sName = document.getElementById('sidebarUserName');
@@ -11299,6 +11314,13 @@ function applyBusinessTheme() {
    TAB SWITCHING
 ===================================================================== */
 function switchTab(name) {
+  if (!isPlatformAdmin && name !== 'subscription') {
+    const e=verifiedLegacyEntitlements;
+    const feature={sell:'cashSales',customers:'customers',reports:'profitReports',team:'teamAccounts',menu:'restaurantKitchen','restaurant-module':'restaurantKitchen','restaurant-order':'restaurantKitchen',kitchen:'restaurantKitchen',integrations:'mpesaStk'}[name];
+    if (!e || e.allowed!==true || e.business_id!==business?.id || e.user_id!==profile?.id || (feature && e.flags?.[feature]!==true)) {
+      showToast('This feature requires an active eligible subscription.'); return;
+    }
+  }
   if (name === 'product-create') {
     if (!checkProductLimitBeforeCreate()) return;
   }
@@ -14391,14 +14413,7 @@ function cancelDigitalPrompt() {
    UNIFIED CLOUD & LOCAL PAYMENT GATEWAY BRIDGE
    (Supports GitHub Pages, Netlify, PWA, and local/cloud Express servers)
 ===================================================================== */
-function getPaymentApiBaseUrl() {
-  const custom = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-  if (custom) return custom.replace(/\/+$/, '');
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return '';
-  }
-  return null;
-}
+function getPaymentApiBaseUrl() { return window.DogoConnection.apiBase; }
 
 async function safeFetchJson(url, options = {}) {
   try {
@@ -14412,7 +14427,7 @@ async function safeFetchJson(url, options = {}) {
         options = { ...options, headers: { ...hdrs, ...authHdr } };
       }
     }
-    const res = await fetch(url, options);
+    const res = await window.DogoConnection.apiFetch(url, options);
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
       return { ok: false, status: res.status, error: `Static host returned non-JSON response (${res.status}).` };
@@ -14462,11 +14477,11 @@ async function initiatePaymentRequest(payload) {
   const apiBase = getPaymentApiBaseUrl();
 
   // 1. If running on local server or custom API URL configured: try Express endpoint first
-  if (apiBase !== null) {
+  if (payload.gateway !== 'mpesa' && apiBase !== null) {
     try {
       const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
         body: JSON.stringify(payload)
       });
       if (res.ok && res.data && res.data.success) {
@@ -14481,38 +14496,18 @@ async function initiatePaymentRequest(payload) {
         return { success: false, error: res.data.error };
       }
     } catch (e) {
-      console.warn('Express initiate failed, attempting cloud fallback:', e.message);
+      return { success: false, error: 'Payment initiation could not be confirmed. Check the provider before retrying.' };
     }
+    return { success: false, error: 'Payment initiation could not be confirmed. Check the provider before retrying.' };
   }
 
   // 2. On static cloud hosts (GitHub Pages, Netlify): call Supabase Edge Function 'mpesa-stk-push'
   if (payload.gateway === 'mpesa') {
     try {
-      await ensureMpesaSettingsSynced();
-
-      let edgeRes = await callEdgeFunction('mpesa-stk-push', {
-        phone: payload.phone,
-        amount: payload.amount,
-        cart: payload.cart,
-        customer_id: payload.customerId,
-        plan: payload.plan || null,
-        metadata: payload.metadata || {}
+      const edgeRes = await callEdgeFunction('mpesa-stk-push', {
+        phone: payload.phone, amount: payload.amount, cart: payload.cart,
+        customer_id: payload.customerId, plan: null, metadata: {}
       });
-
-      // If the edge function reported unconfigured store, auto-sync from Admin Console platform settings and retry
-      if (edgeRes && edgeRes.error && (edgeRes.error.includes('not set up') || edgeRes.error.includes('credentials') || edgeRes.error.includes('Settings'))) {
-        const didSync = await forceSyncPlatformDarajaSettings();
-        if (didSync) {
-          edgeRes = await callEdgeFunction('mpesa-stk-push', {
-            phone: payload.phone,
-            amount: payload.amount,
-            cart: payload.cart,
-            customer_id: payload.customerId,
-            plan: payload.plan || null,
-            metadata: payload.metadata || {}
-          });
-        }
-      }
 
       if (edgeRes && !edgeRes.error && (edgeRes.payment_request_id || edgeRes.id)) {
         return {
@@ -14540,25 +14535,6 @@ async function initiatePaymentRequest(payload) {
     }
   }
 
-  // 3. Fallback attempt only if a custom API is active
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/initiate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok && res.data && res.data.success) {
-        return {
-          success: true,
-          payment_request_id: res.data.payment_request_id,
-          checkout_request_id: res.data.checkout_request_id,
-          channel: 'express'
-        };
-      }
-    } catch (e) {}
-  }
-
   return {
     success: false,
     error: 'Payment gateway service is offline. Please ensure your M-Pesa Till/Paybill is configured in Settings > Integrations.'
@@ -14568,9 +14544,9 @@ async function initiatePaymentRequest(payload) {
 async function checkPaymentStatus(paymentRequestId, channel = 'auto') {
   // 1. If Express channel was used or local server available:
   const apiBase = getPaymentApiBaseUrl();
-  if (channel === 'express' || apiBase !== null) {
+  if (channel === 'express' || (channel === 'auto' && apiBase !== null)) {
     try {
-      const res = await safeFetchJson(`${apiBase || ''}/api/payments/status/${paymentRequestId}`);
+      const res = await safeFetchJson(`${apiBase || ''}/api/payments/status/${encodeURIComponent(paymentRequestId)}`, { headers: await getAuthHeader() });
       if (res.ok && res.data && res.data.success && res.data.data) {
         return res.data.data;
       }
@@ -14988,56 +14964,19 @@ async function loadAllGatewaySettings() {
   const apiBase = getPaymentApiBaseUrl();
   if (apiBase !== null) {
     try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/gateways`);
+      const res = await safeFetchJson(`${apiBase}/api/payments/gateways`, { headers: await getAuthHeader() });
       if (res.ok && res.data && res.data.success && res.data.gateways) {
         res.data.gateways.forEach(gw => {
-          if (gw.gateway === 'mpesa') {
-            const statusEl = document.getElementById('mpesaStatusText');
-            const badgeEl = document.getElementById('badgeMpesaConfig');
-            const intPill = document.getElementById('intMpesaStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Verified — Till/Shortcode ${escapeHtml(gw.shortcode)} (${gw.is_production ? 'Production' : 'Sandbox'})`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'PRODUCTION' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Configured';
-            if (document.getElementById('mpesaShortcode')) document.getElementById('mpesaShortcode').value = gw.shortcode || '';
-            if (document.getElementById('mpesaPaymentType')) document.getElementById('mpesaPaymentType').value = gw.payment_type || 'till';
-            if (document.getElementById('mpesaEnv')) document.getElementById('mpesaEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'kcb') {
-            const statusEl = document.getElementById('kcbStatusText');
-            const badgeEl = document.getElementById('badgeKcbConfig');
-            const intPill = document.getElementById('intKcbStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Merchant ${escapeHtml(gw.merchant_code)} | Webhook HMAC-SHA256 active`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE BANK API' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('kcbMerchantCode')) document.getElementById('kcbMerchantCode').value = gw.merchant_code || '';
-            if (document.getElementById('kcbAccountNumber')) document.getElementById('kcbAccountNumber').value = gw.account_number || '';
-            if (document.getElementById('kcbEnv')) document.getElementById('kcbEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'paystack') {
-            const statusEl = document.getElementById('paystackStatusText');
-            const badgeEl = document.getElementById('badgePaystackConfig');
-            const intPill = document.getElementById('intPaystackStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Pan-African card & mobile terminal enabled`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE' : 'TEST MODE';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('paystackPublicKey')) document.getElementById('paystackPublicKey').value = gw.public_key || '';
-            if (document.getElementById('paystackEnv')) document.getElementById('paystackEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'airtel') {
-            const statusEl = document.getElementById('airtelStatusText');
-            const badgeEl = document.getElementById('badgeAirtelConfig');
-            const intPill = document.getElementById('intAirtelStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Till ${escapeHtml(gw.merchant_number)} ready for STK push`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'PRODUCTION' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('airtelMerchantNumber')) document.getElementById('airtelMerchantNumber').value = gw.merchant_number || '';
-            if (document.getElementById('airtelEnv')) document.getElementById('airtelEnv').value = String(gw.is_production);
-          }
+          const prefix = {mpesa:'Mpesa', kcb:'Kcb', paystack:'Paystack', airtel:'Airtel'}[gw.gateway];
+          if (!prefix) return;
+          // Do not overwrite the independent cloud M-Pesa settings.
+          if (gw.gateway === 'mpesa') return;
+          const status = document.getElementById(gw.gateway + 'StatusText');
+          const badge = document.getElementById('badge' + prefix + 'Config');
+          const pill = document.getElementById('int' + prefix + 'StatusPill');
+          if (status) status.textContent = gw.enabled ? 'Express gateway available; server-managed configuration' : 'Express gateway unavailable';
+          if (badge) badge.textContent = gw.enabled ? (gw.is_production ? 'LIVE' : 'SANDBOX') : 'UNAVAILABLE';
+          if (pill) pill.textContent = gw.enabled ? 'Available' : 'Unavailable';
         });
       }
     } catch (e) {}
@@ -15084,45 +15023,13 @@ async function saveMpesaSettings() {
     }
   } catch(e) {}
 
-  // 2. Also save to local Express API if reachable
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/mpesa`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ payment_type, shortcode, consumer_key, consumer_secret, passkey, is_production })
-      });
-      if (res.ok && res.data && res.data.success) saved = true;
-    } catch(e) {}
-  }
-
-  // The server refused these settings (wrong keys, sandbox shortcode in Live mode...): say so, do not pretend it saved.
-  if (!saved && serverError) { showToast(serverError); return; }
-
-  // 3. Always synchronize with dogo_platform_settings in localStorage
-  try {
-    const raw = localStorage.getItem('dogo_platform_settings');
-    const cfg = raw ? JSON.parse(raw) : {};
-    cfg.daraja_consumer_key = consumer_key;
-    cfg.daraja_consumer_secret = consumer_secret;
-    cfg.daraja_passkey = passkey;
-    cfg.daraja_env = is_production ? 'production' : 'sandbox';
-    if (payment_type === 'paybill') cfg.mpesa_paybill = shortcode;
-    else cfg.mpesa_till = shortcode;
-    localStorage.setItem('dogo_platform_settings', JSON.stringify(cfg));
-  } catch(e) {}
-
-  if (saved) {
-    showToast('M-Pesa gateway settings updated and synced successfully');
-    ['mpesaConsumerKey', 'mpesaConsumerSecret', 'mpesaPasskey'].forEach(id => {
-      const el = document.getElementById(id); if (el) el.value = '';
-    });
-    loadAllGatewaySettings();
-  } else {
-    showToast('M-Pesa settings saved and cached for checkout');
-    loadAllGatewaySettings();
-  }
+  // Express credentials are deployment-only. Never cache provider credentials in browser storage.
+  ['mpesaConsumerKey', 'mpesaConsumerSecret', 'mpesaPasskey'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  if (!saved) { showToast(serverError || 'M-Pesa cloud settings were not saved. Express settings require server configuration.'); return; }
+  showToast('M-Pesa cloud settings saved successfully');
+  loadAllGatewaySettings();
 }
 
 async function removeMpesaSettings() {
@@ -15131,33 +15038,8 @@ async function removeMpesaSettings() {
 }
 
 async function saveKcbSettings() {
-  const merchant_code = document.getElementById('kcbMerchantCode').value.trim();
-  const account_number = document.getElementById('kcbAccountNumber').value.trim();
-  const app_key = document.getElementById('kcbAppKey').value.trim();
-  const app_secret = document.getElementById('kcbAppSecret').value.trim();
-  const shared_secret = document.getElementById('kcbSharedSecret').value.trim();
-  const is_production = document.getElementById('kcbEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/kcb`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_code, account_number, app_key, app_secret, shared_secret, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('KCB Buni gateway settings saved successfully');
-        ['kcbAppKey', 'kcbAppSecret', 'kcbSharedSecret'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('KCB Buni settings saved locally');
-  loadAllGatewaySettings();
+  ["kcbAppKey","kcbAppSecret","kcbSharedSecret"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Kcb Express settings are managed on the server; no changes saved.');
 }
 
 function resetKcbSettings() {
@@ -15168,28 +15050,8 @@ function resetKcbSettings() {
 }
 
 async function savePaystackSettings() {
-  const public_key = document.getElementById('paystackPublicKey').value.trim();
-  const secret_key = document.getElementById('paystackSecretKey').value.trim();
-  const is_production = document.getElementById('paystackEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/paystack`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ public_key, secret_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Paystack settings updated successfully');
-        const sk = document.getElementById('paystackSecretKey'); if (sk) sk.value = '';
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Paystack settings saved locally');
-  loadAllGatewaySettings();
+  ["paystackSecretKey"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Paystack Express settings are managed on the server; no changes saved.');
 }
 
 function resetPaystackSettings() {
@@ -15199,32 +15061,8 @@ function resetPaystackSettings() {
 }
 
 async function saveAirtelSettings() {
-  const merchant_number = document.getElementById('airtelMerchantNumber').value.trim();
-  const client_id = document.getElementById('airtelClientId').value.trim();
-  const client_secret = document.getElementById('airtelClientSecret').value.trim();
-  const encryption_key = document.getElementById('airtelEncryptionKey').value.trim();
-  const is_production = document.getElementById('airtelEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/airtel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_number, client_id, client_secret, encryption_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Airtel Money settings saved successfully');
-        ['airtelClientId', 'airtelClientSecret', 'airtelEncryptionKey'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Airtel Money settings saved locally');
-  loadAllGatewaySettings();
+  ["airtelClientId","airtelClientSecret","airtelEncryptionKey"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  showToast('Airtel Express settings are managed on the server; no changes saved.');
 }
 
 function resetAirtelSettings() {
@@ -16409,6 +16247,7 @@ async function submitModalStkPush() {
   }
 
   const paymentId = init.payment_id;
+  const reusedCheckout = init.reused || !!init.message;
   const amount = Number(init.amount || currentSelectedPrice || 0);
   const started = Date.now();
   const UI_WAIT_MS = 120000; // the server keeps reconciling for 10 minutes; this is only how long we watch here
@@ -16417,7 +16256,8 @@ async function submitModalStkPush() {
     `<div style="font-weight:800; font-size:14px; margin-bottom:4px;"><i class="fa-solid fa-mobile-screen fa-bounce"></i> M-Pesa prompt sent</div>` +
     `<div style="font-size:13px; line-height:1.4;">Check your phone (<strong>${escapeHtml(phone)}</strong>) and enter your <strong>M-Pesa PIN</strong> to pay <strong>KES ${amount.toLocaleString()}</strong>.</div>` +
     `<div style="font-size:12px; color:#64748b; margin-top:6px;"><i class="fa-regular fa-clock"></i> Waiting for Safaricom to confirm...</div>`));
-  if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Waiting for M-Pesa PIN...';
+  if (reusedCheckout) showMsg('#b45309', box('#fffbeb','#fde68a','#92400e','Existing checkout awaiting verification. Do not pay again.'));
+  if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Waiting for verification...';
   trackPlatformEvent('subscription_stk_sent', { plan: planKey, value: amount });
 
   let polling = false;
@@ -16470,7 +16310,7 @@ async function submitModalStkPush() {
         resetBtn('<i class="fa-solid fa-rotate-right"></i> Send again');
         showMsg('#b45309', box('#fffbeb', '#fde68a', '#92400e',
           `<i class="fa-regular fa-clock"></i> <strong>Still waiting for confirmation</strong><br>` +
-          `<span style="font-size:12.5px;">If you already entered your PIN, your plan switches on automatically within a few minutes. Otherwise tap Send again.</span>`));
+          `<span style="font-size:12.5px;">Your checkout remains reserved until verified. Do not send another payment; contact support if confirmation is delayed.</span>`));
       }
     } catch (err) {
       console.warn('Poll error:', err);

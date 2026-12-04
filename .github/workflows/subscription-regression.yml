@@ -1,0 +1,64 @@
+name: Subscription regression (isolated)
+on:
+  push:
+    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening]
+  pull_request:
+    branches: [fix/security-hardening, main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: node --check assets/js/subscription-guard.js
+      - run: node --check assets/js/dogo-data.js
+      - run: npm test
+  sql-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: entitlement_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture_only
+      PGDATABASE: entitlement_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f test/sql/entitlement-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261027_subscription_payments.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030001_subscription_entitlements.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/entitlement-regression.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612030002_subscription_reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/subscription-reconciliation-regression.sql
+          psql -v ON_ERROR_STOP=1 -f test/sql/live-catalog-contract-regression.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/subscription-schema-preflight.sql
+  edge-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/sub-stk-push/index.ts supabase/functions/sub-stk-callback/index.ts supabase/functions/sub-stk-status/index.ts supabase/functions/sub-stk-reconcile/index.ts

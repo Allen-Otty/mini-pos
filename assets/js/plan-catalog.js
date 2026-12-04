@@ -4,9 +4,9 @@
    (works signed-out too) and patches the page's built-in defaults, so if the table is missing
    or the network is down, the pages simply keep showing the defaults they ship with. */
 (function () {
-  const URL = 'https://uzwomzkzqrpiumtnniik.supabase.co';
-  const KEY = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
-  const CACHE = 'dogo_plan_defs_v2';
+  const URL = window.DogoConnection.supabaseUrl;
+  const KEY = window.DogoConnection.publishableKey;
+  const CACHE = window.DogoConnection.cacheKey('dogo_plan_defs_v2');
   let rows = null, fetched = false;
 
   const fmt = n => Number(n || 0).toLocaleString('en-KE');
@@ -24,7 +24,7 @@
     if (fetched) return rows;
     try {
       const r = await fetch(URL + '/rest/v1/plan_definitions?select=*&order=sort_order', {
-        headers: { apikey: KEY, Authorization: 'Bearer ' + KEY }
+        headers: { apikey: KEY }
       });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const data = await r.json();

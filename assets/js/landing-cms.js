@@ -5,9 +5,9 @@
    the page, so they survive redeploys as long as the page structure doesn't change. If the table
    is missing or the network is down, the built-in page is shown untouched. */
 (function () {
-  const URL_ = 'https://uzwomzkzqrpiumtnniik.supabase.co';
-  const KEY_ = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
-  const CACHE = 'dogo_landing_cms_v1';
+  const URL_ = window.DogoConnection.supabaseUrl;
+  const KEY_ = window.DogoConnection.publishableKey;
+  const CACHE = window.DogoConnection.cacheKey('dogo_landing_cms_v1');
   const ROOT_ID = 'authScreen';
   // Never editable here: login/signup forms, scripts, and the plan cards (edited under Plans & Pricing).
   const SKIP = '#authSection, script, style, noscript, svg, textarea, input, select, option, [data-plan-features], [data-plan-name], [id$="PriceAmount"], [id$="PricePeriod"], .su-plan-option, [data-cms-skip], [data-cms-ui]';
@@ -169,7 +169,7 @@
 
   /* ---------- loading ---------- */
   async function fetchRows() {
-    const r = await fetch(URL_ + '/rest/v1/landing_content?select=key,value', { headers: { apikey: KEY_, Authorization: 'Bearer ' + KEY_ } });
+    const r = await fetch(URL_ + '/rest/v1/landing_content?select=key,value', { headers: { apikey: KEY_ } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const list = await r.json(); const o = {};
     list.forEach(x => { o[x.key] = x.value; });

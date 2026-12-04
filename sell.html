@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="assets/js/connection.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -385,6 +386,7 @@
 
     const $ = id => document.getElementById(id);
     let products = [], cart = [], currentShift = null, shiftSales = [];
+    const shiftsAllowed = ctx.hasFeature('shifts');
     // Trading hours: tellers can only sell between opening and closing time (admins are exempt). Overnight hours (e.g. 18:00-02:00) work too.
     function tradingOpen() {
       const b = ctx.business || {};
@@ -472,6 +474,10 @@
 
     function renderShiftBar() {
       const bar = $('shiftStatusBar');
+      if (!shiftsAllowed) {
+        bar.style.display='none'; $('shiftLockNotice').style.display='none'; $('btnShiftHistory').style.display='none';
+        currentShift=null; return;
+      }
       if (currentShift) {
         const floatVal = Number(currentShift.opening_float || 0);
         const cashSalesTotal = shiftSales
@@ -545,6 +551,7 @@
     };
 
     $('btnConfirmOpenShift').onclick = async () => {
+      if (!shiftsAllowed) return toast('Shift reconciliation requires an upgraded plan.');
       const floatVal = parseFloat($('modalFloatInput').value) || 0;
       const row = { id: crypto.randomUUID(), business_id: ctx.businessId, user_id: ctx.profile.id,
         opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
@@ -631,6 +638,7 @@
     }
 
     $('btnConfirmCloseShift').onclick = async () => {
+      if (!shiftsAllowed) return toast('Shift reconciliation requires an upgraded plan.');
       if (!currentShift) return;
       if (!OFF.isOnline()) return toast('Closing a shift needs a connection. Sell offline now and close once you are back online.');
       if (OFF.queue(uid).length || OFF.shiftQueue(uid).length) return toast('Sync the offline sale(s) / shift first (tap the bar at the bottom), then close the shift so the cash count is right.');
@@ -872,7 +880,7 @@
         </div>
       `).join('') : '<div class="dogo-card__empty">Cart is empty. Tap a product to add it.</div>';
 
-      $('payBtn').disabled = busy || !cart.length || !currentShift || !tradingOpen();
+      $('payBtn').disabled = busy || !cart.length || (shiftsAllowed && !currentShift) || !tradingOpen();
     }
 
     $('grid').onclick = e => {
@@ -915,8 +923,7 @@
        M-Pesa (and KCB / Paystack / Airtel when an Express API is configured) send a
        real request and record the sale only after the gateway confirms it.
     ------------------------------------------------------------------- */
-    const apiBase = (() => { const c = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-      if (c) return c.replace(/\/+$/, ''); return ['localhost', '127.0.0.1'].includes(location.hostname) ? '' : null; })();
+    const apiBase = window.DogoConnection.apiBase;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
@@ -929,6 +936,7 @@
     const POCHI = ctx.business && ctx.business.pochi_number;
     if (POCHI) { const o = document.createElement('option'); o.value = 'pochi'; o.textContent = 'Pochi la Biashara'; $('payMethod').appendChild(o); }
     NAMES.pochi = 'Pochi la Biashara';
+    if (!ctx.hasFeature('mpesaStk')) for (const option of [...$('payMethod').options]) { if (option.value !== 'cash') option.remove(); }
     function drawPayFields() {
       if ($('payMethod').value === 'pochi') {
         $('payFields').innerHTML = `<div class="dogo-field"><div style="background:#fef9c3;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px;">Ask the customer to send the total to Pochi <strong>${esc(POCHI)}</strong>, then type the M-Pesa code from their confirmation SMS.</div>
@@ -1037,7 +1045,7 @@
         const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');
         const { data, error } = await sb.rpc('process_sale', Object.assign({ p_receipt_no: receipt }, args));
         if (error) return OFF.isNetworkErr(error) ? queueIt() : { error };
-        if (DIGITAL[pay]) sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
+        if (ctx.hasFeature('etims') && DIGITAL[pay]) sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
         // The database guarantees a unique receipt number (it replaces one that another device already took),
         // so show the number that was actually stored.
         let shownReceipt = receipt;
@@ -1079,7 +1087,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
     window.addEventListener('focus', () => refreshStock());
     window.addEventListener('online', () => refreshStock(true));
-    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
+    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (cart.length && (!shiftsAllowed || currentShift) && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
     window.addEventListener('storage', e => { if (e.key === 'dogo_products_changed') refreshStock(true); });
     setInterval(() => refreshStock(), 90000);
     window.addEventListener('dogo:synced', e => {
@@ -1134,12 +1142,12 @@
         if (data && data.error) return { error: /Invalid session/i.test(data.error) ? 'Your sign-in has expired. Sign out, sign in again, then retry.' : /credentials|not set up|Settings/i.test(data.error) ? 'M-Pesa is not set up for this business yet. Add your Till/Paybill in Settings.' : data.error };
         const id = data && (data.payment_request_id || data.id); return id ? { id, channel: 'supabase' } : { error: 'M-Pesa did not return a payment request.' };
       }
-      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
+      const r = await window.DogoConnection.apiFetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap }) }).then(x => x.json()).catch(e => ({ error: e.message }));
-      return r.success ? { id: r.payment_request_id, channel: 'express' } : { error: r.error || 'Could not reach the payments server.' };
+      return r.success ? { id: r.payment_request_id, channel: 'express', authorizationUrl: r.authorization_url || null } : { error: r.error || 'Could not reach the payments server.' };
     }
     async function statusOf(pd) {
-      if (pd.channel === 'express') { const r = await fetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
+      if (pd.channel === 'express') { const r = await window.DogoConnection.apiFetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
       const { data: row } = await sb.from('payment_requests').select('*').eq('id', pd.id).maybeSingle();
       return row ? { status: row.status, ref: row.mpesa_receipt || row.receipt_reference || row.checkout_request_id, desc: row.result_desc, amount: row.amount } : null;
     }
@@ -1186,14 +1194,22 @@
       setWaiting('<div class="dogo-card__empty">Sending request…</div>');
       const init = await initiate(method, snap, grand, contact, customerId);
       if (init.error) { busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); return toast(init.error); }
-      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift.id, startedAt: Date.now() };
+      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift?.id || null, startedAt: Date.now() };
       localStorage.setItem(PENDING_KEY, JSON.stringify(pd)); startPolling(pd);
+      if (method === 'paystack' && init.authorizationUrl) {
+        const url = new URL(init.authorizationUrl);
+        if (url.protocol === 'https:' && url.hostname === 'checkout.paystack.com') {
+          const link = document.createElement('a'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open secure Paystack checkout'; $('waiting').appendChild(link);
+        } else toast('Unexpected checkout URL. Check the provider before retrying.');
+      }
     }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
-      if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
+      if (shiftsAllowed && !currentShift) { toast('Open a shift first before making a sale.'); return; }
       if (!cart.length || busy) return;
       const method = $('payMethod').value;
+      if (method !== 'cash' && !ctx.hasFeature('mpesaStk')) return toast('Digital checkout is not included in your plan.');
+      if (!OFF.isOnline() && !ctx.hasFeature('offlineStorage')) return toast('Connect to complete this sale.');
       let serialPicks = null;
       if (cart.some(l => l.p.track_serials)) {
         if (!OFF.isOnline()) return toast('Serial-number items need a connection to pick the units.');
@@ -1218,7 +1234,7 @@
         }
       }
       $('payBtn').disabled = true;
-      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
+      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift?.id || null, pay: method, ref: pochiRef });
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
       if (serialPicks && !r.offline) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });

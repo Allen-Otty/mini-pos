@@ -19,3 +19,10 @@ bun.lock
 wrangler.jsonc
 .assetsignore
 worker.js
+
+test
+public-routes.js
+scan-invoice.js
+docs
+dist-web
+.wrangler
