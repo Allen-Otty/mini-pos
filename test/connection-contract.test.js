@@ -54,8 +54,9 @@ test('API handshake and explicit CORS preflight are wired to backend configurati
   const r=await fetch(base+'/api/connection',{headers:{Origin:'https://stage.example'}});
   assert.equal(r.headers.get('access-control-allow-origin'),'https://stage.example');
   assert.deepEqual(await r.json(),{contract:1,project_ref:'stagefixture'});
-  const opt=await fetch(base+'/api/payments/initiate',{method:'OPTIONS',headers:{Origin:'https://dogopos.com','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}});
+  const opt=await fetch(base+'/api/payments/initiate',{method:'OPTIONS',headers:{Origin:'https://dogopos.co.ke','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}});
   assert.equal(opt.status,204);
+  assert.equal(opt.headers.get('access-control-allow-origin'),'https://dogopos.co.ke');
   assert.equal((await fetch(base+'/api/connection',{headers:{Origin:'https://evil.example'}})).status,403);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });

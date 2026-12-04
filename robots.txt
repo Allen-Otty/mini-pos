@@ -1,5 +1,4 @@
-# Dogo POS — search engines welcome. The app itself is behind login and must stay
-# out of indexes; only the marketing/landing surface is public.
+# DogoPOS public website
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -19,5 +18,6 @@ Disallow: /equity.html
 Disallow: /loans.html
 Disallow: /fixedassets.html
 Disallow: /payment-complete.html
-
-Sitemap: https://dogo-pos-app.netlify.app/sitemap.xml
+Disallow: /api/
+Disallow: /auth/
+Sitemap: https://dogopos.co.ke/sitemap.xml

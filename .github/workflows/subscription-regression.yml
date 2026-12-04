@@ -1,9 +1,9 @@
 name: Subscription regression (isolated)
 on:
   push:
-    branches: [feat/subscription-entitlements]
+    branches: [feat/subscription-entitlements, fix/frontend-build-integration, fix/security-hardening]
   pull_request:
-    branches: [fix/security-hardening]
+    branches: [fix/security-hardening, main]
 permissions:
   contents: read
 jobs:

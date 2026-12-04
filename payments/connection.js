@@ -1,5 +1,5 @@
 // Public, non-secret connection metadata and exact-origin CORS for browser/native clients.
-const defaults=['https://dogopos.com','https://www.dogopos.com','https://allen-otty.github.io','https://dogo-pos.app','app://dogo','https://dogo-pos-api.onrender.com'];
+const defaults=['https://dogopos.co.ke','https://www.dogopos.co.ke','https://dogopos.com','https://www.dogopos.com','https://allen-otty.github.io','https://dogo-pos.app','app://dogo','https://dogo-pos-api.onrender.com'];
 export function projectRef(url){
  try{const u=new URL(url);return u.protocol==='https:'&&/^[a-z0-9]+\.supabase\.co$/.test(u.hostname)&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash?u.hostname.split('.')[0]:null;}catch{return null;}
 }
