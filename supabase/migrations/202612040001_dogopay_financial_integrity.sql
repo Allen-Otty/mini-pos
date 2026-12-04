@@ -119,7 +119,7 @@ returns void language plpgsql security definer set search_path=pg_catalog,public
 declare v text; n integer;
 begin
  if jsonb_typeof(p_serials) is distinct from 'array' or jsonb_array_length(p_serials)<>p_qty then raise exception 'Choose one serial number for each unit';end if;
- if exists(select 1 from jsonb_array_elements(p_serials) v where jsonb_typeof(v)<>'string') then raise exception 'Invalid serial';end if;
+ if exists(select 1 from jsonb_array_elements(p_serials) as element(value) where jsonb_typeof(element.value)<>'string') then raise exception 'Invalid serial';end if;
  select count(distinct value) into n from jsonb_array_elements_text(p_serials);
  if n<>p_qty then raise exception 'Duplicate serial selection';end if;
  for v in select value from jsonb_array_elements_text(p_serials) order by value loop
