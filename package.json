@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node server.js",
-    "build": "node -e \"console.log('Build complete')\"",
+    "build": "node scripts/prepare-web.cjs",
     "start": "node server.js",
     "lint": "node --check assets/js/connection.js && node --check payments/connection.js && node --check server.js && node --check public-routes.js && node --check payments/index.js && node --check payments/auth.js && node --check payments/security-policy.js && node --check payments/mpesa.js && node --check payments/paystack.js && node --check payments/kcb.js && node --check payments/airtel.js && node --check payments/store.js",
     "test": "node --test"

@@ -1,0 +1,20 @@
+name: Cloudflare build validation (no deploy)
+on:
+  push:
+    branches: [fix/frontend-build-integration, fix/security-hardening]
+  pull_request:
+    branches: [fix/security-hardening, main]
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run build
+      - run: node --check worker.js
+      - run: npx --yes wrangler@4.102.0 deploy --dry-run --outdir "$RUNNER_TEMP/dogo-worker"

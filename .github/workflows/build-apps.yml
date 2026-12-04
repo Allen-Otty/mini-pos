@@ -41,17 +41,15 @@ jobs:
           DOGO_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           chmod +x gradlew
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dogo-release.jks"
-            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/dogo-release.jks"
-            ./gradlew assembleRelease bundleRelease
-            echo "apk=native/android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
-            echo "aab=native/android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Signing secrets missing - building a debug APK (updates may fail to install)"
-            ./gradlew assembleDebug
-            echo "apk=native/android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+          if [ -z "$KS_B64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Android release signing secrets are incomplete. Refusing to publish a debug-signed APK as the latest update. Configure ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+            exit 1
           fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dogo-release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/dogo-release.jks"
+          ./gradlew assembleRelease bundleRelease
+          echo "apk=native/android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+          echo "aab=native/android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
       - name: Collect APK
         working-directory: ${{ github.workspace }}
         run: cp "${{ steps.signed.outputs.apk }}" Dogo-POS.apk

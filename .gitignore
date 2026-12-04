@@ -35,3 +35,6 @@ Thumbs.db
 *.swp
 *.tmp
 temp_*
+
+/dist-web/
+/.wrangler/

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 
 // Only known public entry points; never resolve arbitrary paths against the repo root.
-const pages = ['index','download','dashboard','sell','bills','tables','kitchen','orders','catalog','customers','equity','expenses','fixedassets','inventory','invoices','invoice','loans','purchases','reports','settings','team','payment-complete'];
+const pages = ['index','download','dashboard','sell','bills','tables','kitchen','orders','catalog','customers','equity','expenses','fixedassets','inventory','invoices','invoice','loans','purchases','reports','settings','team','payment-complete','website-page'];
 export function mountPublicRoutes(app, root) {
   for (const dir of ['assets', 'icons', 'images']) {
     app.use('/' + dir, express.static(path.join(root, dir), { index: false, dotfiles: 'deny', redirect: false }));
