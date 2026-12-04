@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script src="assets/js/connection.js"></script>
+<script src="assets/js/dogopay.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -122,7 +123,7 @@
 
     function openBill(id) {
       activeId = id; const t = ticket(); if (!t) return toast('That bill is no longer open.');
-      if (!currentShift) return toast('Open a shift on the Sales page first.');
+      if (ctx.hasFeature('shifts') && !currentShift) return toast('Open a shift on the Sales page first.');
       const order = table().current_order;
       if (!order.length) return toast('This ticket has no items.');
       $('billTableName').textContent = table().name;
@@ -138,23 +139,23 @@
        the table once the gateway confirms the exact amount. Same engine as
        the Sales page's checkout.
     ------------------------------------------------------------------- */
-    const apiBase = (() => { const c = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-      if (c) return c.replace(/\/+$/, ''); return ['localhost', '127.0.0.1'].includes(location.hostname) ? '' : null; })();
+    const apiBase = window.DogoConnection.apiBase;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
-    const billMethods = ['cash'].concat(apiBase === null ? ['mpesa'] : ['mpesa', 'kcb', 'paystack', 'airtel']);
+    const billMethods = await DogoPay.methods(sb,ctx);
+    Object.assign(NAMES,DogoPay.names);
     let billMethod = 'cash';
     const PENDING_PREFIX = 'dogo_pending_bill_v1_', TIMEOUT_S = 72;
 
     function billTotal() { const order = table().current_order || []; return order.reduce((s, l) => s + l.price * l.qty, 0); }
     function drawBillMethods() {
       $('billMethods').innerHTML = billMethods.map(m => `<button data-m="${m}" class="${m === billMethod ? 'is-active' : ''}">${esc(NAMES[m])}</button>`).join('');
-      const m = DIGITAL[billMethod];
+      const m = null; // Shared ledger dialog owns payment details.
       $('billPayFields').innerHTML = m ? `<div class="dogo-field"><label>${esc(m.label)}</label><input class="dogo-input" id="billContact" placeholder="${esc(m.ph)}" inputmode="${billMethod === 'paystack' ? 'email' : 'tel'}"></div>` : '';
-      $('billPayBtn').textContent = m ? 'Send ' + m.name + ' request' : 'Complete cash payment';
+      $('billPayBtn').textContent = 'Continue to payment';
     }
     $('billMethods').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || busy) return; billMethod = b.dataset.m; drawBillMethods(); };
     $('billCancel').onclick = () => { if (busy) return toast('A payment is in progress — cancel it first.'); $('billModal').classList.remove('open'); };
@@ -273,12 +274,13 @@
     }
     $('billPayBtn').onclick = async () => {
       if (busy) return;
-      if (billMethod !== 'cash') return startDigitalBill(billMethod);
-      busy = true; $('billPayBtn').disabled = true;
-      const r = await recordBill(null, 'cash');
-      busy = false; $('billPayBtn').disabled = false;
-      if (r.error) return toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message);
-      await settleTicket(r.tableId, r); showBillReceipt(r, 'cash', null);
+      if (mode!=='db') return toast('Connect to the shared kitchen database before settlement.');
+      const t=table();
+      try{await DogoPay.open({sb,ctx,method:billMethod,items:billItems().items,amount:+billTotal().toFixed(2),shift:currentShift?.id||null,ticket:t.id,onSettled:async c=>{
+        const r={id:c.sale_id,receipt:'DG-'+c.id.replaceAll('-','').toUpperCase(),grand:Number(c.amount),vat:Number(c.vat),items:c.items,tableId:t.id,tableName:t.name};
+        await showList();showBillReceipt(r,c.method,c.receipt);
+      }});}catch(e){toast(e.message);}
+
     };
 
 

@@ -518,8 +518,8 @@
       const saleMap = {};
       inRangeSales.forEach(s => saleMap[s.id] = true);
       const inRangeItems = saleItems.filter(item => saleMap[item.sale_id]);
-      const totalRev = inRangeItems.reduce((a, item) => a + Number(item.line_total || 0), 0);
-      const totalExp = inRangeExp.reduce((a, e) => a + Number(e.amount || 0), 0);
+      const totalRev = inRangeSales.reduce((a, sale) => a + Number(sale.subtotal_excl_vat || 0), 0);
+      const totalExp = inRangeExp.filter(e=>String(e.category||'').toLowerCase()!=='stock purchases').reduce((a, e) => a + Number(e.amount || 0), 0);
       // Cost of sales from what the stock actually cost: qty sold x the product's buying price (Catalog).
       // Uses each product's current buying price. Lines whose product has no buying price are left out
       // and reported below, never guessed.
@@ -527,10 +527,10 @@
       let cogs = 0, costedRev = 0, uncostedLines = 0;
       inRangeItems.forEach(it => {
         const pr = prodById[it.product_id];
-        const c = pr && pr.cost !== null && pr.cost !== undefined && pr.cost !== '' ? Number(pr.cost) : NaN;
+        const c = it.unit_cost_at_sale !== null && it.unit_cost_at_sale !== undefined && it.unit_cost_at_sale !== '' ? Number(it.unit_cost_at_sale) : NaN;
         if (Number.isFinite(c)) { cogs += Number(it.qty || 0) * c; costedRev += Number(it.line_total || 0); } else uncostedLines++;
       });
-      const cogsKnown = totalRev === 0 || costedRev > 0;
+      const cogsKnown = uncostedLines === 0;
       const money = v => (cogsKnown ? ksh(v) : '—');
       const grossProfit = totalRev - cogs;
       const netIncome = grossProfit - totalExp;
@@ -544,7 +544,7 @@
       $('kpiNet').textContent = money(netIncome);
       let cogsNote = $('cogsNote');
       if (!cogsNote) { cogsNote = document.createElement('div'); cogsNote.id = 'cogsNote'; cogsNote.style.cssText = 'font-size:12px;font-weight:700;color:#b45309;margin:10px 0 0;'; $('kpiCogs').parentElement.appendChild(cogsNote); }
-      cogsNote.textContent = !cogsKnown ? 'Add buying prices in Catalog to see cost of sales and profit.'
+      cogsNote.textContent = !cogsKnown ? 'Historical cost is missing for at least one sale line. Profit cannot be reliably calculated.'
         : (uncostedLines ? 'Cost of sales leaves out ' + uncostedLines + ' sold line(s) whose product has no buying price yet.' : '');
 
       const container = $('activeReportContent');

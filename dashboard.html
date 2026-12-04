@@ -134,7 +134,7 @@
     let todayTotal = 0, monthTotal = 0;
     (monthSales.data || []).forEach(s => { const t = Number(s.total || 0); monthTotal += t; if (dayOf(s.created_at) === today) todayTotal += t; });
     const monthExpTotal = (monthExp.data || []).reduce((a, e) => a + Number(e.amount || 0), 0);
-    const profit = monthTotal - monthExpTotal;
+    const profit = null; // no profit without cost snapshots and complete expense classification
     const saleRows = recentSales.data || [], totalBySale = {};
     saleRows.forEach(s => { totalBySale[s.id] = Number(s.total || 0); });
 
@@ -144,7 +144,7 @@
 
     const set = (id, v) => { document.getElementById(id).textContent = v; };
     set('kpiToday', kes(todayTotal)); set('kpiMonth', kes(monthTotal));
-    set('kpiProfit', isAdmin ? kes(profit) : '—');
+    set('kpiProfit', '—'); // use cost-aware report; do not display sales minus expenses as profit
     document.getElementById('kpiProfit').classList.toggle('is-negative', profit < 0);
     set('kpiStock', kes(stockValue)); set('kpiOut', out.length); set('kpiLow', low.length);
     set('stat4Label', sv.basis === 'cost' ? 'Stock value (at cost)' : 'Stock value (at selling price)');
