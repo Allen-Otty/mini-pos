@@ -319,7 +319,7 @@ create trigger trg_apply_subscription_claim before update on public.subscription
 
 -- A pending signup may revert to Free before a payment attempt; after an attempt,
 -- support must reconcile it rather than risk a late callback reopening the plan.
-create or replace function public.cancel_pending_plan() returns jsonb
+create or replace function public.cancel_pending_plan() returns void
 language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b public.businesses;
 begin
@@ -331,7 +331,7 @@ begin
     or exists(select 1 from public.subscription_claims where business_id=b.id and status<>'rejected') then
   raise exception 'Payment attempt exists; contact support for reconciliation' using errcode='42501'; end if;
  update public.businesses set pending_plan=null,pending_billing=null where id=b.id;
- return public.current_entitlements();
+ return;
 end $$;
 revoke all on function public.cancel_pending_plan() from public,anon;
 grant execute on function public.cancel_pending_plan() to authenticated;

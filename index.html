@@ -6456,7 +6456,7 @@
           <i class="fa-solid fa-chevron-down faq-icon"></i>
         </button>
         <div class="faq-content">
-          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (up to 5 products), or start a 7-day free trial on Core or Control POS with zero payment card required.
+          Yes. You can explore the interactive demo above without signing in, start on our permanent Free plan (with catalog-configured limits), or start a 7-day free trial on Core or Control POS with zero payment card required.
         </div>
       </div>
     </div>
@@ -6549,7 +6549,7 @@
         <div class="su-plan-selector" id="suPlanSelector">
           <div class="su-plan-option active" id="suPlanOptFree" onclick="setSignupPlan('Free')">
             <div class="su-plan-title">Free</div>
-            <div class="su-plan-sub">KES 0/mo · Up to 5 products, 1 branch</div>
+            <div class="su-plan-sub">KES 0/mo · Catalog-configured limits</div>
           </div>
           <div class="su-plan-option" id="suPlanOptCore" onclick="setSignupPlan('Core')">
             <div class="su-plan-badge">Pay via M-Pesa</div>
@@ -10501,17 +10501,13 @@ function applyPlanFeaturesVisibility() {
   }
   if (planLimitBadge) {
     const count = CATALOG ? CATALOG.length : (products ? products.length : 0);
-    if (planInfo.plan === 'Free') {
-      planLimitBadge.textContent = `${count} / 5 products (Free Plan)`;
-      planLimitBadge.style.background = count >= 5 ? '#fef2f2' : '#f0fdf4';
-      planLimitBadge.style.color = count >= 5 ? '#dc2626' : '#16a34a';
-      planLimitBadge.style.border = count >= 5 ? '1px solid #fecaca' : '1px solid #bbf7d0';
-    } else {
-      planLimitBadge.textContent = `${count} products (${planInfo.plan} POS · Unlimited)`;
-      planLimitBadge.style.background = '#f0fdf4';
-      planLimitBadge.style.color = '#16a34a';
-      planLimitBadge.style.border = '1px solid #bbf7d0';
-    }
+    const limit = f.maxProducts;
+    const finite = Number.isFinite(limit);
+    const full = finite && count >= limit;
+    planLimitBadge.textContent = finite ? `${count} / ${limit} products (${planInfo.plan})` : `${count} products (${planInfo.plan} · Unlimited)`;
+    planLimitBadge.style.background = full ? '#fef2f2' : '#f0fdf4';
+    planLimitBadge.style.color = full ? '#dc2626' : '#16a34a';
+    planLimitBadge.style.border = full ? '1px solid #fecaca' : '1px solid #bbf7d0';
   }
 
   // 3. M-Pesa STK pill badge in checkout

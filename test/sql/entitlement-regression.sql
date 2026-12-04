@@ -28,7 +28,7 @@ begin
  begin insert into public.sales(business_id) values(b); raise exception 'Expired write bypass'; exception when insufficient_privilege then null; end;
  update public.businesses set subscription_plan='Free',subscription_status='free',subscription_renews_at=null,pending_plan='Core' where id=b;
  s:=public.current_entitlements(); if s->>'reason'<>'payment_pending' then raise exception 'Pending signup bypass'; end if;
- s:=public.cancel_pending_plan(); if s->'allowed' is distinct from 'true'::jsonb then raise exception 'Cancel pending signup failed'; end if;
+ perform public.cancel_pending_plan(); s:=public.current_entitlements(); if s->'allowed' is distinct from 'true'::jsonb then raise exception 'Cancel pending signup failed'; end if;
  update public.businesses set subscription_started_at=null where id=b;
  s:=public.start_free_trial('Core'); if s->>'status'<>'trial' then raise exception 'trial failure'; end if;
  begin perform public.start_free_trial('Control'); raise exception 'trial replay'; exception when insufficient_privilege then null; end;
