@@ -1217,41 +1217,24 @@
       const method = $('payMethod').value;
       if (method !== 'cash' && !ctx.hasFeature('mpesaStk')) return toast('Digital checkout is not included in your plan.');
       if (!OFF.isOnline() && !ctx.hasFeature('offlineStorage')) return toast('Connect to complete this sale.');
-      if (financeMethods.includes(method) && OFF.isOnline()) {
-        try { await DogoPay.open({sb,ctx,method,items:snapOf(cart),amount:+totalOf(cart).toFixed(2),customer:$('cust').value||null,shift:currentShift?.id||null,onSettled:async c=>{const r={id:c.sale_id,receipt:'DG-'+c.id.replaceAll('-','').toUpperCase(),grand:Number(c.amount),sub:Number(c.subtotal),vat:Number(c.vat),items:c.items};cart=[];$('cust').value='';$('amtRecv').value='';showReceipt(r,c.method,c.receipt);await afterSale();}}); } catch(e){toast(e.message);} return;
-      }
-      let serialPicks = null;
-      if (cart.some(l => l.p.track_serials)) {
-        if (!OFF.isOnline()) return toast('Serial-number items need a connection to pick the units.');
-        if (DIGITAL[method]) return toast('Serial-number items: take cash, card or M-Pesa till for now so the units can be recorded.');
-        serialPicks = await pickSerials(cart);
-        if (!serialPicks) return;
-      }
-      if (DIGITAL[method]) {
-        if (!OFF.isOnline()) return toast(DIGITAL[method].name + ' needs a connection. Take cash or card-terminal payment while offline.');
-        return startDigital(method);
-      }
-      if (method === 'credit' && !$('cust').value) return toast('Select a customer for a credit sale.');
-      let pochiRef = null;
-      if (method === 'pochi') {
-        pochiRef = (($('pochiCode') && $('pochiCode').value) || '').trim().toUpperCase();
-        if (!/^[A-Z0-9]{10}$/.test(pochiRef)) return toast('Enter the 10-character M-Pesa code from the SMS, e.g. UJB4X7K2QD');
-        if (OFF.isOnline()) {
-          try {
-            const dup = await sb.from('sales').select('id').eq('mpesa_receipt_no', pochiRef).limit(1);
-            if (dup.data && dup.data.length) return toast('That M-Pesa code was already used for another sale.');
-          } catch (e) { /* offline or failed lookup: carry on */ }
+      if (!financeMethods.includes(method)) return toast('Payment method unavailable.');
+      busy=true; $('payBtn').disabled=true;
+      try {
+        if(OFF.isOnline()){
+          const snap=snapOf(cart);
+          if(cart.some(l=>l.p.track_serials)){
+            const picked=await pickSerials(cart);if(!picked)return;
+            for(const l of snap){const pick=picked.find(x=>String(x.product_id)===String(l.product_id));if(pick)l.serials=pick.serials;}
+          }
+          await DogoPay.open({sb,ctx,method,items:snap,amount:+totalOf(cart).toFixed(2),customer:$('cust').value||null,shift:currentShift?.id||null,onSettled:async c=>{const r={id:c.sale_id,receipt:'DG-'+c.id.replaceAll('-','').toUpperCase(),grand:Number(c.amount),sub:Number(c.subtotal),vat:Number(c.vat),items:c.items};cart=[];$('cust').value='';$('amtRecv').value='';showReceipt(r,c.method,c.receipt);await afterSale();}});
+          return;
         }
-      }
-      $('payBtn').disabled = true;
-      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift?.id || null, pay: method, ref: pochiRef });
-      if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
-      if (serialPicks && !r.offline) {
-        const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });
-        if (sv.error) toast('Sale saved, but the serial numbers could not be recorded: ' + sv.error.message + '. Mark them sold in Inventory > Lots & Expiry.');
-        else r.serials = serialPicks;
-      }
-      cart = []; $('cust').value = ''; $('amtRecv').value = ''; if ($('pochiCode')) $('pochiCode').value = ''; showReceipt(r, method, pochiRef || undefined); afterSale();
+        if(method!=='cash'||cart.some(l=>l.p.track_serials||l.p.track_lots))return toast('Connect to settle digital payments or tracked inventory.');
+        const r=await recordSale({snap:snapOf(cart),customerId:$('cust').value||null,shiftId:currentShift?.id||null,pay:'cash',ref:null});
+        if(r.error)return toast(r.error.message);
+        cart=[];$('cust').value='';$('amtRecv').value='';showReceipt(r,'cash');await afterSale();
+      }catch(e){toast(e.message);}finally{busy=false;drawCart();}
+
     };
 
     renderShiftBar();
@@ -1259,14 +1242,9 @@
     drawCart();
     drawPayFields();
 
-    // If the page was closed or refreshed while waiting for a customer's PIN, pick the payment back up
-    try {
-      const saved = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
-      if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
-        busy = true; $('payMethod').value = saved.method; $('payMethod').disabled = true; drawPayFields(); drawCart(); startPolling(saved);
-        toast('Resumed a payment that was waiting for confirmation.');
-      } else localStorage.removeItem(PENDING_KEY);
-    } catch (_) { localStorage.removeItem(PENDING_KEY); }
+    // Old external attempts are retained for reconciliation. Never restart a charge.
+    try { if(localStorage.getItem(PENDING_KEY))toast('An old payment attempt exists. Review it before accepting another payment.'); }catch(_){}
+
   })();
   </script>
   <script src="assets/js/dogo-helper.js" defer></script>

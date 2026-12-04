@@ -58,6 +58,22 @@ begin
  update public.tables set status='occupied',current_order='[{"code":"P","qty":1}]' where id=ticket;
  c:=public.create_finance_checkout(gen_random_uuid(),'cash','[]',null,null,null,116,ticket);
  perform public.cancel_finance_checkout(c.id);
+ -- Atomic serial settlement: exact selections, no duplicate serials, replay stable.
+ update public.products set track_serials=true,stock=3 where id=p;
+ insert into public.product_serials(business_id,product_id,serial_no) values(b,p,'SN-A'),(b,p,'SN-B'),(b,p,'SN-C');
+ begin perform public.create_finance_checkout(gen_random_uuid(),'cash',jsonb_build_array(jsonb_build_object('product_id',p,'qty',2,'serials',jsonb_build_array('SN-A','SN-A'))),null,null,null,220);raise exception 'TEST duplicate serial accepted';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ j:=gen_random_uuid();c:=public.create_finance_checkout(j,'cash',jsonb_build_array(jsonb_build_object('product_id',p,'qty',2,'serials',jsonb_build_array('SN-A','SN-B'))),null,null,null,220);
+ c:=public.finalize_finance_checkout(j);
+ if (select count(*) from public.product_serials where sale_id=c.sale_id and status='sold')<>2 or (select stock from public.products where id=p)<>1 then raise exception 'Serial settlement incomplete';end if;
+ perform public.finalize_finance_checkout(j);
+ if (select stock from public.products where id=p)<>1 then raise exception 'Serial replay mutated stock';end if;
+ -- Batch cost is weighted by actual eligible lots; expired stock is untouched.
+ update public.products set track_serials=false,track_lots=true,stock=10 where id=p;
+ insert into public.product_lots(business_id,product_id,expiry_date,qty_remaining,unit_cost) values(b,p,current_date-3,5,1),(b,p,current_date+5,1,40),(b,p,current_date+10,4,60);
+ j:=gen_random_uuid();c:=public.create_finance_checkout(j,'cash',cart,null,null,null,220);c:=public.finalize_finance_checkout(j);
+ if (select unit_cost_at_sale from public.sale_items where sale_id=c.sale_id)<>50 or (select qty_remaining from public.product_lots where product_id=p and expiry_date=current_date-3)<>5 or (select stock from public.products where id=p)<>8 then raise exception 'Batch settlement incorrect';end if;
+ begin perform public.create_finance_checkout(gen_random_uuid(),'cash',jsonb_build_array(jsonb_build_object('product_id',p,'qty',4)),null,null,null,440);raise exception 'TEST expired stock accepted';exception when raise_exception then if sqlerrm like 'TEST%' then raise;end if;end;
+ update public.products set track_lots=false,stock=20 where id=p;
  foreach mode in array array['paystack','pesapal'] loop
   j:=gen_random_uuid();c:=public.create_finance_checkout(j,mode,cart,null,null,null,220);
   c:=public.reserve_finance_provider(j,u,'fixture-'||mode,'sandbox');

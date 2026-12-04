@@ -94,10 +94,45 @@ begin
 end $$;
 revoke all on function public.finance_bundle_total(integer,numeric,jsonb) from public,anon,authenticated;
 
+-- Track quantities and the actual acquisition cost of each eligible lot.
+-- Check twice (quote and settlement); no inventory is reserved by a quote.
+create function public.finance_lot_unit_cost(p_business uuid,p_product uuid,p_qty numeric)
+returns numeric language plpgsql security definer set search_path=pg_catalog,public as $$
+declare remaining numeric:=p_qty; take numeric; cost_total numeric:=0; missing_cost boolean:=false; r record;
+begin
+ if p_qty is null or p_qty::text in ('NaN','Infinity','-Infinity') or p_qty<=0 then raise exception 'Invalid lot quantity';end if;
+ for r in select id,qty_remaining,unit_cost from public.product_lots
+  where business_id=p_business and product_id=p_product and qty_remaining>0 and (expiry_date is null or expiry_date >= (now() at time zone 'Africa/Nairobi')::date)
+  order by expiry_date nulls last,received_at,id for update loop
+  exit when remaining<=0;
+  take:=least(remaining,r.qty_remaining);remaining:=remaining-take;
+  if r.unit_cost is null or r.unit_cost::text in ('NaN','Infinity','-Infinity') or r.unit_cost<0 then missing_cost:=true;else cost_total:=cost_total+take*r.unit_cost;end if;
+ end loop;
+ if remaining>0 then raise exception 'Insufficient unexpired batch stock';end if;
+ if missing_cost then return null;end if;
+ return cost_total/p_qty;
+end $$;
+revoke all on function public.finance_lot_unit_cost(uuid,uuid,numeric) from public,anon,authenticated;
+
+create function public.finance_validate_serials(p_business uuid,p_product uuid,p_qty numeric,p_serials jsonb)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v text; n integer;
+begin
+ if jsonb_typeof(p_serials) is distinct from 'array' or jsonb_array_length(p_serials)<>p_qty then raise exception 'Choose one serial number for each unit';end if;
+ if exists(select 1 from jsonb_array_elements(p_serials) v where jsonb_typeof(v)<>'string') then raise exception 'Invalid serial';end if;
+ select count(distinct value) into n from jsonb_array_elements_text(p_serials);
+ if n<>p_qty then raise exception 'Duplicate serial selection';end if;
+ for v in select value from jsonb_array_elements_text(p_serials) order by value loop
+  perform 1 from public.product_serials s where s.business_id=p_business and s.product_id=p_product and s.serial_no=v and s.status='in_stock' and s.lot_id is null for update;
+  if not found then raise exception 'Serial unavailable or requires lot-specific workflow';end if;
+ end loop;
+end $$;
+revoke all on function public.finance_validate_serials(uuid,uuid,numeric,jsonb) from public,anon,authenticated;
+
 create function public.create_finance_checkout(p_id uuid,p_method text,p_items jsonb,p_customer uuid,p_shift uuid,p_ticket uuid,p_expected numeric,p_table uuid default null)
 returns public.finance_checkouts language plpgsql security definer set search_path=pg_catalog,public as $$
 declare b uuid:=public.current_business_id(); e jsonb; c public.finance_checkouts; d public.finance_payment_destinations; t public.kitchen_tickets; floor_table public.tables;
- p public.products; x record; h public.businesses; local_t time; opens time; closes time; input jsonb:=p_items; lines jsonb:='[]'; v_total numeric:=0; v_vat numeric:=0; lt numeric; lv numeric; n int;
+ p public.products; x record; h public.businesses; local_t time; opens time; closes time; input jsonb:=p_items; lines jsonb:='[]'; v_total numeric:=0; v_vat numeric:=0; lt numeric; lv numeric; n int; serials jsonb;
 begin
  if auth.uid() is null or b is null or p_id is null then raise exception 'Authentication required' using errcode='42501';end if;
  e:=public.assert_business_entitlement(b,'cashSales');
@@ -137,16 +172,23 @@ begin
  if p_shift is not null and not exists(select 1 from public.shift_sessions where id=p_shift and business_id=b and user_id=auth.uid() and upper(status)='OPEN') then raise exception 'Invalid shift';end if;
  if input is null or jsonb_typeof(input)<>'array' or jsonb_array_length(input) not between 1 and 100 then raise exception 'Invalid cart';end if;
  if exists(select 1 from jsonb_array_elements(input) v where coalesce(v->>'qty','') !~ '^[1-9][0-9]{0,3}$' or coalesce(v->>'product_id',v->>'id','')='') then raise exception 'Positive whole quantities and catalogue products required';end if;
- for x in select coalesce(v->>'product_id',v->>'id')::uuid id,sum((v->>'qty')::integer)::integer qty from jsonb_array_elements(input) v group by 1 order by 1 loop
+ for x in select coalesce(v->>'product_id',v->>'id')::uuid id,sum((v->>'qty')::integer)::integer qty,jsonb_agg(v) source_lines from jsonb_array_elements(input) v group by 1 order by 1 loop
   select * into p from public.products where id=x.id and business_id=b for update;
   if not found or coalesce(p.archived,false) or p.stock is null or p.stock<x.qty then raise exception 'Product unavailable or insufficient stock';end if;
-  if coalesce(p.track_serials,false) or coalesce(p.track_lots,false) then raise exception 'Tracked inventory requires the dedicated lot/serial workflow';end if;
+  if coalesce(p.track_serials,false) and coalesce(p.track_lots,false) then raise exception 'Combined serial and batch tracking requires lot-specific selection';end if;
+  serials:='[]'::jsonb;
+  if p.track_lots then perform public.finance_lot_unit_cost(b,p.id,x.qty);end if;
+  if p.track_serials then
+   if p_ticket is not null or p_table is not null or jsonb_array_length(x.source_lines)<>1 then raise exception 'Serial selection must be made on the retail POS';end if;
+   serials:=x.source_lines->0->'serials';
+   perform public.finance_validate_serials(b,p.id,x.qty,serials);
+  end if;
   if p.vat_rate is null or p.vat_rate::text in ('NaN','Infinity','-Infinity') or p.vat_rate<0 or p.vat_rate>1 then raise exception 'Invalid tax configuration';end if;
   n:=x.qty;
   lt:=public.finance_bundle_total(n,p.price,case when p_ticket is null and p_table is null then p.price_breaks else null end);
   lv:=round(lt-lt/(1+p.vat_rate),2);
   v_total:=v_total+lt;v_vat:=v_vat+lv;
-  lines:=lines||jsonb_build_array(jsonb_build_object('product_id',p.id,'code',p.code,'name',p.name,'qty',n,'price',round(lt/n,4),'vat_rate',p.vat_rate,'line_total',lt,'unit',coalesce(p.unit,'piece')));
+  lines:=lines||jsonb_build_array(jsonb_build_object('product_id',p.id,'code',p.code,'name',p.name,'qty',n,'price',round(lt/n,4),'vat_rate',p.vat_rate,'line_total',lt,'unit',coalesce(p.unit,'piece'),'serials',serials));
  end loop;
  if p_expected is null or p_expected::text in ('NaN','Infinity','-Infinity') or p_expected<>v_total or v_total<=0 or v_total>100000000 then raise exception 'Cart price changed or total invalid; refresh before payment';end if;
  if p_method in ('pochi','till','paybill') then
@@ -289,7 +331,11 @@ begin
  -- The tenant is locked by assert_business_entitlement; acquire catalogue locks deterministically.
  for x in select value from jsonb_array_elements(c.items) order by value->>'product_id' loop
   select * into p from public.products where id=(x->>'product_id')::uuid and business_id=b for update;
-  if not found or coalesce(p.archived,false) or p.stock is null or p.stock<(x->>'qty')::numeric or coalesce(p.track_serials,false) or coalesce(p.track_lots,false) then raise exception 'Stock changed; payment retained for review';end if;
+  if not found or coalesce(p.archived,false) or p.stock is null or p.stock<(x->>'qty')::numeric then raise exception 'Stock changed; payment retained for review';end if;
+  if p.track_serials and p.track_lots then raise exception 'Combined tracking requires review';end if;
+  if p.track_lots then perform public.finance_lot_unit_cost(b,p.id,(x->>'qty')::numeric);end if;
+  if p.track_serials then perform public.finance_validate_serials(b,p.id,(x->>'qty')::numeric,x->'serials');
+  elsif jsonb_array_length(coalesce(x->'serials','[]'::jsonb))>0 then raise exception 'Serial tracking changed after quote';end if;
  end loop;
  insert into public.sales(business_id,cashier_id,customer_id,receipt_no,subtotal_excl_vat,vat_total,total,offline_uuid,payment_method,shift_id,mpesa_receipt_no,finance_checkout_id,table_id)
  values(b,c.initiated_by,c.customer_id,'DG-'||upper(replace(c.id::text,'-','')),c.subtotal,c.vat,c.amount,c.id::text,c.method,c.shift_id,c.receipt,c.id,c.table_id)
@@ -298,6 +344,10 @@ begin
   select * into p from public.products where id=(x->>'product_id')::uuid and business_id=b;
   insert into public.sale_items(sale_id,product_id,code,name,qty,price,vat_rate,line_total,unit,unit_cost_at_sale)
   values(sid,p.id,x->>'code',x->>'name',(x->>'qty')::numeric,(x->>'price')::numeric,(x->>'vat_rate')::numeric,(x->>'line_total')::numeric,x->>'unit',p.cost);
+  if p.track_serials then
+   update public.product_serials set status='sold',sale_id=sid where business_id=b and product_id=p.id and status='in_stock' and serial_no in (select jsonb_array_elements_text(x->'serials'));
+   if not found then raise exception 'Serial settlement failed';end if;
+  end if;
   update public.products set stock=stock-(x->>'qty')::numeric where id=p.id;
  end loop;
  if c.ticket_id is not null then update public.kitchen_tickets set paid=true,sale_id=sid where id=c.ticket_id;end if;
@@ -331,7 +381,8 @@ grant execute on function public.cancel_finance_checkout(uuid) to authenticated;
 create function public.capture_sale_unit_cost() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
 begin
  if tg_op='INSERT' then
-  select p.cost into new.unit_cost_at_sale from public.products p join public.sales s on s.business_id=p.business_id where p.id=new.product_id and s.id=new.sale_id;
+  select case when p.track_lots then public.finance_lot_unit_cost(s.business_id,p.id,new.qty) else p.cost end into new.unit_cost_at_sale
+ from public.products p join public.sales s on s.business_id=p.business_id where p.id=new.product_id and s.id=new.sale_id;
  elsif new.unit_cost_at_sale is distinct from old.unit_cost_at_sale then raise exception 'Historical cost is immutable';end if;
  return new;
 end $$;
@@ -421,6 +472,39 @@ end $$;
 revoke all on function public.guard_finance_table() from public,anon,authenticated;
 create trigger finance_guard_table before update or delete on public.tables for each row execute function public.guard_finance_table();
 
+-- Match deployed FEFO semantics, preserve stock journal tagging, and require
+-- complete unexpired lot allocation instead of silently consuming partial stock.
+create or replace function public.trg_sale_items_stock() returns trigger
+language plpgsql security definer set search_path=pg_catalog,public as $$
+declare v_track boolean; v_left numeric; r record; v_take numeric; b uuid;
+begin
+ if new.product_id is null then return new;end if;
+ select business_id into b from public.sales where id=new.sale_id;
+ update public.stock_movements set type='sale',ref_type='sale',ref_id=new.sale_id::text,note=null
+ where txid=txid_current() and product_id=new.product_id and business_id=b and type='adjustment' and ref_id is null;
+ perform set_config('app.stock_reason','sale',true);
+ perform set_config('app.stock_ref',new.sale_id::text,true);
+ select track_lots into v_track from public.products where id=new.product_id and business_id=b;
+ if coalesce(v_track,false) then
+  v_left:=new.qty;
+  for r in select id,qty_remaining from public.product_lots where business_id=b and product_id=new.product_id and qty_remaining>0
+   and (expiry_date is null or expiry_date >= (now() at time zone 'Africa/Nairobi')::date)
+   order by expiry_date nulls last,received_at,id for update loop
+   exit when v_left<=0;
+   v_take:=least(r.qty_remaining,v_left);
+   update public.product_lots set qty_remaining=qty_remaining-v_take where id=r.id;
+   v_left:=v_left-v_take;
+  end loop;
+  if v_left>0 then raise exception 'Insufficient unexpired batch stock';end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.trg_sale_items_stock() from public,anon,authenticated;
+drop trigger if exists trg_sale_items_stock on public.sale_items;
+create trigger trg_sale_items_stock after insert on public.sale_items for each row execute function public.trg_sale_items_stock();
+-- Separate post-sale serial mutation is no longer an authorized client operation.
+revoke execute on function public.sell_serials(uuid,jsonb) from public,anon,authenticated;
+
 -- Legacy cash/offline clients still use process_sale. Validate the complete
 -- transaction at commit, after the RPC has inserted its item rows. Do not allow
 -- any legacy digital tender to be represented as verified through this RPC.
@@ -437,6 +521,7 @@ begin
   n:=n+1;
   select * into p from public.products where id=it.product_id and business_id=s.business_id;
   if not found or p.archived or it.qty is null or it.qty::text in ('NaN','Infinity','-Infinity') or it.qty<1 or it.qty>2000 or trunc(it.qty)<>it.qty or p.vat_rate is null or p.vat_rate::text in ('NaN','Infinity','-Infinity') or p.vat_rate<0 or p.vat_rate>1 or it.vat_rate is distinct from p.vat_rate then raise exception 'Legacy cash sale has invalid catalogue item';end if;
+  if p.track_serials or p.track_lots then raise exception 'Tracked stock requires the shared online checkout';end if;
   lt:=public.finance_bundle_total(it.qty::int,p.price,p.price_breaks);
   if it.line_total is distinct from lt or it.price is null or it.price::text in ('NaN','Infinity','-Infinity') or abs(it.price*it.qty-lt)>greatest(0.01,it.qty*0.00005) then raise exception 'Legacy cash sale price mismatch';end if;
   grand:=grand+lt;tax:=tax+lt-lt/(1+p.vat_rate);

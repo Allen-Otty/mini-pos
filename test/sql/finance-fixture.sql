@@ -14,3 +14,8 @@ create table public.loans(id uuid primary key,business_id uuid not null,loan_no 
 create table public.equity_transactions(id uuid primary key,business_id uuid not null,txn_no text,type text,amount numeric,txn_date date,payment_method text,created_by uuid,created_at timestamptz default now());
 create table public.fixed_assets(id uuid primary key,business_id uuid not null,asset_no text,name text,description text,cost numeric,purchase_date date,status text,created_by uuid,created_at timestamptz default now());
 create table public.loan_payments(id uuid primary key,business_id uuid not null,loan_id uuid,amount numeric,paid_on date,method text,created_by uuid,created_at timestamptz default now());
+
+create table public.product_lots(id uuid primary key default gen_random_uuid(),business_id uuid not null,product_id uuid not null,expiry_date date,qty_remaining numeric,unit_cost numeric,received_at timestamptz default now());
+create table public.product_serials(id uuid primary key default gen_random_uuid(),business_id uuid not null,product_id uuid not null,serial_no text not null,lot_id uuid,status text default 'in_stock',sale_id uuid,unique(business_id,product_id,serial_no));
+create table public.stock_movements(id uuid primary key default gen_random_uuid(),business_id uuid,product_id uuid,txid bigint,type text,ref_type text,ref_id text,note text);
+create function public.sell_serials(uuid,jsonb) returns integer language sql as $$select 0$$;
