@@ -278,8 +278,30 @@
         + (!off && lastError && (n || sh) ? ' ' + lastError : '')
         + (bad ? ' ' + bad + ' offline sale' + (bad === 1 ? ' was' : 's were') + ' rejected by the server (see Reports/ask Admin).' : '');
     }
+    // Never infer ownership from the currently selected business. Only recover explicitly tagged rows.
+    function recoverLegacy(ctx) {
+      const uid=ctx.profile.id, bid=ctx.profile.business_id;
+      for(const name of ['sales','shifts','products','failed','prodfailed']) {
+        const oldKey='dogo_off_'+name+'_'+uid, newKey=k(name,uid);
+        const old=lsGet(oldKey,[]);
+        if(!Array.isArray(old)||!old.length) continue;
+        const current=lsGet(newKey,[]);
+        if(!Array.isArray(current)) continue;
+        const owned=old.filter(row=>{
+          const e=row?.entry || row;
+          const owner=e?.args?.p_business_id || e?.rec?.business_id || e?.business_id;
+          return owner===bid;
+        });
+        if(!owned.length) continue;
+        // Retain the original until the new queue is durably written. Deduplicate retries.
+        const seen=new Set(current.map(x=>JSON.stringify(x)));
+        const merged=current.slice();
+        for(const row of owned){const key=JSON.stringify(row);if(!seen.has(key)){merged.push(row);seen.add(key);}}
+        if(lsSet(newKey,merged)) lsSet(oldKey,old.filter(row=>!owned.includes(row)));
+      }
+    }
     function watch(ctx) {
-      barCtx = ctx; refreshBar();
+      barCtx = ctx; recoverLegacy(ctx); refreshBar();
       window.addEventListener('online', () => { refreshBar(); syncSales(ctx); });
       window.addEventListener('offline', refreshBar);
       if (isOnline()) syncSales(ctx);

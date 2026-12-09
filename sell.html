@@ -915,7 +915,7 @@
        M-Pesa (and KCB / Paystack / Airtel when an Express API is configured) send a
        real request and record the sale only after the gateway confirms it.
     ------------------------------------------------------------------- */
-    const apiBase = ['https:','http:'].includes(location.protocol) && ['dogopos.co.ke','www.dogopos.co.ke','localhost','127.0.0.1'].includes(location.hostname) ? '' : null;
+    const apiBase = (location.protocol === 'app:' && location.hostname === 'dogo') || (location.protocol === 'https:' && location.hostname === 'dogo-pos.app') ? 'https://dogopos.co.ke' : ['https:','http:'].includes(location.protocol) && ['dogopos.co.ke','www.dogopos.co.ke','localhost','127.0.0.1'].includes(location.hostname) ? '' : null;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },

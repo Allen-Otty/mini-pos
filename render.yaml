@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: free          # upgrade to "starter" or higher for production traffic
     region: frankfurt   # closest free region to Kenya with good Daraja latency
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     startCommand: node server.js
     healthCheckPath: /healthz
     envVars:
