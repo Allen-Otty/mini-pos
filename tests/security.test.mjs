@@ -9,7 +9,7 @@ test('public output excludes backend and configuration',()=>{
 });
 test('Express serves public pages and rejects private paths',async t=>{
  const socket=net.createServer(); await new Promise(r=>socket.listen(0,'127.0.0.1',r)); const port=socket.address().port; await new Promise(r=>socket.close(r));
- const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test-only',APP_URL:'https://example.invalid'},stdio:'ignore'});
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test-only',APP_URL:'https://example.invalid',API_PROXY_SECRET:'test-secret-012345678901234567890123'},stdio:'ignore'});
  t.after(()=>child.kill());
  const origin='http://127.0.0.1:'+port;
  let ready=false;
@@ -18,5 +18,6 @@ test('Express serves public pages and rejects private paths',async t=>{
  for(const p of ['/','/sell.html','/admin','/legacy','/payment-complete.html']) assert.equal((await fetch(origin+p)).status,200,p);
  for(const p of ['/server.js','/payments/store.js','/supabase/migrations/20261011_unique_receipt_numbers.sql','/.env','/package.json','/scan-invoice.js','/api/unknown']) assert.ok([403,404].includes((await fetch(origin+p)).status),p);
  assert.equal((await fetch(origin+'/healthz')).headers.get('x-content-type-options'),'nosniff');
- assert.ok([401,503].includes((await fetch(origin+'/api/payments/gateways')).status));
+ assert.equal((await fetch(origin+'/api/payments/gateways')).status,403);
+ assert.equal((await fetch(origin+'/api/payments/gateways',{headers:{'x-dogo-proxy-secret':'test-secret-012345678901234567890123'}})).status,401);
 });

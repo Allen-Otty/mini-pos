@@ -1,3 +1,4 @@
+import { CSP } from './security-headers.js';
 import { proxyApi } from './api-proxy.js';
 const ORIGIN = "https://dogopos.co.ke";
 
@@ -21,6 +22,7 @@ const PRIVATE_PATHS = [
 function addSecurityHeaders(response) {
   const headers = new Headers(response.headers);
   headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", CSP);
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");

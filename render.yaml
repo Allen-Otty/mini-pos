@@ -10,6 +10,8 @@ services:
     startCommand: node server.js
     healthCheckPath: /healthz
     envVars:
+      - key: API_PROXY_SECRET
+        sync: false
       - key: NODE_ENV
         value: production
       - key: SUPABASE_URL

@@ -5,20 +5,20 @@ import {validateProduction} from '../production-config.js';
 import {rateLimit,clientIp} from '../payments/rate-limit.js';
 test('proxy preserves auth and raw webhook bytes without forwarding spoofed headers',async()=>{
  const body='{"amount": 10}';
- const r=await proxyApi(new Request('https://dogopos.co.ke/api/payments/callbacks/paystack?x=1',{method:'POST',body,headers:{authorization:'Bearer test','x-paystack-signature':'sig','x-forwarded-for':'fake',cookie:'secret'}}),{},async(url,opts)=>{
+ const r=await proxyApi(new Request('https://dogopos.co.ke/api/payments/callbacks/paystack?x=1',{method:'POST',body,headers:{authorization:'Bearer test','x-paystack-signature':'sig','x-forwarded-for':'fake',cookie:'secret'}}),{API_PROXY_SECRET:'test-secret-012345678901234567890123'},async(url,opts)=>{
  assert.equal(url,'https://dogo-pos-api.onrender.com/api/payments/callbacks/paystack?x=1');
- assert.equal(opts.headers.get('authorization'),'Bearer test');assert.equal(opts.headers.get('x-paystack-signature'),'sig');assert.equal(opts.headers.has('cookie'),false);assert.equal(opts.headers.has('x-forwarded-for'),false);assert.equal(await new Response(opts.body).text(),body);assert.equal(opts.redirect,'manual');return Response.json({ok:true});
+ assert.equal(opts.headers.get('x-dogo-proxy-secret'),'test-secret-012345678901234567890123');assert.equal(opts.headers.get('authorization'),'Bearer test');assert.equal(opts.headers.get('x-paystack-signature'),'sig');assert.equal(opts.headers.has('cookie'),false);assert.equal(opts.headers.has('x-forwarded-for'),false);assert.equal(await new Response(opts.body).text(),body);assert.equal(opts.redirect,'manual');return Response.json({ok:true});
  });assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
 });
 test('proxy rejects foreign origin, unknown routes and redirects',async()=>{
  const fail=()=>{throw Error('must not fetch');};
- assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/payments/initiate',{method:'POST',headers:{origin:'https://evil.example'}}),{},fail)).status,403);
- assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/private'),{},fail)).status,404);
- assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/payments/gateways'),{},async()=>Response.redirect('https://evil.example'))).status,502);
+ assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/payments/initiate',{method:'POST',headers:{origin:'https://evil.example'}}),{API_PROXY_SECRET:'test-secret-012345678901234567890123'},fail)).status,403);
+ assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/private'),{API_PROXY_SECRET:'test-secret-012345678901234567890123'},fail)).status,404);
+ assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/payments/gateways'),{API_PROXY_SECRET:'test-secret-012345678901234567890123'},async()=>Response.redirect('https://evil.example'))).status,502);
 });
 test('production config fails closed without leaking secret values',()=>{
  assert.throws(()=>validateProduction({NODE_ENV:'production'}),/SUPABASE_URL/);
- const env={NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test',APP_URL:'https://example.invalid'};
+ const env={NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test',APP_URL:'https://example.invalid',API_PROXY_SECRET:'test-secret-012345678901234567890123'};
  assert.doesNotThrow(()=>validateProduction(env));assert.throws(()=>validateProduction({...env,MPESA_ENVIRONMENT:'production'}),/MPESA_PASSKEY/);
  assert.throws(()=>validateProduction({...env,APP_URL:'http://example.invalid'}),/APP_URL/);
 });

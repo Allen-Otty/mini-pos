@@ -1,3 +1,5 @@
+import { CSP } from './security-headers.js';
+import { requireEdge } from './edge-auth.js';
 import { validateProduction } from './production-config.js';
 import express from 'express';
 import path from 'path';
@@ -46,9 +48,10 @@ const publicDir = path.join(__dirname, 'dist');
 if (!fs.existsSync(path.join(publicDir, 'index.html'))) throw new Error('Run npm run build before starting DogoPOS');
 app.disable('x-powered-by');
 app.use((req,res,next)=>{
-  res.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin'});
+  res.set({'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin'});
   next();
 });
+app.use('/api', (req,res,next)=>{res.set('Cache-Control','no-store');requireEdge(req,res,next);});
 app.get('/healthz', (_req,res)=>res.json({status:'ok'}));
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
