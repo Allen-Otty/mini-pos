@@ -1,3 +1,4 @@
+import { proxyApi } from './api-proxy.js';
 const ORIGIN = "https://dogopos.co.ke";
 
 const SEO = {
@@ -75,9 +76,10 @@ export default {
     // Keep one public URL so Google does not split ranking signals.
     if (url.hostname.toLowerCase() === "www.dogopos.co.ke") {
       url.hostname = "dogopos.co.ke";
-      return Response.redirect(url.toString(), 301);
+      return Response.redirect(url.toString(), ['GET','HEAD'].includes(request.method) ? 301 : 308);
     }
 
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return addSecurityHeaders(await proxyApi(request, env));
     let response = await env.ASSETS.fetch(request);
     const path = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
     if (PRIVATE_PATHS.some((item) => url.pathname === item || url.pathname.startsWith(item + "/"))) {

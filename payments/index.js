@@ -26,24 +26,7 @@ export const paymentRouter = express.Router();
 // single-process dev/local server. Not a substitute for rate limiting at a real
 // production edge/CDN if this server is ever deployed publicly, but stops naive
 // brute-force/spam against payment initiation and webhook endpoints.
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 30; // requests per IP per window, per limited route group
-const rateBuckets = new Map();
-function rateLimit(maxPerMinute = RATE_LIMIT_MAX) {
-  return (req, res, next) => {
-    const key = (req.ip || req.socket?.remoteAddress || 'unknown') + ':' + maxPerMinute;
-    const now = Date.now();
-    const bucket = rateBuckets.get(key) || [];
-    const fresh = bucket.filter(t => now - t < RATE_LIMIT_WINDOW_MS);
-    if (fresh.length >= maxPerMinute) {
-      return res.status(429).json({ success: false, error: 'Too many requests — please slow down and try again shortly.' });
-    }
-    fresh.push(now);
-    rateBuckets.set(key, fresh);
-    next();
-  };
-}
-paymentRouter.use(rateLimit());
+paymentRouter.use(scopedRateLimit({max:600,windowMs:60000}));
 
 /**
  * GET /api/payments/gateways
@@ -111,11 +94,11 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
     // business_id is stamped from the verified login and overrides anything the client sent.
     const metadata = { ...(req.body.metadata || {}), business_id: req.admin.business_id, initiated_by: req.admin.id };
 
-    if (!gateway) {
+    if (typeof gateway !== 'string' || !gateway) {
       return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
     }
 
-    if (!amount || Number(amount) <= 0) {
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
     }
 

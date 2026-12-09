@@ -17,15 +17,18 @@ setInterval(() => {
  * limits can use req.admin.business_id).
  */
 export function rateLimit({ max, windowMs, keyFn, message }) {
+  const local = new Map();
   return (req, res, next) => {
     let key;
     try { key = keyFn ? keyFn(req) : clientIp(req); } catch (e) { key = clientIp(req); }
-    const bucketKey = (req.baseUrl || req.route?.path || req.path || '') + '::' + key;
+    const bucketKey = key;
     const now = Date.now();
-    let bucket = buckets.get(bucketKey);
+    for (const [k,v] of local) if(now-v.windowStart >= windowMs) local.delete(k);
+    let bucket = local.get(bucketKey);
+    if(!bucket && local.size >= 10000) return res.status(429).json({error:'Too many requests'});
     if (!bucket || now - bucket.windowStart > windowMs) {
       bucket = { count: 0, windowStart: now, windowMs };
-      buckets.set(bucketKey, bucket);
+      local.set(bucketKey, bucket);
     }
     bucket.count++;
     if (bucket.count > max) {
@@ -38,6 +41,5 @@ export function rateLimit({ max, windowMs, keyFn, message }) {
 }
 
 export function clientIp(req) {
-  return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
-         req.socket?.remoteAddress || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }

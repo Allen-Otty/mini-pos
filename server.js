@@ -1,3 +1,4 @@
+import { validateProduction } from './production-config.js';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -34,7 +35,8 @@ function loadLocalEnv() {
     }
   }
 }
-loadLocalEnv();
+if (process.env.NODE_ENV !== 'production') loadLocalEnv();
+validateProduction(process.env);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,7 +54,7 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 
 // Invoice photo reading (AI). Registered before the global JSON parser because photos exceed its default size limit.
-app.post('/api/scan-invoice', express.json({ limit: '12mb' }), requireSession, scanInvoiceHandler);
+app.post('/api/scan-invoice', requireSession, express.json({ limit: '12mb' }), scanInvoiceHandler);
 
 // Body parsing with rawBody retention for webhook cryptographic signatures (HMAC verification)
 app.use(express.json({
@@ -67,6 +69,8 @@ app.use(express.static(publicDir, { index: false, dotfiles: 'deny' }));
 
 // Payment modules API endpoints
 app.use('/api/payments', paymentRouter);
+app.use('/api', (_req,res)=>res.status(404).json({error:'Not found'}));
+app.use((err,req,res,next)=>{if(res.headersSent)return next(err);res.status(err.status===413?413:err.status===400?400:500).json({error:'Request failed'});});
 
 // Route for the platform admin console
 app.get('/admin', (req, res) => {

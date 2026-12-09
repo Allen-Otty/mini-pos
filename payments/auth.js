@@ -80,7 +80,7 @@ async function authorize(req, res, next, adminOnly) {
     const rows = await profileResp.json();
     const profile = Array.isArray(rows) ? rows[0] : null;
 
-    if (!profile) {
+    if (!profile || profile.id !== user.id || !profile.business_id) {
       return res.status(403).json({ success: false, error: 'No business account is linked to this login.' });
     }
     if (adminOnly && profile.role !== 'admin') {
