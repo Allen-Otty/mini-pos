@@ -99,8 +99,8 @@ export async function verifyAndProcessAirtelCallback(payload, headers = {}) {
   }
 
   // Verify amount
-  const paidAmount = Number(transaction.amount) || request.amount;
-  if (paidAmount < request.amount) {
+  const paidAmount = Number(transaction.amount);
+  if (!Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
     await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Airtel underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,

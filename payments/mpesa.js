@@ -215,12 +215,12 @@ export async function verifyAndProcessMpesaCallback(payload, headers = {}) {
   }
 
   const mpesaReceipt = metadataMap.MpesaReceiptNumber || `MP${Date.now().toString(36).toUpperCase()}`;
-  const amountPaid = Number(metadataMap.Amount) || request.amount;
+  const amountPaid = Number(metadataMap.Amount);
   const payingPhone = metadataMap.PhoneNumber ? String(metadataMap.PhoneNumber) : request.phone;
   const transDate = metadataMap.TransactionDate ? String(metadataMap.TransactionDate) : formatDarajaTimestamp();
 
   // Security Check: Verify amount matches to prevent underpayment exploits
-  if (amountPaid < request.amount) {
+  if (!Number.isFinite(amountPaid) || amountPaid !== Number(request.amount)) {
     await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Tampering detected: Paid amount KES ${amountPaid} is less than required KES ${request.amount}`,

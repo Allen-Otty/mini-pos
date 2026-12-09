@@ -173,8 +173,8 @@ export async function verifyAndProcessKcbCallback(payload, rawBody, headers = {}
   }
 
   // 5. Amount Verification (Anti-underpayment)
-  const paidAmount = Number(payload.amount) || request.amount;
-  if (paidAmount < request.amount) {
+  const paidAmount = Number(payload.amount);
+  if ((process.env.NODE_ENV==='production' && payload.currency !== 'KES') || !Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
     await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `KCB underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,

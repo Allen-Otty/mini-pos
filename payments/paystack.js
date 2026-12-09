@@ -117,7 +117,7 @@ export async function verifyPaystackPayment(paymentRequestId) {
       const tx = data.data;
       if (tx.status === 'success') {
         const paidAmount = Number(tx.amount) / 100;
-        if (paidAmount + 0.01 < request.amount) {
+        if (tx.currency !== 'KES' || !Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
           await updatePaymentRequest(request.id, {
             status: 'failed',
             result_desc: `Paystack underpayment: paid KES ${paidAmount.toFixed(2)}, expected KES ${request.amount}`,
@@ -205,8 +205,8 @@ export async function verifyAndProcessPaystackCallback(payload, rawBody, headers
   }
 
   // Amount verification: Paystack returns amounts in 100x (subunits/cents)
-  const paidAmount = Number(data.amount) / 100 || request.amount;
-  if (paidAmount < request.amount) {
+  const paidAmount = Number(data.amount) / 100;
+  if (data.currency !== 'KES' || !Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
     await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Paystack underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,

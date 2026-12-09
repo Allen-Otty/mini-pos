@@ -1,3 +1,4 @@
+import {listTenantSettings,saveTenantSettings} from './tenant-settings.js';
 import {claim,complete,validKey} from './ledger-claims.js';
 import { minorUnits, assertLink } from './financial-integrity.js';
 import express from 'express';
@@ -36,7 +37,7 @@ paymentRouter.use(scopedRateLimit({scope:'global',max:600,windowMs:60000}));
  * Returns all supported payment gateways and their configuration status
  */
 paymentRouter.get('/gateways', requireSession, safe(async (req, res) => {
-  const statuses = getAllGatewayStatuses();
+  const statuses = process.env.NODE_ENV==='production' ? await listTenantSettings(req.admin.business_id) : getAllGatewayStatuses();
   res.json({ success: true, gateways: statuses });
 }));
 
@@ -44,7 +45,7 @@ paymentRouter.get('/gateways', requireSession, safe(async (req, res) => {
  * GET /api/payments/config/:gateway?
  */
 paymentRouter.get('/config', requireSession, safe(async (req, res) => {
-  const statuses = getAllGatewayStatuses();
+  const statuses = process.env.NODE_ENV==='production' ? await listTenantSettings(req.admin.business_id) : getAllGatewayStatuses();
   res.json({ success: true, configs: statuses });
 }));
 
@@ -58,7 +59,7 @@ paymentRouter.post('/config/:gateway', requireBusinessAdmin, safe(async (req, re
     return res.status(400).json({ success: false, error: `Unsupported gateway: ${gateway}` });
   }
 
-  const updated = updateGatewayConfig(gateway, req.body);
+  const updated = process.env.NODE_ENV==='production' ? await saveTenantSettings(req.admin.business_id,gateway,req.body) : updateGatewayConfig(gateway, req.body);
   res.json({ success: true, gateway: updated, message: `${gateway.toUpperCase()} settings updated successfully.` });
 }));
 
