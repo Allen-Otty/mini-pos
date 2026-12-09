@@ -32,3 +32,6 @@ jobs:
           done
           bash tests/sql/concurrent-claims.sh
           psql -v ON_ERROR_STOP=1 -f tests/sql/reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/sales-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213_authoritative_sales.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/sales-pricing.sql
