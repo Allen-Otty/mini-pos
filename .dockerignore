@@ -1,0 +1,11 @@
+.git
+node_modules
+native
+supabase
+.env*
+**/.env*
+config
+secrets
+**/*.pem
+**/*.key
+dist

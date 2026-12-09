@@ -40,7 +40,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const publicDir = path.join(__dirname, 'dist');
+if (!fs.existsSync(path.join(publicDir, 'index.html'))) throw new Error('Run npm run build before starting DogoPOS');
+app.disable('x-powered-by');
+app.use((req,res,next)=>{
+  res.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin'});
+  next();
+});
+app.get('/healthz', (_req,res)=>res.json({status:'ok'}));
+const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 
 // Invoice photo reading (AI). Registered before the global JSON parser because photos exceed its default size limit.
@@ -55,34 +63,29 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: true }));
 
 // Serve static assets from the root directory (disabling default index.html auto-serving for root)
-app.use(express.static(__dirname, { index: false }));
+app.use(express.static(publicDir, { index: false, dotfiles: 'deny' }));
 
 // Payment modules API endpoints
 app.use('/api/payments', paymentRouter);
 
 // Route for the platform admin console
 app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'admin', 'index.html'));
+  res.sendFile(path.join(publicDir, 'admin', 'index.html'));
 });
 
 // Explicit route for legacy full app if requested
 app.get('/legacy', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(publicDir, 'index.html'));
 });
 
 // Primary root route: serve dashboard.html (the permanent new look)
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dashboard.html'));
+  res.sendFile(path.join(publicDir, 'dashboard.html'));
 });
 
 // Application fallback for other web routes: serve existing static files or dashboard.html
 app.get('*', (req, res) => {
-  const cleanPath = req.path.replace(/^\/+/, '');
-  const targetFile = path.join(__dirname, cleanPath);
-  if (cleanPath && fs.existsSync(targetFile) && fs.statSync(targetFile).isFile()) {
-    return res.sendFile(targetFile);
-  }
-  res.sendFile(path.join(__dirname, 'dashboard.html'));
+  res.status(404).json({error:'Not found'});
 });
 
 function startupCheck() {
