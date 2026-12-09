@@ -52,7 +52,7 @@ export function generateDarajaPassword(shortcode, passkey, timestamp) {
  * Initiates an M-Pesa STK Push (Lipa na M-Pesa Online)
  */
 export async function initiateMpesaStkPush({ phone, amount, customerId, cart, metadata = {} }) {
-  const config = getInternalConfig('mpesa');
+  const config = await getInternalConfig('mpesa',metadata.business_id);
   const normalizedPhone = normalizeMpesaPhone(phone);
 
   if (!normalizedPhone || normalizedPhone.length < 10) {
@@ -258,8 +258,8 @@ export async function verifyAndProcessMpesaCallback(payload, headers = {}) {
   };
 }
 
-export function hasLiveMpesaCredentials() {
-  const config = getInternalConfig('mpesa');
+export async function hasLiveMpesaCredentials(business) {
+  const config = await getInternalConfig('mpesa',business);
   return !!(config && config.consumer_key && config.consumer_secret && !config.consumer_key.includes('mock'));
 }
 
@@ -288,8 +288,8 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
     return verifyAndProcessMpesaCallback(payload, headers); // failure/cancel claims: low risk, request still pending
   }
 
-  const config = getInternalConfig('mpesa');
-  if (hasLiveMpesaCredentials()) {
+  const config = await getInternalConfig('mpesa',request.metadata?.business_id);
+  if (await hasLiveMpesaCredentials(request.metadata?.business_id)) {
     const checked = await queryDarajaStkStatus(request.id);
     if (!checked || checked.status !== 'success') {
       console.warn(`[M-Pesa Callback] Success claim for ${request.id} NOT confirmed by Safaricom - ignored`);
@@ -321,7 +321,7 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     return request;
   }
 
-  const config = getInternalConfig('mpesa');
+  const config = await getInternalConfig('mpesa',request.metadata?.business_id);
   const hasLiveCredentials = config.consumer_key && config.consumer_secret && !config.consumer_key.includes('mock');
   if (!hasLiveCredentials || !request.checkout_request_id) {
     return request;

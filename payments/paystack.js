@@ -12,7 +12,7 @@ import {
  * Initiates a Paystack checkout or charge request
  */
 export async function initiatePaystackPayment({ email, phone, amount, customerId, cart, metadata = {} }) {
-  const config = getInternalConfig('paystack');
+  const config = await getInternalConfig('paystack',metadata.business_id);
   const numericAmount = Math.max(1, Number(amount));
   const customerEmail = email && email.includes('@') ? email : `customer-${Date.now()}@dogopos.app`;
 
@@ -102,7 +102,7 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
  * authoritative confirmation used by /status - the webhook is a convenience, not the source of truth.
  */
 export async function verifyPaystackPayment(paymentRequestId) {
-  const config = getInternalConfig('paystack');
+  const config = await getInternalConfig('paystack',request.metadata?.business_id);
   const secretKey = config.secret_key;
   const request = await getPaymentRequest(paymentRequestId);
   if (!request || !request.checkout_request_id) return request || null;
@@ -149,7 +149,11 @@ export async function verifyPaystackPayment(paymentRequestId) {
  * Verifies Paystack Webhook with HMAC-SHA512 against raw payload
  */
 export async function verifyAndProcessPaystackCallback(payload, rawBody, headers = {}) {
-  const config = getInternalConfig('paystack');
+  if(!payload||typeof payload!=='object')return {verified:false,statusCode:400,response:{message:'Invalid payload'}};
+  const reference = payload.data?.reference;
+  const request = await findRequestByGatewayRef('paystack', reference);
+  if(!request)return {verified:false,statusCode:404,response:{message:'Unknown payment'}};
+  const config = await getInternalConfig('paystack',request.metadata?.business_id);
   const signature = headers['x-paystack-signature'];
   const secretKey = config.secret_key; // resolved centrally in store.js — never falls back to a hardcoded value
 
@@ -192,8 +196,8 @@ export async function verifyAndProcessPaystackCallback(payload, rawBody, headers
     return { verified: true, statusCode: 200, response: { message: `Ignored event: ${event}` } };
   }
 
-  const reference = data.reference;
-  const request = await findRequestByGatewayRef('paystack', reference) || await findRequestByGatewayRef('paystack', reference);
+
+
 
   if (!request) {
     console.warn(`[Paystack Webhook] No matching transaction for ref: ${reference}`);

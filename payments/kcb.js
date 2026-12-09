@@ -12,7 +12,7 @@ import {
  * Initiates a KCB Buni / Vooma Payment prompt or account reference
  */
 export async function initiateKcbPayment({ phone, account, amount, customerId, cart, metadata = {} }) {
-  const config = getInternalConfig('kcb');
+  const config = await getInternalConfig('kcb',metadata.business_id);
   const numericAmount = Math.max(1, Number(amount));
 
   if (!phone && !account) {
@@ -73,7 +73,11 @@ export function generateKcbSignature(dataString, secretKey) {
  * Securely verifies and processes KCB Buni callback
  */
 export async function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
-  const config = getInternalConfig('kcb');
+  if(!payload||typeof payload!=='object')return {verified:false,statusCode:400,response:{message:'Invalid payload'}};
+  const ref = payload.transactionReference || payload.checkoutRequestId || payload.reference || payload.checkout_request_id;
+  const request = await findRequestByGatewayRef('kcb', ref);
+  if(!request)return {verified:false,statusCode:404,response:{message:'Unknown payment'}};
+  const config = await getInternalConfig('kcb',request.metadata?.business_id);
 
   if (!payload || typeof payload !== 'object') {
     return {
@@ -136,8 +140,8 @@ export async function verifyAndProcessKcbCallback(payload, rawBody, headers = {}
   }
 
   // 3. Match Request
-  const ref = payload.transactionReference || payload.checkoutRequestId || payload.reference || payload.checkout_request_id;
-  const request = await findRequestByGatewayRef('kcb', ref) || await findRequestByGatewayRef('kcb', ref);
+
+
 
   if (!request) {
     console.warn(`[KCB Callback] No matching request found for ref: ${ref}`);

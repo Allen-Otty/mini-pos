@@ -23,6 +23,7 @@ import { rateLimit as scopedRateLimit, clientIp } from './rate-limit.js';
 import { requireBusinessAdmin, requireSession } from './auth.js';
 
 export const paymentRouter = express.Router();
+const safe=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 
 // Minimal in-memory sliding-window rate limiter — no extra dependency needed for a
 // single-process dev/local server. Not a substitute for rate limiting at a real
@@ -34,24 +35,24 @@ paymentRouter.use(scopedRateLimit({scope:'global',max:600,windowMs:60000}));
  * GET /api/payments/gateways
  * Returns all supported payment gateways and their configuration status
  */
-paymentRouter.get('/gateways', requireSession, async (req, res) => {
+paymentRouter.get('/gateways', requireSession, safe(async (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, gateways: statuses });
-});
+}));
 
 /**
  * GET /api/payments/config/:gateway?
  */
-paymentRouter.get('/config', requireSession, async (req, res) => {
+paymentRouter.get('/config', requireSession, safe(async (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, configs: statuses });
-});
+}));
 
 /**
  * POST /api/payments/config/:gateway
  * Saves settings for a specific gateway
  */
-paymentRouter.post('/config/:gateway', requireBusinessAdmin, async (req, res) => {
+paymentRouter.post('/config/:gateway', requireBusinessAdmin, safe(async (req, res) => {
   const { gateway } = req.params;
   if (!['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway)) {
     return res.status(400).json({ success: false, error: `Unsupported gateway: ${gateway}` });
@@ -59,7 +60,7 @@ paymentRouter.post('/config/:gateway', requireBusinessAdmin, async (req, res) =>
 
   const updated = updateGatewayConfig(gateway, req.body);
   res.json({ success: true, gateway: updated, message: `${gateway.toUpperCase()} settings updated successfully.` });
-});
+}));
 
 /**
  * POST /api/payments/initiate
@@ -90,7 +91,7 @@ const callbackLimiter = scopedRateLimit({
   message: 'Webhook rate limit exceeded'
 });
 
-paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res) => {
+paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req, res) => {
   try {
     const { gateway, phone, account, email, amount, customerId, cart } = req.body;
     // business_id is stamped from the verified login and overrides anything the client sent.
@@ -143,13 +144,13 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
     console.error('[Payment Initiate Error]', err);
     res.status(400).json({ success: false, error: err.message || 'Payment initiation failed' });
   }
-});
+}));
 
 /**
  * GET /api/payments/status/:id
  * Polling endpoint used by the POS checkout UI
  */
-paymentRouter.get('/status/:id', requireSession, statusLimiter, async (req, res) => {
+paymentRouter.get('/status/:id', requireSession, statusLimiter, safe(async (req, res) => {
   const { id } = req.params;
   let request = await getPaymentRequest(id);
 
@@ -187,22 +188,22 @@ paymentRouter.get('/status/:id', requireSession, statusLimiter, async (req, res)
       updated_at: request.updated_at
     }
   });
-});
+}));
 
 /**
  * GET /api/payments/recent
  * Returns recent transactions for platform dashboard & audit
  */
-paymentRouter.get('/recent', requireBusinessAdmin, async (req, res) => {
+paymentRouter.get('/recent', requireBusinessAdmin, safe(async (req, res) => {
   const limit = Math.min(50, Number(req.query.limit) || 20);
   res.json({ success: true, transactions: await listRecentRequests(limit, req.admin.business_id) });
-});
+}));
 
 /**
  * GET /api/payments/transactions
  * Comprehensive ledger endpoint for Gateway Transactions table view with search, filter, date range, and stats
  */
-paymentRouter.get('/transactions', requireBusinessAdmin, async (req, res) => {
+paymentRouter.get('/transactions', requireBusinessAdmin, safe(async (req, res) => {
   const { gateway = 'all', status = 'all', search = '', startDate = '', endDate = '', limit = 100 } = req.query;
   const transactions = await listAllRequests({
     gateway,
@@ -221,13 +222,13 @@ paymentRouter.get('/transactions', requireBusinessAdmin, async (req, res) => {
     stats,
     total: transactions.length
   });
-});
+}));
 
 /**
  * GET /api/payments/transaction/:ref
  * Looks up a transaction by external reference, checkout ID, or internal receipt number
  */
-paymentRouter.get('/transaction/:ref', requireBusinessAdmin, async (req, res) => {
+paymentRouter.get('/transaction/:ref', requireBusinessAdmin, safe(async (req, res) => {
   const { ref } = req.params;
   const transaction = await findRequestByAnyRef(ref);
 
@@ -236,13 +237,13 @@ paymentRouter.get('/transaction/:ref', requireBusinessAdmin, async (req, res) =>
   }
 
   res.json({ success: true, transaction });
-});
+}));
 
 /**
  * POST /api/payments/link-sale
  * Links an external payment request to an internal sale receipt number
  */
-paymentRouter.post('/link-sale', requireSession, async (req, res) => {
+paymentRouter.post('/link-sale', requireSession, safe(async (req, res) => {
   const { payment_request_id, receipt_no, sale_id } = req.body;
   if (!payment_request_id || !receipt_no || !sale_id) {
     return res.status(400).json({ success: false, error: 'payment_request_id and receipt_no are required' });
@@ -269,13 +270,13 @@ paymentRouter.post('/link-sale', requireSession, async (req, res) => {
   }
 
   res.json({ success: true, transaction: linked, message: `Linked ${linked.receipt_reference || linked.checkout_request_id} to ${receipt_no}` });
-});
+}));
 
 /**
  * POST /api/payments/callbacks/mpesa
  * Safaricom Daraja Webhook
  */
-paymentRouter.post('/callbacks/mpesa', callbackLimiter, async (req, res) => {
+paymentRouter.post('/callbacks/mpesa', callbackLimiter, safe(async (req, res) => {
   console.log('[M-Pesa Webhook Received]');
   try {
     // Safaricom does not sign callbacks, so a success claim is confirmed with Safaricom's
@@ -286,43 +287,43 @@ paymentRouter.post('/callbacks/mpesa', callbackLimiter, async (req, res) => {
     console.error('[M-Pesa Callback Error]', err);
     res.status(500).json({ ResultCode: 1, ResultDesc: 'Callback processing error' });
   }
-});
+}));
 
 /**
  * POST /api/payments/callbacks/kcb
  * KCB Buni Webhook
  */
-paymentRouter.post('/callbacks/kcb', callbackLimiter, async (req, res) => {
+paymentRouter.post('/callbacks/kcb', callbackLimiter, safe(async (req, res) => {
   console.log('[KCB Webhook Received]');
   const outcome = await verifyAndProcessKcbCallback(req.body, req.rawBody, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
-});
+}));
 
 /**
  * POST /api/payments/callbacks/paystack
  * Paystack Webhook
  */
-paymentRouter.post('/callbacks/paystack', callbackLimiter, async (req, res) => {
+paymentRouter.post('/callbacks/paystack', callbackLimiter, safe(async (req, res) => {
   console.log('[Paystack Webhook Received]');
   const outcome = await verifyAndProcessPaystackCallback(req.body, req.rawBody, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
-});
+}));
 
 /**
  * POST /api/payments/callbacks/airtel
  * Airtel Money Webhook
  */
-paymentRouter.post('/callbacks/airtel', callbackLimiter, async (req, res) => {
+paymentRouter.post('/callbacks/airtel', callbackLimiter, safe(async (req, res) => {
   console.log('[Airtel Webhook Received]');
   const outcome = await verifyAndProcessAirtelCallback(req.body, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
-});
+}));
 
 /**
  * POST /api/payments/simulate/:id
  * Dedicated sandbox simulation endpoint that runs through the exact callback verification engine!
  */
-paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
+paymentRouter.post('/simulate/:id', requireBusinessAdmin, safe(async (req, res) => {
   // The simulator fabricates provider-signed callbacks. In production it is a payment
   // forgery tool, so it only exists when the process is not running in production mode.
   if (process.env.NODE_ENV === 'production') {
@@ -341,7 +342,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
   }
 
   const gateway = request.gateway;
-  const gwConfig = getInternalConfig(gateway) || {};
+  const gwConfig = await getInternalConfig(gateway) || {};
 
   // SECURITY: never allow a simulated "successful payment" to be injected against a
   // gateway that is configured for real production money — sandbox/test mode only,
@@ -391,7 +392,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
       timestamp: new Date().toISOString()
     };
 
-    const kcbConfig = getInternalConfig('kcb');
+    const kcbConfig = await getInternalConfig('kcb');
     const rawBuf = Buffer.from(JSON.stringify(payload));
     const toSign = `${payload.timestamp}.${rawBuf.toString('utf8')}`;
     const sig = generateKcbSignature(toSign, kcbConfig.shared_secret);
@@ -416,7 +417,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
       }
     };
 
-    const pstkConfig = getInternalConfig('paystack');
+    const pstkConfig = await getInternalConfig('paystack');
     const rawBuf = Buffer.from(JSON.stringify(payload));
     const sig = crypto.createHmac('sha512', pstkConfig.secret_key).update(rawBuf).digest('hex');
 
@@ -445,4 +446,4 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
     simulatedOutcome,
     data: updatedReq
   });
-});
+}));

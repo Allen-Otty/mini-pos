@@ -1,3 +1,4 @@
+import {tenantConfig} from './tenant-config.js';
 import {durable,insertRecord,readRecords,patchRecord,lookupReference} from './postgres-store.js';
 import {ledgerRequest} from './ledger-claims.js';
 import crypto from 'crypto';
@@ -681,7 +682,8 @@ const CONFIGURABLE_FIELDS = ['enabled', 'is_production', 'payment_type', 'shortc
 /**
  * Gets internal full config (for server crypto/api execution)
  */
-export function getInternalConfig(gateway) {
+export async function getInternalConfig(gateway,business) {
+  if(durable())return tenantConfig(gateway,business);
   return gatewayConfigs[gateway] || null;
 }
 

@@ -12,7 +12,7 @@ import {
  * Initiates an Airtel Money East Africa collection prompt
  */
 export async function initiateAirtelPayment({ phone, amount, customerId, cart, metadata = {} }) {
-  const config = getInternalConfig('airtel');
+  const config = await getInternalConfig('airtel',metadata.business_id);
   const numericAmount = Math.max(1, Number(amount));
 
   if (!phone) {
@@ -61,7 +61,7 @@ export async function verifyAndProcessAirtelCallback(payload, headers = {}) {
   // there is no genuine Airtel payment to confirm and Airtel does not sign callbacks. Accepting
   // callbacks in production would let anyone mark a payment as paid, so they are refused until a
   // real Airtel collection + transaction-enquiry integration exists.
-  if (getInternalConfig('airtel')?.is_production) {
+  if (process.env.NODE_ENV==='production' || (await getInternalConfig('airtel'))?.is_production) {
     return { verified: false, statusCode: 503, response: { status: 'FAILED', message: 'Airtel live integration not enabled' } };
   }
   if (!payload || typeof payload !== 'object') {
