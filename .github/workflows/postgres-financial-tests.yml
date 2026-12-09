@@ -45,3 +45,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "update public.products set price=150 where code='A'"
           bash tests/sql/concurrent-reconciliation.sh
           psql -v ON_ERROR_STOP=1 -f tests/sql/negative-finalization.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218_quoted_claim_reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/quoted-claim.sql
