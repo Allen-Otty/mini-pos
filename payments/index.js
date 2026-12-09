@@ -1,3 +1,4 @@
+import { minorUnits, assertLink } from './financial-integrity.js';
 import express from 'express';
 import { initiateMpesaStkPush, verifyAndProcessMpesaCallback, confirmAndProcessMpesaCallback, formatDarajaTimestamp, queryDarajaStkStatus } from './mpesa.js';
 import { initiateKcbPayment, verifyAndProcessKcbCallback, generateKcbSignature } from './kcb.js';
@@ -98,7 +99,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
       return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
     }
 
-    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+    try { minorUnits(amount); } catch {
       return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
     }
 
@@ -231,9 +232,9 @@ paymentRouter.get('/transaction/:ref', requireBusinessAdmin, (req, res) => {
  * POST /api/payments/link-sale
  * Links an external payment request to an internal sale receipt number
  */
-paymentRouter.post('/link-sale', requireSession, (req, res) => {
+paymentRouter.post('/link-sale', requireSession, async (req, res) => {
   const { payment_request_id, receipt_no, sale_id } = req.body;
-  if (!payment_request_id || !receipt_no) {
+  if (!payment_request_id || !receipt_no || !sale_id) {
     return res.status(400).json({ success: false, error: 'payment_request_id and receipt_no are required' });
   }
 
@@ -241,6 +242,17 @@ paymentRouter.post('/link-sale', requireSession, (req, res) => {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });
   }
 
+  try {
+    const token=req.get('authorization');
+    const url=new URL('/rest/v1/sales',process.env.SUPABASE_URL);
+    url.searchParams.set('id','eq.'+sale_id);url.searchParams.set('business_id','eq.'+req.admin.business_id);
+    url.searchParams.set('select','id,business_id,total,receipt_no');
+    const response=await fetch(url,{headers:{authorization:token,apikey:process.env.SUPABASE_ANON_KEY},signal:AbortSignal.timeout(5000)});
+    if(!response.ok) throw Error('Sale unavailable');
+    const [sale]=await response.json();
+    assertLink(getPaymentRequest(payment_request_id),sale,req.admin.business_id);
+    if(sale.receipt_no!==receipt_no) throw Error('Receipt mismatch');
+  } catch {return res.status(409).json({success:false,error:'Payment and sale could not be reconciled'});}
   const linked = linkPaymentToSale(payment_request_id, receipt_no, sale_id);
   if (!linked) {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });

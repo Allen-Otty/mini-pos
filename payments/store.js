@@ -608,6 +608,8 @@ export function linkPaymentToSale(paymentRequestId, receiptNo, saleId = null) {
   }
   if (!req) return null;
 
+  if (req.status !== 'success' || !saleId || (req.internal_sale_id && req.internal_sale_id !== saleId)) return null;
+  if ([...paymentRequests.values()].some(p => p.id !== req.id && p.internal_sale_id === saleId)) return null;
   req.internal_receipt_no = receiptNo;
   if (saleId) req.internal_sale_id = saleId;
   req.linked_at = new Date().toISOString();
