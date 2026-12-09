@@ -51,3 +51,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/strict-confirmation.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220_recovery_refunds.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/recovery-refunds.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221_historical_quote.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/historical-quote.sql
