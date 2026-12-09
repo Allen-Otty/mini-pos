@@ -463,3 +463,10 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, safe(async (req, res) 
     data: updatedReq
   });
 }));
+
+paymentRouter.get('/recover/:key',requireSession,statusLimiter,safe(async(req,res)=>{
+ if(process.env.NODE_ENV!=='production'||!validKey(req.params.key))return res.status(400).json({success:false,error:'Invalid recovery request'});
+ const data=await ledgerRequest('rpc/recover_payment_attempt',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_key:req.params.key})});
+ if(!data)return res.status(404).json({success:false,error:'No ledger record; do not retry until reconciled'});
+ res.json({success:true,data});
+}));
