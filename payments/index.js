@@ -1,3 +1,4 @@
+import {quotePayment} from './payment-quote.js';
 import {listTenantSettings,saveTenantSettings} from './tenant-settings.js';
 import {claim,complete,validKey} from './ledger-claims.js';
 import { minorUnits, assertLink } from './financial-integrity.js';
@@ -110,6 +111,8 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
     const key=req.get('idempotency-key');
     if(durable){
       if(!validKey(key)) return res.status(400).json({success:false,error:'Idempotency-Key required'});
+      if(!['mpesa','kcb','paystack','airtel'].includes(gateway.toLowerCase())) return res.status(400).json({success:false,error:'Unsupported gateway'});
+      try { await quotePayment(req.admin.business_id,cart,amount); } catch { return res.status(409).json({success:false,error:'Cart price could not be verified; refresh and reconcile'}); }
       let reservation;
       try {reservation=await claim(req.admin.business_id,key,req.body);} catch {return res.status(503).json({success:false,error:'Financial storage unavailable'});}
       if(reservation.state==='complete') return res.json(reservation.response);

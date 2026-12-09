@@ -87,7 +87,20 @@ begin
   perform id from public.products where business_id=p_business_id and id in
     (select (value->>'product_id')::uuid from jsonb_array_elements(p_items)) order by id for update;
   for v_item in select value from jsonb_array_elements(p_items) loop
-    if (v_item->>'qty') is null or (v_item->>'qty') !~ '^[0-9]+
+    if (v_item->>'qty') is null or (v_item->>'qty') !~ '^[0-9]+$' then raise exception 'Invalid quantity'; end if;
+    v_qty:=(v_item->>'qty')::int;
+    select * into v_product from public.products where id=(v_item->>'product_id')::uuid and business_id=p_business_id;
+    if not found then raise exception 'Unknown or foreign product'; end if;
+    v_rate:=coalesce(v_product.vat_rate,0);
+    if v_rate<0 or v_rate>1 then raise exception 'Invalid VAT rate'; end if;
+    v_line:=public.authoritative_bundle_total(v_qty,v_product.price,nullif(to_jsonb(v_product)->'price_breaks','null'::jsonb));
+    v_grand:=v_grand+v_line; v_net:=v_net+v_line/(1+v_rate);
+    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('product_id',v_product.id,'qty',v_qty,'code',v_product.code,'name',v_product.name,'unit',coalesce(v_product.unit,'piece'),'price',case when v_line<v_qty*v_product.price-0.001 then round(v_line/v_qty,4) else v_product.price end,'vat_rate',v_rate,'line_total',v_line));
+  end loop;
+  v_tax:=round(v_grand-v_net,2); v_net:=round(v_net,2);
+  if p_total is distinct from round(v_grand,2) or p_subtotal_excl_vat is distinct from v_net or p_vat_total is distinct from v_tax then raise exception 'Sale pricing changed or totals invalid; refresh and reconcile'; end if;
+  p_items:=v_lines; p_total:=v_grand; p_subtotal_excl_vat:=v_net; p_vat_total:=v_tax;
+  insert into public.sales (
     business_id, cashier_id, customer_id, receipt_no, subtotal_excl_vat, vat_total, total,
     offline_uuid, payment_method, shift_id, mpesa_receipt_no
   ) values (
