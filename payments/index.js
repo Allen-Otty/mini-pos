@@ -1,3 +1,4 @@
+import {claim,complete,validKey} from './ledger-claims.js';
 import { minorUnits, assertLink } from './financial-integrity.js';
 import express from 'express';
 import { initiateMpesaStkPush, verifyAndProcessMpesaCallback, confirmAndProcessMpesaCallback, formatDarajaTimestamp, queryDarajaStkStatus } from './mpesa.js';
@@ -103,6 +104,15 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
       return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
     }
 
+    const durable=process.env.NODE_ENV==='production';
+    const key=req.get('idempotency-key');
+    if(durable){
+      if(!validKey(key)) return res.status(400).json({success:false,error:'Idempotency-Key required'});
+      let reservation;
+      try {reservation=await claim(req.admin.business_id,key,req.body);} catch {return res.status(503).json({success:false,error:'Financial storage unavailable'});}
+      if(reservation.state==='complete') return res.json(reservation.response);
+      if(reservation.state!=='new') return res.status(409).json({success:false,error:'Payment already initiated or key conflict; reconcile before retrying'});
+    }
     let result;
     switch (gateway.toLowerCase()) {
       case 'mpesa':
@@ -125,10 +135,9 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
         return res.status(400).json({ success: false, error: `Gateway '${gateway}' is not supported.` });
     }
 
-    res.json({
-      success: true,
-      ...result
-    });
+    const response={success:true,...result};
+    if(durable) await complete(req.admin.business_id,key,response);
+    res.json(response);
   } catch (err) {
     console.error('[Payment Initiate Error]', err);
     res.status(400).json({ success: false, error: err.message || 'Payment initiation failed' });

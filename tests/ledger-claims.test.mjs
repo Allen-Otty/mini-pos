@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {claim,fingerprint,validKey,complete} from '../payments/ledger-claims.js';
+test('canonical fingerprints and key validation',()=>{assert.equal(fingerprint({a:1,b:2}),fingerprint({b:2,a:1}));assert.notEqual(fingerprint({a:1}),fingerprint({a:2}));assert.equal(validKey('short'),false);});
+test('claim is tenant scoped and completion cannot overwrite',async()=>{const calls=[];const request=async(p,o)=>{calls.push([p,o]);return {state:'new'};};await claim('tenant-a','abcdefghijklmnop',{amount:20},request);await complete('tenant-a','abcdefghijklmnop',{success:true},request);assert.equal(JSON.parse(calls[0][1].body).p_business,'tenant-a');assert.match(calls[1][0],/response=is.null/);});
