@@ -39,3 +39,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/payment-quote.sql
           psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261215_product_price_history.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/price-history.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216_atomic_payment_sale.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/atomic-payment-fixture.sql
+          bash tests/sql/concurrent-reconciliation.sh
