@@ -34,7 +34,7 @@ paymentRouter.use(scopedRateLimit({scope:'global',max:600,windowMs:60000}));
  * GET /api/payments/gateways
  * Returns all supported payment gateways and their configuration status
  */
-paymentRouter.get('/gateways', requireSession, (req, res) => {
+paymentRouter.get('/gateways', requireSession, async (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, gateways: statuses });
 });
@@ -42,7 +42,7 @@ paymentRouter.get('/gateways', requireSession, (req, res) => {
 /**
  * GET /api/payments/config/:gateway?
  */
-paymentRouter.get('/config', requireSession, (req, res) => {
+paymentRouter.get('/config', requireSession, async (req, res) => {
   const statuses = getAllGatewayStatuses();
   res.json({ success: true, configs: statuses });
 });
@@ -51,7 +51,7 @@ paymentRouter.get('/config', requireSession, (req, res) => {
  * POST /api/payments/config/:gateway
  * Saves settings for a specific gateway
  */
-paymentRouter.post('/config/:gateway', requireBusinessAdmin, (req, res) => {
+paymentRouter.post('/config/:gateway', requireBusinessAdmin, async (req, res) => {
   const { gateway } = req.params;
   if (!['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway)) {
     return res.status(400).json({ success: false, error: `Unsupported gateway: ${gateway}` });
@@ -113,6 +113,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
       if(reservation.state==='complete') return res.json(reservation.response);
       if(reservation.state!=='new') return res.status(409).json({success:false,error:'Payment already initiated or key conflict; reconcile before retrying'});
     }
+    if(durable) metadata.idempotency_key=key;
     let result;
     switch (gateway.toLowerCase()) {
       case 'mpesa':
@@ -150,7 +151,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, async (req, res
  */
 paymentRouter.get('/status/:id', requireSession, statusLimiter, async (req, res) => {
   const { id } = req.params;
-  let request = getPaymentRequest(id);
+  let request = await getPaymentRequest(id);
 
   if (!request || !ownsPayment(req, request)) {
     return res.status(404).json({ success: false, error: 'Payment request not found or expired.' });
@@ -192,18 +193,18 @@ paymentRouter.get('/status/:id', requireSession, statusLimiter, async (req, res)
  * GET /api/payments/recent
  * Returns recent transactions for platform dashboard & audit
  */
-paymentRouter.get('/recent', requireBusinessAdmin, (req, res) => {
+paymentRouter.get('/recent', requireBusinessAdmin, async (req, res) => {
   const limit = Math.min(50, Number(req.query.limit) || 20);
-  res.json({ success: true, transactions: listRecentRequests(limit, req.admin.business_id) });
+  res.json({ success: true, transactions: await listRecentRequests(limit, req.admin.business_id) });
 });
 
 /**
  * GET /api/payments/transactions
  * Comprehensive ledger endpoint for Gateway Transactions table view with search, filter, date range, and stats
  */
-paymentRouter.get('/transactions', requireBusinessAdmin, (req, res) => {
+paymentRouter.get('/transactions', requireBusinessAdmin, async (req, res) => {
   const { gateway = 'all', status = 'all', search = '', startDate = '', endDate = '', limit = 100 } = req.query;
-  const transactions = listAllRequests({
+  const transactions = await listAllRequests({
     gateway,
     status,
     search,
@@ -226,9 +227,9 @@ paymentRouter.get('/transactions', requireBusinessAdmin, (req, res) => {
  * GET /api/payments/transaction/:ref
  * Looks up a transaction by external reference, checkout ID, or internal receipt number
  */
-paymentRouter.get('/transaction/:ref', requireBusinessAdmin, (req, res) => {
+paymentRouter.get('/transaction/:ref', requireBusinessAdmin, async (req, res) => {
   const { ref } = req.params;
-  const transaction = findRequestByAnyRef(ref);
+  const transaction = await findRequestByAnyRef(ref);
 
   if (!transaction || !ownsPayment(req, transaction)) {
     return res.status(404).json({ success: false, error: 'Transaction not found for reference: ' + ref });
@@ -247,7 +248,7 @@ paymentRouter.post('/link-sale', requireSession, async (req, res) => {
     return res.status(400).json({ success: false, error: 'payment_request_id and receipt_no are required' });
   }
 
-  if (!ownsPayment(req, getPaymentRequest(payment_request_id))) {
+  if (!ownsPayment(req, await getPaymentRequest(payment_request_id))) {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });
   }
 
@@ -259,10 +260,10 @@ paymentRouter.post('/link-sale', requireSession, async (req, res) => {
     const response=await fetch(url,{headers:{authorization:token,apikey:process.env.SUPABASE_ANON_KEY},signal:AbortSignal.timeout(5000)});
     if(!response.ok) throw Error('Sale unavailable');
     const [sale]=await response.json();
-    assertLink(getPaymentRequest(payment_request_id),sale,req.admin.business_id);
+    assertLink(await getPaymentRequest(payment_request_id),sale,req.admin.business_id);
     if(sale.receipt_no!==receipt_no) throw Error('Receipt mismatch');
   } catch {return res.status(409).json({success:false,error:'Payment and sale could not be reconciled'});}
-  const linked = linkPaymentToSale(payment_request_id, receipt_no, sale_id);
+  const linked = await linkPaymentToSale(payment_request_id, receipt_no, sale_id);
   if (!linked) {
     return res.status(404).json({ success: false, error: 'Payment request not found: ' + payment_request_id });
   }
@@ -291,9 +292,9 @@ paymentRouter.post('/callbacks/mpesa', callbackLimiter, async (req, res) => {
  * POST /api/payments/callbacks/kcb
  * KCB Buni Webhook
  */
-paymentRouter.post('/callbacks/kcb', callbackLimiter, (req, res) => {
+paymentRouter.post('/callbacks/kcb', callbackLimiter, async (req, res) => {
   console.log('[KCB Webhook Received]');
-  const outcome = verifyAndProcessKcbCallback(req.body, req.rawBody, req.headers);
+  const outcome = await verifyAndProcessKcbCallback(req.body, req.rawBody, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
 });
 
@@ -301,9 +302,9 @@ paymentRouter.post('/callbacks/kcb', callbackLimiter, (req, res) => {
  * POST /api/payments/callbacks/paystack
  * Paystack Webhook
  */
-paymentRouter.post('/callbacks/paystack', callbackLimiter, (req, res) => {
+paymentRouter.post('/callbacks/paystack', callbackLimiter, async (req, res) => {
   console.log('[Paystack Webhook Received]');
-  const outcome = verifyAndProcessPaystackCallback(req.body, req.rawBody, req.headers);
+  const outcome = await verifyAndProcessPaystackCallback(req.body, req.rawBody, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
 });
 
@@ -311,9 +312,9 @@ paymentRouter.post('/callbacks/paystack', callbackLimiter, (req, res) => {
  * POST /api/payments/callbacks/airtel
  * Airtel Money Webhook
  */
-paymentRouter.post('/callbacks/airtel', callbackLimiter, (req, res) => {
+paymentRouter.post('/callbacks/airtel', callbackLimiter, async (req, res) => {
   console.log('[Airtel Webhook Received]');
-  const outcome = verifyAndProcessAirtelCallback(req.body, req.headers);
+  const outcome = await verifyAndProcessAirtelCallback(req.body, req.headers);
   res.status(outcome.statusCode).json(outcome.response);
 });
 
@@ -321,7 +322,7 @@ paymentRouter.post('/callbacks/airtel', callbackLimiter, (req, res) => {
  * POST /api/payments/simulate/:id
  * Dedicated sandbox simulation endpoint that runs through the exact callback verification engine!
  */
-paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
+paymentRouter.post('/simulate/:id', requireBusinessAdmin, async (req, res) => {
   // The simulator fabricates provider-signed callbacks. In production it is a payment
   // forgery tool, so it only exists when the process is not running in production mode.
   if (process.env.NODE_ENV === 'production') {
@@ -329,7 +330,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
   }
   const { id } = req.params;
   const { action = 'approve', receipt } = req.body;
-  const request = getPaymentRequest(id);
+  const request = await getPaymentRequest(id);
 
   if (!request || !ownsPayment(req, request)) {
     return res.status(404).json({ success: false, error: 'Payment request not found.' });
@@ -374,7 +375,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
         }
       }
     };
-    simulatedOutcome = verifyAndProcessMpesaCallback(payload, {});
+    simulatedOutcome = await verifyAndProcessMpesaCallback(payload, {});
   } else if (gateway === 'kcb') {
     const isSuccess = action === 'approve';
     const fakeReceipt = receipt || `KCB-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -395,7 +396,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
     const toSign = `${payload.timestamp}.${rawBuf.toString('utf8')}`;
     const sig = generateKcbSignature(toSign, kcbConfig.shared_secret);
 
-    simulatedOutcome = verifyAndProcessKcbCallback(payload, rawBuf, {
+    simulatedOutcome = await verifyAndProcessKcbCallback(payload, rawBuf, {
       'x-kcb-signature': sig,
       'x-timestamp': payload.timestamp
     });
@@ -419,7 +420,7 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
     const rawBuf = Buffer.from(JSON.stringify(payload));
     const sig = crypto.createHmac('sha512', pstkConfig.secret_key).update(rawBuf).digest('hex');
 
-    simulatedOutcome = verifyAndProcessPaystackCallback(payload, rawBuf, {
+    simulatedOutcome = await verifyAndProcessPaystackCallback(payload, rawBuf, {
       'x-paystack-signature': sig
     });
   } else if (gateway === 'airtel') {
@@ -435,10 +436,10 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, (req, res) => {
         message: isSuccess ? 'Transaction Success' : 'Customer cancelled PIN prompt'
       }
     };
-    simulatedOutcome = verifyAndProcessAirtelCallback(payload, {});
+    simulatedOutcome = await verifyAndProcessAirtelCallback(payload, {});
   }
 
-  const updatedReq = getPaymentRequest(id);
+  const updatedReq = await getPaymentRequest(id);
   res.json({
     success: true,
     simulatedOutcome,

@@ -23,7 +23,7 @@ export async function initiateAirtelPayment({ phone, amount, customerId, cart, m
   if (cleanPhone.startsWith('0')) cleanPhone = '254' + cleanPhone.slice(1);
   if (!cleanPhone.startsWith('254') && cleanPhone.length === 9) cleanPhone = '254' + cleanPhone;
 
-  const request = createPaymentRequest({
+  const request = await createPaymentRequest({
     gateway: 'airtel',
     amount: numericAmount,
     phone: cleanPhone,
@@ -36,7 +36,7 @@ export async function initiateAirtelPayment({ phone, amount, customerId, cart, m
   });
 
   const airtelRef = `AIR-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     checkout_request_id: airtelRef,
     merchant_request_id: `AIR-REQ-${request.id.slice(0, 8).toUpperCase()}`,
     result_desc: `Airtel Money USSD push prompt sent to ${cleanPhone}. Waiting for customer PIN.`
@@ -56,7 +56,7 @@ export async function initiateAirtelPayment({ phone, amount, customerId, cart, m
 /**
  * Securely verifies and processes Airtel Money callback
  */
-export function verifyAndProcessAirtelCallback(payload, headers = {}) {
+export async function verifyAndProcessAirtelCallback(payload, headers = {}) {
   // initiateAirtelPayment() above never calls Airtel's API - it only creates a local record - so
   // there is no genuine Airtel payment to confirm and Airtel does not sign callbacks. Accepting
   // callbacks in production would let anyone mark a payment as paid, so they are refused until a
@@ -71,7 +71,7 @@ export function verifyAndProcessAirtelCallback(payload, headers = {}) {
   const transaction = payload.transaction || payload.data?.transaction || payload;
   const ref = transaction.reference_id || transaction.id || payload.reference_id || payload.checkout_request_id;
 
-  const request = findRequestByCheckoutId(ref) || findRequestByGatewayRef('airtel', ref);
+  const request = await findRequestByGatewayRef('airtel', ref) || await findRequestByGatewayRef('airtel', ref);
 
   if (!request) {
     console.warn(`[Airtel Callback] No matching request found for reference: ${ref}`);
@@ -83,7 +83,7 @@ export function verifyAndProcessAirtelCallback(payload, headers = {}) {
   const isSuccess = ['TS', 'SUCCESS', '200', 'APPROVED'].includes(status);
 
   if (!isSuccess) {
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: transaction.message || `Airtel Money transaction failed with status ${status}`,
       raw_callback: payload
@@ -101,7 +101,7 @@ export function verifyAndProcessAirtelCallback(payload, headers = {}) {
   // Verify amount
   const paidAmount = Number(transaction.amount) || request.amount;
   if (paidAmount < request.amount) {
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Airtel underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,
       raw_callback: payload
@@ -111,7 +111,7 @@ export function verifyAndProcessAirtelCallback(payload, headers = {}) {
 
   const airtelReceipt = transaction.airtel_money_id || `AIR${Date.now().toString(36).toUpperCase()}`;
 
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     status: 'success',
     receipt_reference: airtelReceipt,
     amount_paid: paidAmount,

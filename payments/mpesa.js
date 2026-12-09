@@ -66,7 +66,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
   const password = generateDarajaPassword(shortcode, passkey, timestamp);
 
   // Create internal pending record
-  const request = createPaymentRequest({
+  const request = await createPaymentRequest({
     gateway: 'mpesa',
     amount: numericAmount,
     phone: normalizedPhone,
@@ -129,7 +129,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
 
         const stkData = await stkRes.json();
         if (stkData.CheckoutRequestID) {
-          updatePaymentRequest(request.id, {
+          await updatePaymentRequest(request.id, {
             checkout_request_id: stkData.CheckoutRequestID,
             merchant_request_id: stkData.MerchantRequestID || request.merchant_request_id,
             result_desc: stkData.CustomerMessage || 'STK Push sent to phone.'
@@ -155,7 +155,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
 /**
  * Handles and securely verifies Safaricom Daraja STK Push Callback
  */
-export function verifyAndProcessMpesaCallback(payload, headers = {}) {
+export async function verifyAndProcessMpesaCallback(payload, headers = {}) {
   if (!payload || !payload.Body || !payload.Body.stkCallback) {
     return {
       verified: false,
@@ -171,7 +171,7 @@ export function verifyAndProcessMpesaCallback(payload, headers = {}) {
   const resultDesc = callback.ResultDesc || '';
 
   // Locate the internal payment request
-  const request = findRequestByCheckoutId(checkoutRequestId) || findRequestByCheckoutId(merchantRequestId);
+  const request = await findRequestByGatewayRef('mpesa', checkoutRequestId) || await findRequestByGatewayRef('mpesa', merchantRequestId);
 
   if (!request) {
     console.warn(`[M-Pesa Callback] Payment request not found for CheckoutRequestID: ${checkoutRequestId}`);
@@ -190,7 +190,7 @@ export function verifyAndProcessMpesaCallback(payload, headers = {}) {
       failureStatus = 'cancelled';
     }
 
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: failureStatus,
       result_desc: resultDesc || `M-Pesa transaction failed with code ${resultCode}`,
       raw_callback: payload
@@ -221,7 +221,7 @@ export function verifyAndProcessMpesaCallback(payload, headers = {}) {
 
   // Security Check: Verify amount matches to prevent underpayment exploits
   if (amountPaid < request.amount) {
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Tampering detected: Paid amount KES ${amountPaid} is less than required KES ${request.amount}`,
       raw_callback: payload
@@ -237,7 +237,7 @@ export function verifyAndProcessMpesaCallback(payload, headers = {}) {
   }
 
   // Mark request as verified success
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     status: 'success',
     receipt_reference: mpesaReceipt,
     result_desc: 'M-Pesa payment confirmed successfully.',
@@ -277,7 +277,7 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
   const callback = payload && payload.Body && payload.Body.stkCallback;
   if (!callback) return verifyAndProcessMpesaCallback(payload, headers);
 
-  const request = findRequestByCheckoutId(callback.CheckoutRequestID) || findRequestByCheckoutId(callback.MerchantRequestID);
+  const request = await findRequestByGatewayRef('mpesa', callback.CheckoutRequestID) || await findRequestByGatewayRef('mpesa', callback.MerchantRequestID);
   if (!request) return verifyAndProcessMpesaCallback(payload, headers); // acknowledges, changes nothing
 
   if (request.status !== 'pending') {
@@ -315,7 +315,7 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
   * Actively queries Safaricom Daraja STK Push status via stkpushquery API
   */
 export async function queryDarajaStkStatus(paymentRequestId) {
-  const request = getPaymentRequest(paymentRequestId);
+  const request = await getPaymentRequest(paymentRequestId);
   if (!request) return null;
   if (request.status === 'success' || request.status === 'failed' || request.status === 'cancelled') {
     return request;
@@ -362,14 +362,14 @@ export async function queryDarajaStkStatus(paymentRequestId) {
 
     const qData = await qRes.json();
     if (qData.ResultCode === '0' || qData.ResultCode === 0) {
-      updatePaymentRequest(request.id, {
+      await updatePaymentRequest(request.id, {
         status: 'success',
         result_desc: qData.ResultDesc || 'The service request is processed successfully.',
         receipt_reference: request.receipt_reference || `MP${Date.now().toString(36).toUpperCase()}`
       });
     } else if (qData.ResultCode && qData.ResultCode !== '0' && qData.ResultCode !== 0) {
       const isCancelled = qData.ResultCode === '1032' || qData.ResultCode === 1032;
-      updatePaymentRequest(request.id, {
+      await updatePaymentRequest(request.id, {
         status: isCancelled ? 'cancelled' : 'failed',
         result_desc: qData.ResultDesc || `M-Pesa transaction failed with code ${qData.ResultCode}`
       });
@@ -378,6 +378,6 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     console.warn('Daraja STK query error:', err.message);
   }
 
-  return getPaymentRequest(paymentRequestId);
+  return await getPaymentRequest(paymentRequestId);
 }
 

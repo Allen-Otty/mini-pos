@@ -22,7 +22,7 @@ export async function initiateKcbPayment({ phone, account, amount, customerId, c
   const cleanPhone = phone ? String(phone).replace(/\D/g, '') : '';
   const cleanAccount = account ? String(account).trim() : '';
 
-  const request = createPaymentRequest({
+  const request = await createPaymentRequest({
     gateway: 'kcb',
     amount: numericAmount,
     phone: cleanPhone,
@@ -39,7 +39,7 @@ export async function initiateKcbPayment({ phone, account, amount, customerId, c
 
   // Assign a distinct KCB transaction reference
   const kcbRef = `KCB-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     checkout_request_id: kcbRef,
     merchant_request_id: `KCB-REQ-${request.id.slice(0, 8).toUpperCase()}`,
     result_desc: cleanPhone
@@ -72,7 +72,7 @@ export function generateKcbSignature(dataString, secretKey) {
 /**
  * Securely verifies and processes KCB Buni callback
  */
-export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
+export async function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
   const config = getInternalConfig('kcb');
 
   if (!payload || typeof payload !== 'object') {
@@ -137,7 +137,7 @@ export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
 
   // 3. Match Request
   const ref = payload.transactionReference || payload.checkoutRequestId || payload.reference || payload.checkout_request_id;
-  const request = findRequestByCheckoutId(ref) || findRequestByGatewayRef('kcb', ref);
+  const request = await findRequestByGatewayRef('kcb', ref) || await findRequestByGatewayRef('kcb', ref);
 
   if (!request) {
     console.warn(`[KCB Callback] No matching request found for ref: ${ref}`);
@@ -153,7 +153,7 @@ export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
   const isSuccess = ['SUCCESS', 'APPROVED', 'COMPLETED', 'PAID', '00'].includes(statusStr);
 
   if (!isSuccess) {
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: payload.message || payload.resultDesc || `KCB transaction ${statusStr || 'declined'}`,
       raw_callback: payload
@@ -171,7 +171,7 @@ export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
   // 5. Amount Verification (Anti-underpayment)
   const paidAmount = Number(payload.amount) || request.amount;
   if (paidAmount < request.amount) {
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `KCB underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,
       raw_callback: payload
@@ -189,7 +189,7 @@ export function verifyAndProcessKcbCallback(payload, rawBody, headers = {}) {
   // 6. Complete and record receipt reference
   const kcbReceipt = payload.kcbReference || payload.receiptNumber || `KCB-${Math.floor(100000 + Math.random() * 900000)}`;
 
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     status: 'success',
     receipt_reference: kcbReceipt,
     amount_paid: paidAmount,

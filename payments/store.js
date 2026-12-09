@@ -1,3 +1,5 @@
+import {durable,insertRecord,readRecords,patchRecord,lookupReference} from './postgres-store.js';
+import {ledgerRequest} from './ledger-claims.js';
 import crypto from 'crypto';
 
 // In-memory persistent store for active and completed payment requests
@@ -418,7 +420,7 @@ if (process.env.DEMO_MODE === '1' || process.env.DEMO_MODE === 'true') {
 /**
  * Creates a new payment request record in pending state
  */
-export function createPaymentRequest({ gateway, amount, phone = '', account = '', customerId = null, cart = [], metadata = {} }) {
+export async function createPaymentRequest({ gateway, amount, phone = '', account = '', customerId = null, cart = [], metadata = {} }) {
   const id = crypto.randomUUID();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000); // 5 minutes validity
@@ -443,6 +445,7 @@ export function createPaymentRequest({ gateway, amount, phone = '', account = ''
     expires_at: expiresAt.toISOString()
   };
 
+  if(durable()) return insertRecord(record);
   paymentRequests.set(id, record);
   return record;
 }
@@ -450,8 +453,9 @@ export function createPaymentRequest({ gateway, amount, phone = '', account = ''
 /**
  * Retrieves a payment request by ID
  */
-export function getPaymentRequest(id) {
+export async function getPaymentRequest(id) {
   if (!id) return null;
+  if(durable()) return (await readRecords({id:'eq.'+id,limit:'1'}))[0]||null;
   const req = paymentRequests.get(id);
   if (!req) return null;
 
@@ -468,7 +472,8 @@ export function getPaymentRequest(id) {
 /**
  * Updates a payment request with new status and details
  */
-export function updatePaymentRequest(id, updates) {
+export async function updatePaymentRequest(id, updates) {
+  if(durable()) return patchRecord(id,updates);
   const req = paymentRequests.get(id);
   if (!req) return null;
 
@@ -479,7 +484,8 @@ export function updatePaymentRequest(id, updates) {
 /**
  * Finds a payment request by checkout request ID or merchant request ID
  */
-export function findRequestByCheckoutId(checkoutRequestId) {
+export async function findRequestByCheckoutId(checkoutRequestId) {
+  if(durable()) return lookupReference(checkoutRequestId);
   for (const req of paymentRequests.values()) {
     if (req.checkout_request_id === checkoutRequestId || req.merchant_request_id === checkoutRequestId) {
       return req;
@@ -491,7 +497,8 @@ export function findRequestByCheckoutId(checkoutRequestId) {
 /**
  * Finds by gateway and external reference
  */
-export function findRequestByGatewayRef(gateway, ref) {
+export async function findRequestByGatewayRef(gateway, ref) {
+  if(durable()) return lookupReference(ref,gateway);
   for (const req of paymentRequests.values()) {
     if (req.gateway === gateway && (req.checkout_request_id === ref || req.merchant_request_id === ref || req.id === ref)) {
       return req;
@@ -503,7 +510,8 @@ export function findRequestByGatewayRef(gateway, ref) {
 /**
  * Returns latest payment requests
  */
-export function listRecentRequests(limit = 25, businessId = null) {
+export async function listRecentRequests(limit = 25, businessId = null) {
+  if(durable()){if(!businessId)throw Error('Missing tenant');return readRecords({business_id:'eq.'+businessId,order:'created_at.desc',limit:String(limit)});}
   return Array.from(paymentRequests.values())
     .filter(r => !businessId || r.metadata?.business_id === businessId)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
@@ -513,8 +521,9 @@ export function listRecentRequests(limit = 25, businessId = null) {
 /**
  * Lists all requests with flexible filtering by gateway, status, search query, and date range
  */
-export function listAllRequests({ gateway = 'all', status = 'all', search = '', startDate = '', endDate = '', limit = 100, businessId = null } = {}) {
-  let list = Array.from(paymentRequests.values())
+export async function listAllRequests({ gateway = 'all', status = 'all', search = '', startDate = '', endDate = '', limit = 100, businessId = null } = {}) {
+  if(durable()&&!businessId)throw Error('Missing tenant');
+  let list = (durable()?await readRecords({business_id:'eq.'+businessId,order:'created_at.desc',limit:'1000'}):Array.from(paymentRequests.values()))
     // Tenant isolation: when a businessId is given, only that business's own payments are visible.
     .filter(r => !businessId || r.metadata?.business_id === businessId)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -601,10 +610,11 @@ export function getTransactionStats(targetList = null) {
 /**
  * Explicitly links an external payment request to an internal sale receipt
  */
-export function linkPaymentToSale(paymentRequestId, receiptNo, saleId = null) {
+export async function linkPaymentToSale(paymentRequestId, receiptNo, saleId = null) {
+  if(durable()){const p=await getPaymentRequest(paymentRequestId);if(!p)return null;await ledgerRequest('rpc/reconcile_payment_ledger',{method:'POST',body:JSON.stringify({p_business:p.metadata.business_id,p_payment:paymentRequestId,p_sale:saleId})});return {...p,internal_sale_id:saleId,internal_receipt_no:receiptNo};}
   let req = paymentRequests.get(paymentRequestId);
   if (!req) {
-    req = findRequestByAnyRef(paymentRequestId);
+    req = await findRequestByAnyRef(paymentRequestId);
   }
   if (!req) return null;
 
@@ -621,7 +631,8 @@ export function linkPaymentToSale(paymentRequestId, receiptNo, saleId = null) {
 /**
  * Finds a payment request by any external or internal reference
  */
-export function findRequestByAnyRef(ref) {
+export async function findRequestByAnyRef(ref) {
+  if(durable())return lookupReference(ref);
   if (!ref) return null;
   const q = String(ref).trim().toLowerCase();
   for (const req of paymentRequests.values()) {
