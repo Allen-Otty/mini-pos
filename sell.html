@@ -371,6 +371,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="assets/js/dogo-data.js"></script>
+  <script src="assets/js/payment-attempt.js"></script>
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
@@ -922,7 +923,8 @@
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
     if (apiBase !== null) ['kcb', 'paystack', 'airtel'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = DIGITAL[k].name; $('payMethod').appendChild(o); });
-    const PENDING_KEY = 'dogo_pending_payment_v1_' + ctx.profile.id, TIMEOUT_S = 72;
+    const paymentScope = ctx.profile.id + ':' + ctx.businessId;
+    const PENDING_KEY = 'dogo_pending_payment_v2_' + paymentScope, TIMEOUT_S = 72;
 
     // Pochi la Biashara: the customer sends money to the shop's Pochi number; the cashier records the M-Pesa code from the SMS.
     const POCHI = ctx.business && ctx.business.pochi_number;
@@ -1133,8 +1135,12 @@
         if (data && data.error) return { error: /Invalid session/i.test(data.error) ? 'Your sign-in has expired. Sign out, sign in again, then retry.' : /credentials|not set up|Settings/i.test(data.error) ? 'M-Pesa is not set up for this business yet. Add your Till/Paybill in Settings.' : data.error };
         const id = data && (data.payment_request_id || data.id); return id ? { id, channel: 'supabase' } : { error: 'M-Pesa did not return a payment request.' };
       }
-      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap }) }).then(x => x.json()).catch(e => ({ error: e.message }));
+      const body = { gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap };
+      let key;
+      try { key = await window.DogoPaymentAttempt.reserve(localStorage,paymentScope,body); }
+      catch(e) { return {error:e.message}; }
+      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json', 'Idempotency-Key':key }),
+        body: JSON.stringify(body) }).then(x => x.json()).catch(e => ({ error: e.message }));
       return r.success ? { id: r.payment_request_id, channel: 'express' } : { error: r.error || 'Could not reach the payments server.' };
     }
     async function statusOf(pd) {
@@ -1154,9 +1160,10 @@
       if (st.amount != null && Math.abs(Number(st.amount) - pd.grand) > 0.01) return failPanel(`The confirmed amount (${kes(st.amount)}) does not match this sale (${kes(pd.grand)}). Reference ${ref}`);
       setWaiting(`<div class="dogo-card" style="background:var(--dogo-green-bg);box-shadow:none;"><strong style="color:var(--dogo-green);">Payment confirmed</strong><div style="font-size:13px;">Ref ${esc(ref)}. Recording sale…</div></div>`);
       const r = await recordSale({ snap: pd.snap, customerId: pd.customerId, shiftId: pd.shiftId, pay: pd.method, ref, uuid: pd.id });
-      if (r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); cart = []; endBusy(); return afterSale(); }
+      if (r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); if(pd.channel==='express') window.DogoPaymentAttempt.clear(localStorage,paymentScope); cart = []; endBusy(); return afterSale(); }
       if (r.error) { setWaiting(`<div class="dogo-card" style="background:var(--dogo-amber-bg);box-shadow:none;"><strong style="color:var(--dogo-amber);">Paid, but the sale was not recorded</strong><p style="font-size:13.5px;margin:6px 0 12px;">${esc(r.error.message)}<br>Payment reference: <strong>${esc(ref)}</strong></p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
         $('retryRec').onclick = () => finalize(pd, st); return; }
+      if(pd.channel==='express') window.DogoPaymentAttempt.clear(localStorage,paymentScope);
       cart = []; $('cust').value = ''; $('amtRecv').value = ''; endBusy(); showReceipt(r, pd.method, ref); afterSale();
     }
     function startPolling(pd) {
