@@ -37,3 +37,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/sales-pricing.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214_payment_quote.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/payment-quote.sql
+          psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261215_product_price_history.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/price-history.sql
