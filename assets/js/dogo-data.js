@@ -167,7 +167,10 @@
      instead of retrying forever. Note: the sale's date on the server is the sync
      time, because process_sale has no date parameter. */
   const Offline = (function () {
-    const k = (n, uid) => 'dogo_off_' + n + '_' + uid;
+    const k = (n, uid) => {
+      if (!barCtx || !barCtx.profile || barCtx.profile.id !== uid || !barCtx.profile.business_id) throw new Error('Offline tenant context unavailable');
+      return 'dogo_off_v2_' + n + '_' + encodeURIComponent(uid) + ':' + encodeURIComponent(barCtx.profile.business_id);
+    };
     const queue = uid => lsGet(k('sales', uid), []);
     const failed = uid => lsGet(k('failed', uid), []);
     const saveQueue = (uid, q) => lsSet(k('sales', uid), q);
@@ -192,13 +195,13 @@
       // an offline-restored page may hold an expired token: try to refresh it before giving up
       let { data: { session } } = await sb.auth.getSession();
       if (!session) { try { const r = await sb.auth.refreshSession(); session = r.data && r.data.session; } catch (e) {} }
-      if (!session) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
+      if (!session || session.user.id !== ctx.session.user.id || barCtx !== ctx) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
       syncing = true; lastError = '';
       let synced = 0, rejected = 0;
       try {
         // 0) catalogue items added/edited offline go first, so offline sales can point at them
         let pq = prodQ(uid);
-        while (pq.length) {
+        while (pq.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = pq[0];
           let error;
           if (e.op === 'insert') {
@@ -217,7 +220,7 @@
         if (!pq.length) {
         // 1) shifts opened offline must exist on the server before the sales that point at them
         let sq = shiftQ(uid);
-        while (sq.length) {
+        while (sq.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const { error } = await sb.from('shift_sessions').insert(sq[0]);
           if (error && error.code !== '23505') {            // 23505 = already there from an earlier try: fine
             lastError = isNetworkErr(error) ? 'Connection dropped - will retry.' : 'Could not sync the shift: ' + error.message;
@@ -227,7 +230,7 @@
         }
         // 2) sales
         let q = sq.length ? [] : queue(uid);
-        while (q.length) {
+        while (q.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = q[0];
           const { count } = await sb.from('sales').select('id', { count: 'exact', head: true });
           const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');

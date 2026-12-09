@@ -10,7 +10,7 @@ export async function proxyApi(request, env, send = fetch) {
   target.pathname = url.pathname;
   target.search = url.search;
   const headers = new Headers({'x-dogo-proxy-secret':env.API_PROXY_SECRET});
-  for (const name of ['authorization','content-type','accept','x-paystack-signature','x-kcb-signature','x-timestamp','x-airtel-signature']) {
+  for (const name of ['authorization','content-type','accept','x-paystack-signature','x-kcb-signature','x-buni-signature','x-signature','x-timestamp','x-airtel-signature']) {
     const value=request.headers.get(name); if(value) headers.set(name,value);
   }
   try {
