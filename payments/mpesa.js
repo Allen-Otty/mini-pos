@@ -3,7 +3,7 @@ import {
   createPaymentRequest,
   getPaymentRequest,
   updatePaymentRequest,
-  findRequestByCheckoutId,
+  findRequestByGatewayRef,
   getInternalConfig
 } from './store.js';
 
@@ -59,7 +59,8 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
     throw new Error('Please provide a valid Safaricom phone number (e.g. 0712345678).');
   }
 
-  const numericAmount = Math.max(1, Math.round(Number(amount)));
+  const numericAmount = Number(amount);
+  if (!Number.isSafeInteger(numericAmount) || numericAmount < 1) throw new Error('M-Pesa requires a positive whole-shilling amount');
   const shortcode = config.shortcode || '174379';
   const passkey = config.passkey || 'bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919';
   const timestamp = formatDarajaTimestamp();
@@ -128,7 +129,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
         });
 
         const stkData = await stkRes.json();
-        if (stkData.CheckoutRequestID) {
+        if (stkRes.ok && stkData.CheckoutRequestID) {
           await updatePaymentRequest(request.id, {
             checkout_request_id: stkData.CheckoutRequestID,
             merchant_request_id: stkData.MerchantRequestID || request.merchant_request_id,
@@ -137,7 +138,8 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
         }
       }
     } catch (err) {
-      console.warn('Daraja API network call skipped or failed, running in sandbox mode:', err.message);
+      if (process.env.NODE_ENV === 'production') throw new Error('Payment initiation uncertain; reconcile before retrying');
+      console.warn('Daraja API network call failed:', err.message);
     }
   }
 
@@ -214,15 +216,15 @@ export async function verifyAndProcessMpesaCallback(payload, headers = {}) {
     }
   }
 
-  const mpesaReceipt = metadataMap.MpesaReceiptNumber || `MP${Date.now().toString(36).toUpperCase()}`;
+  const mpesaReceipt = metadataMap.MpesaReceiptNumber;
   const amountPaid = Number(metadataMap.Amount);
   const payingPhone = metadataMap.PhoneNumber ? String(metadataMap.PhoneNumber) : request.phone;
   const transDate = metadataMap.TransactionDate ? String(metadataMap.TransactionDate) : formatDarajaTimestamp();
 
   // Security Check: Verify amount matches to prevent underpayment exploits
-  if (!Number.isFinite(amountPaid) || amountPaid !== Number(request.amount)) {
+  if (typeof mpesaReceipt !== 'string' || !mpesaReceipt.trim() || !Number.isFinite(amountPaid) || amountPaid !== Number(request.amount)) {
     await updatePaymentRequest(request.id, {
-      status: 'failed',
+      status: 'pending',
       result_desc: `Tampering detected: Paid amount KES ${amountPaid} is less than required KES ${request.amount}`,
       raw_callback: payload
     });
@@ -280,27 +282,22 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}) {
   const request = await findRequestByGatewayRef('mpesa', callback.CheckoutRequestID) || await findRequestByGatewayRef('mpesa', callback.MerchantRequestID);
   if (!request) return verifyAndProcessMpesaCallback(payload, headers); // acknowledges, changes nothing
 
-  if (request.status !== 'pending') {
+  if (request.status === 'success') {
     return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Already processed' } };
   }
 
   if (Number(callback.ResultCode) !== 0) {
-    return verifyAndProcessMpesaCallback(payload, headers); // failure/cancel claims: low risk, request still pending
+    return {verified:false,statusCode:200,response:{ResultCode:0,ResultDesc:'Awaiting provider verification'}};
   }
 
   const config = await getInternalConfig('mpesa',request.metadata?.business_id);
   if (await hasLiveMpesaCredentials(request.metadata?.business_id)) {
     const checked = await queryDarajaStkStatus(request.id);
-    if (!checked || checked.status !== 'success') {
+    if (!checked || !checked.provider_query_confirmed) {
       console.warn(`[M-Pesa Callback] Success claim for ${request.id} NOT confirmed by Safaricom - ignored`);
       return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Received, awaiting confirmation' } };
     }
-    // Confirmed by Safaricom: record the receipt from the callback but trust OUR amount.
-    const items = ((callback.CallbackMetadata && callback.CallbackMetadata.Item) || [])
-      .filter(i => i.Name !== 'Amount')
-      .concat([{ Name: 'Amount', Value: request.amount }]);
-    const trusted = { Body: { stkCallback: { ...callback, CallbackMetadata: { Item: items } } } };
-    return verifyAndProcessMpesaCallback(trusted, headers);
+    return verifyAndProcessMpesaCallback(payload, headers);
   }
 
   if (config && config.is_production) {
@@ -363,9 +360,8 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     const qData = await qRes.json();
     if (qData.ResultCode === '0' || qData.ResultCode === 0) {
       await updatePaymentRequest(request.id, {
-        status: 'success',
-        result_desc: qData.ResultDesc || 'The service request is processed successfully.',
-        receipt_reference: request.receipt_reference || `MP${Date.now().toString(36).toUpperCase()}`
+        provider_query_confirmed: true,
+        result_desc: 'Provider confirms STK success; awaiting receipt and amount'
       });
     } else if (qData.ResultCode && qData.ResultCode !== '0' && qData.ResultCode !== 0) {
       const isCancelled = qData.ResultCode === '1032' || qData.ResultCode === 1032;

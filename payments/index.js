@@ -109,6 +109,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
       return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
     }
 
+    if(gateway.toLowerCase()==='mpesa' && !Number.isSafeInteger(Number(amount))) return res.status(400).json({success:false,error:'M-Pesa requires whole shillings'});
     const durable=process.env.NODE_ENV==='production';
     const key=req.get('idempotency-key');
     if(durable){
