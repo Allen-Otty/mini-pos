@@ -1,3 +1,4 @@
+import {ledgerRequest} from './ledger-claims.js';
 import {captureQuote} from './payment-quote.js';
 import {quotePayment} from './payment-quote.js';
 import {listTenantSettings,saveTenantSettings} from './tenant-settings.js';
@@ -155,6 +156,16 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
  * GET /api/payments/status/:id
  * Polling endpoint used by the POS checkout UI
  */
+paymentRouter.post('/finalize/:id',requireSession,safe(async(req,res)=>{
+ if(process.env.NODE_ENV!=='production')return res.status(503).json({success:false,error:'Durable checkout required'});
+ const p=await getPaymentRequest(req.params.id);
+ if(!ownsPayment(req,p))return res.status(404).json({success:false,error:'Payment not found'});
+ if(p.metadata.initiated_by!==req.admin.id)return res.status(403).json({success:false,error:'Payment belongs to another cashier'});
+ try{
+ const id=await ledgerRequest('rpc/record_confirmed_payment_sale',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_payment:p.id,p_cashier:req.admin.id,p_receipt:'PAY-'+p.id,p_customer:p.customer_id||null,p_shift:req.body.shiftId||null})});
+ res.json({success:true,id});
+ }catch{res.status(409).json({success:false,error:'Payment cannot be finalized; retry recording or contact administrator'});}
+}));
 paymentRouter.get('/status/:id', requireSession, statusLimiter, safe(async (req, res) => {
   const { id } = req.params;
   let request = await getPaymentRequest(id);

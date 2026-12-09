@@ -1159,7 +1159,20 @@
       const ref = st.ref || ('REF-' + pd.id.slice(0, 8));
       if (st.amount != null && Math.abs(Number(st.amount) - pd.grand) > 0.01) return failPanel(`The confirmed amount (${kes(st.amount)}) does not match this sale (${kes(pd.grand)}). Reference ${ref}`);
       setWaiting(`<div class="dogo-card" style="background:var(--dogo-green-bg);box-shadow:none;"><strong style="color:var(--dogo-green);">Payment confirmed</strong><div style="font-size:13px;">Ref ${esc(ref)}. Recording sale…</div></div>`);
-      const r = await recordSale({ snap: pd.snap, customerId: pd.customerId, shiftId: pd.shiftId, pay: pd.method, ref, uuid: pd.id });
+      let r;
+      if(pd.channel==='express'){
+        try {
+          const response=await fetch(apiBase+'/api/payments/finalize/'+encodeURIComponent(pd.id),{method:'POST',headers:await window.DogoData.apiAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({shiftId:pd.shiftId})});
+          const result=await response.json();
+          if(!response.ok||!result.success)throw Error(result.error||'Finalization failed');
+          const {data:sale,error}=await sb.from('sales').select('id,receipt_no,total,subtotal_excl_vat,vat_total').eq('id',result.id).single();
+          if(error)throw Error('Sale recorded; retry to retrieve receipt');
+          const {data:items,error:itemError}=await sb.from('sale_items').select('*').eq('sale_id',result.id);
+          if(itemError)throw Error('Sale recorded; retry to retrieve items');
+          r={id:sale.id,receipt:sale.receipt_no,grand:sale.total,sub:sale.subtotal_excl_vat,vat:sale.vat_total,items};
+          sb.functions.invoke('etims-submit',{body:{sale_id:sale.id}}).catch(()=>{});
+        }catch(e){r={error:{message:e.message}};}
+      }else r=await recordSale({ snap: pd.snap, customerId: pd.customerId, shiftId: pd.shiftId, pay: pd.method, ref, uuid: pd.id });
       if (r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); if(pd.channel==='express') window.DogoPaymentAttempt.clear(localStorage,paymentScope); cart = []; endBusy(); return afterSale(); }
       if (r.error) { setWaiting(`<div class="dogo-card" style="background:var(--dogo-amber-bg);box-shadow:none;"><strong style="color:var(--dogo-amber);">Paid, but the sale was not recorded</strong><p style="font-size:13.5px;margin:6px 0 12px;">${esc(r.error.message)}<br>Payment reference: <strong>${esc(ref)}</strong></p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
         $('retryRec').onclick = () => finalize(pd, st); return; }

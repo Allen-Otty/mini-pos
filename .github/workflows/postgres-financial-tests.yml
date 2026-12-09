@@ -41,4 +41,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/price-history.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216_atomic_payment_sale.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/atomic-payment-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217_snapshot_finalization.sql
+          psql -v ON_ERROR_STOP=1 -c "update public.products set price=150 where code='A'"
           bash tests/sql/concurrent-reconciliation.sh
+          psql -v ON_ERROR_STOP=1 -f tests/sql/negative-finalization.sql
