@@ -26,7 +26,7 @@ export const paymentRouter = express.Router();
 // single-process dev/local server. Not a substitute for rate limiting at a real
 // production edge/CDN if this server is ever deployed publicly, but stops naive
 // brute-force/spam against payment initiation and webhook endpoints.
-paymentRouter.use(scopedRateLimit({max:600,windowMs:60000}));
+paymentRouter.use(scopedRateLimit({scope:'global',max:600,windowMs:60000}));
 
 /**
  * GET /api/payments/gateways
@@ -72,18 +72,18 @@ function ownsPayment(req, request) {
 // prompts per minute — enough for any real till, painful for harassment.
 // (The blanket per-IP limiter above stays as the outer layer.)
 const initiateLimiter = scopedRateLimit({
-  max: 10,
+  scope:'initiate', max: 10,
   windowMs: 60 * 1000,
   keyFn: (req) => (req.admin && req.admin.business_id) || clientIp(req),
   message: 'Too many payment requests. Wait a moment before retrying.'
 });
 const statusLimiter = scopedRateLimit({
-  max: 120,
+  scope:'status', max: 120,
   windowMs: 60 * 1000,
   keyFn: (req) => (req.admin && req.admin.business_id) || clientIp(req)
 });
 const callbackLimiter = scopedRateLimit({
-  max: 300,
+  scope:'callback', max: 300,
   windowMs: 60 * 1000,
   message: 'Webhook rate limit exceeded'
 });

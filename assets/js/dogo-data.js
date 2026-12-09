@@ -255,23 +255,33 @@
 
     // Thin status strip: shows when offline and how many sales are waiting to sync.
     let barCtx = null, bar = null;
+    function legacyCount(ctx) {
+      if(!ctx?.profile?.id) return 0;
+      return ['sales','shifts','products','failed','prodfailed'].reduce((n,name)=>{const rows=lsGet('dogo_off_'+name+'_'+ctx.profile.id,[]);return n+(Array.isArray(rows)?rows.length:0);},0);
+    }
+    function showRecovery(ctx) {
+      if(ctx!==barCtx || localStorage.getItem('dogo_locked')==='1') return;
+      recoverLegacy(ctx); refreshBar();
+      const count=legacyCount(ctx);
+      alert(count ? count+' legacy records remain on this device. Ownership is unverified or belongs to another business. Contact your administrator for reconciliation. No records were deleted or reassigned.' : 'No unresolved legacy records remain.');
+    }
     function refreshBar() {
       if (!barCtx) return;
       const uid = barCtx.profile.id, n = queue(uid).length, np = prodQ(uid).length, bad = failed(uid).length, off = !isOnline();
-      const sh = shiftQ(uid).length;
-      if (!off && !n && !np && !bad && !sh) { if (bar) bar.style.display = 'none'; return; }
+      const sh = shiftQ(uid).length, legacy=legacyCount(barCtx);
+      if (!off && !n && !np && !bad && !sh && !legacy) { if (bar) bar.style.display = 'none'; return; }
       if (!bar) {
         bar = document.createElement('div');
         bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;padding:9px 14px;font:600 13px system-ui,sans-serif;text-align:center;cursor:pointer;padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))';
-        bar.onclick = () => { if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
+        bar.onclick = () => { if(legacyCount(barCtx)) return showRecovery(barCtx); if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
           syncSales(barCtx).then(r => toast(r.remaining ? (lastError || (r.remaining + ' sale(s) still waiting.')) : 'All sales synced.')); };
         document.body.appendChild(bar);
       }
       bar.style.display = 'block';
       bar.style.background = off ? 'transparent' : (bad ? '#fee2e2' : '#0f172a');
-      bar.style.pointerEvents = off ? 'none' : 'auto';
+      bar.style.pointerEvents = off && !legacy ? 'none' : 'auto';
       bar.style.color = off ? '#92400e' : (bad ? '#991b1b' : '#facc15');
-      bar.textContent = off ? 'Offline mode' : ''
+      bar.textContent = legacy ? legacy+' legacy records need review — tap for recovery details.' : (off ? 'Offline mode' : '')
         + (np ? (off ? ' ' : '') + np + ' catalogue change' + (np === 1 ? '' : 's') + ' waiting to sync' + (off ? '.' : ' — tap to sync now.') : '')
         + (sh && !n ? (off ? ' ' : '') + 'Shift waiting to sync' + (off ? '.' : ' - tap to sync now.') : '')
         + (n ? (off ? ' ' : '') + n + ' sale' + (n === 1 ? '' : 's') + ' waiting to sync' + (off ? '.' : ' — tap to sync now.') : '')

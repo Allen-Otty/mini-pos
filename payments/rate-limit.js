@@ -1,3 +1,4 @@
+import { consumeShared } from './distributed-rate.js';
 // Lightweight in-process rate limiter (fixed window). Chosen over a dependency
 // so the payment server stays a zero-extra-deps deploy; this is not distributed
 // — a multi-instance deployment should swap in a shared-store limiter.
@@ -16,11 +17,18 @@ setInterval(() => {
  * `keyFn` decides what identifies the caller (IP by default, but business-scoped
  * limits can use req.admin.business_id).
  */
-export function rateLimit({ max, windowMs, keyFn, message }) {
+export function rateLimit({ max, windowMs, keyFn, message, scope }) {
   const local = new Map();
   return (req, res, next) => {
     let key;
     try { key = keyFn ? keyFn(req) : clientIp(req); } catch (e) { key = clientIp(req); }
+    if(process.env.NODE_ENV === 'production') {
+      if(!scope) return res.status(503).json({error:'Rate limiter unavailable'});
+      return consumeShared({scope,key,windowMs}).then(({count,retryAfter})=>{
+        if(count<=max) return next();
+        res.set('Retry-After',String(retryAfter));return res.status(429).json({error:message||'Too many requests'});
+      },()=>res.status(503).json({error:'Rate limiter unavailable'}));
+    }
     const bucketKey = key;
     const now = Date.now();
     for (const [k,v] of local) if(now-v.windowStart >= windowMs) local.delete(k);

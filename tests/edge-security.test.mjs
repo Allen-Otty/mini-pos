@@ -18,7 +18,7 @@ test('proxy rejects foreign origin, unknown routes and redirects',async()=>{
 });
 test('production config fails closed without leaking secret values',()=>{
  assert.throws(()=>validateProduction({NODE_ENV:'production'}),/SUPABASE_URL/);
- const env={NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test',APP_URL:'https://example.invalid',API_PROXY_SECRET:'test-secret-012345678901234567890123'};
+ const env={NODE_ENV:'production',SUPABASE_URL:'https://example.invalid',SUPABASE_ANON_KEY:'test',APP_URL:'https://example.invalid',UPSTASH_REDIS_REST_URL:'https://example.invalid',UPSTASH_REDIS_REST_TOKEN:'test',API_PROXY_SECRET:'test-secret-012345678901234567890123'};
  assert.doesNotThrow(()=>validateProduction(env));assert.throws(()=>validateProduction({...env,MPESA_ENVIRONMENT:'production'}),/MPESA_PASSKEY/);
  assert.throws(()=>validateProduction({...env,APP_URL:'http://example.invalid'}),/APP_URL/);
 });
