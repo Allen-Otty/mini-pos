@@ -80,7 +80,7 @@ create function public.sync_authorized_offline_sale(
 declare
   cashier uuid := auth.uid();
   tenant uuid := public.current_business_id();
-  authorization public.offline_pricing_grants%rowtype;
+  grant_row public.offline_pricing_grants%rowtype;
   previous public.offline_sale_submissions%rowtype;
   payload jsonb;
   sale uuid;
@@ -111,9 +111,9 @@ begin
     return previous.sale_id;
   end if;
 
-  select * into authorization from public.offline_pricing_grants
+  select * into grant_row from public.offline_pricing_grants
   where id=p_grant and business_id=tenant and cashier_id=cashier and shift_id=p_shift;
-  if not found or clock_timestamp() >= authorization.expires_at then
+  if not found or clock_timestamp() >= grant_row.expires_at then
     raise exception 'Offline pricing authorization is invalid or expired' using errcode='42501';
   end if;
   perform 1 from public.shift_sessions where id=p_shift and business_id=tenant and user_id=cashier and status='OPEN' for share;
@@ -135,8 +135,8 @@ begin
     if coalesce((to_jsonb(product)->>'track_serials')::boolean,false) then
       raise exception 'Serialized products require online checkout' using errcode='22023';
     end if;
-    if (authorization.versions->product.id::text->>'version') is null or
-       (authorization.versions->product.id::text->>'version') is distinct from (item->>'version') then
+    if (grant_row.versions->product.id::text->>'version') is null or
+       (grant_row.versions->product.id::text->>'version') is distinct from (item->>'version') then
       raise exception 'Invalid offline price version' using errcode='42501';
     end if;
     select * into strict version from public.product_price_versions
