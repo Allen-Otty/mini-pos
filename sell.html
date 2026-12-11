@@ -393,7 +393,9 @@
       const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
       const o = toMin(b.opening_time), c = toMin(b.closing_time);
       if (o === null || c === null || o === c) return true;
-      const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+      const now = toMin(new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Nairobi'
+      }).format(new Date()));
       return o < c ? (now >= o && now < c) : (now >= o || now < c);
     }
     function hoursMsg() { const b = ctx.business || {}; return 'Sales are closed. Trading hours are ' + b.opening_time + ' to ' + b.closing_time + '.'; }
@@ -409,8 +411,8 @@
       // No connection: go straight to the copy saved on this device. Weak signal: give up after 4s and use it.
       if (!OFF.isOnline() && OFF.cacheGet('sell_products', uid)) throw new Error('offline');
       [pRes, cRes, shRes] = await window.DogoData.withTimeout(Promise.all([
-        sb.from('products').select('*').order('name'),
-        sb.from('customers').select('id,name').order('name'),
+        sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'),
+        sb.from('customers').select('id,name').eq('business_id', ctx.businessId).order('name'),
         sb.from('shift_sessions').select('*').eq('business_id', ctx.businessId).order('created_at', { ascending: false }).limit(20)
       ]), OFF.cacheGet('sell_products', uid) ? 4000 : 20000);
       const netErr = [pRes, cRes, shRes].find(r => r.error && OFF.isNetworkErr(r.error));
@@ -551,21 +553,10 @@
         opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
       $('btnConfirmOpenShift').disabled = true;
 
-      // Offline (or the connection drops mid-request): keep the shift on this device and send it
-      // to the server before any of its sales. The id is fixed now, so retrying can't duplicate it.
-      const openLocally = () => {
-        if (!OFF.enqueueShift(uid, row)) { toast('This device is out of storage - the shift was NOT opened.'); return; }
-        OFF.cacheSet('sell_shifts', uid, [row].concat(OFF.cacheGet('sell_shifts', uid) || []));
-        currentShift = row; shiftSales = [];
-        closeOpenShiftModal(); renderShiftBar(); drawCart(); OFF.refreshBar();
-        toast('Offline - shift opened on this device. It will sync when you reconnect.');
-      };
-
       try {
-        if (!OFF.isOnline()) { openLocally(); return; }
+        if (!OFF.isOnline()) { toast('Connect to open a shift and authorize offline checkout.'); return; }
         const { data, error } = await sb.from('shift_sessions').insert(row).select().single();
         if (error) {
-          if (OFF.isNetworkErr(error)) { openLocally(); return; }
           toast('Could not open shift: ' + error.message);
           return;
         }
@@ -578,7 +569,7 @@
         drawCart();
         toast('Shift opened successfully with float ' + kes(floatVal));
       } catch (err) {
-        if (OFF.isNetworkErr(err)) openLocally(); else toast('Error opening shift: ' + err.message);
+        toast('Could not confirm the shift. Reconnect and refresh: ' + err.message);
       } finally {
         $('btnConfirmOpenShift').disabled = false;
       }
@@ -1084,7 +1075,7 @@
     }
     async function afterSale() {
       if (!OFF.isOnline()) { await loadShiftSales(); drawGrid(); drawCart(); renderShiftBar(); return; }   // stock already adjusted locally
-      const [r] = await Promise.all([sb.from('products').select('*').order('name'), loadShiftSales()]);
+      const [r] = await Promise.all([sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'), loadShiftSales()]);
       if (r.error) { drawGrid(); drawCart(); renderShiftBar(); return; }
       OFF.cacheSet('sell_products', uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
@@ -1099,7 +1090,7 @@
       if (busy || document.hidden || !OFF.isOnline()) return;
       if (!force && Date.now() - lastStockPull < 15000) return;
       lastStockPull = Date.now();
-      let r; try { r = await sb.from('products').select('*').order('name'); } catch (e) { return; }
+      let r; try { r = await sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'); } catch (e) { return; }
       if (!r || r.error) return;
       OFF.cacheSet('sell_products', uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);

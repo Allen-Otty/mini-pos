@@ -19,6 +19,9 @@ begin
     raise exception 'Reserved sale key was accepted';
   exception when insufficient_privilege then null;
   end;
+  if has_table_privilege(current_user,'public.sales','insert') or
+     has_table_privilege(current_user,'public.sale_items','update')
+  then raise exception 'Authenticated role can write sales directly'; end if;
   if has_function_privilege(current_user,'public.process_priced_sale(uuid,uuid,text,uuid,numeric,numeric,numeric,text,jsonb,text,uuid,text)','execute')
   then raise exception 'Authenticated role can bypass the payment boundary'; end if;
 end $$;

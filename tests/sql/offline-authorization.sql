@@ -86,6 +86,12 @@ begin
     raise exception 'Duplicate product lines passed';
   exception when invalid_parameter_value then null;
   end;
+  begin
+    perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'cash',
+      jsonb_set(items,'{0,price}','1'),290,250,40);
+    raise exception 'Client-supplied price passed';
+  exception when invalid_parameter_value then null;
+  end;
   update public.shift_sessions set status='CLOSED' where id=shift;
   begin
     perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'cash',items,290,250,40);

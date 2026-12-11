@@ -9,3 +9,13 @@ test('service worker never intercepts API, authenticated, query or unknown reque
  let intercepted=false;handlers.fetch({request:new Request(self.location.origin+path,{headers}),respondWith(){intercepted=true;}});assert.equal(intercepted,false,path);
  }
 });
+
+test('checkout and M-Pesa settings page scripts compile', () => {
+  for (const path of ['index.html', 'sell.html', 'tables.html', 'bills.html', 'settings.html']) {
+    const page = fs.readFileSync(path, 'utf8');
+    for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (!body.trim() || /\btype=["']application\/(?:ld\+)?json["']/i.test(attributes)) continue;
+      assert.doesNotThrow(() => new vm.Script(body, { filename: path }));
+    }
+  }
+});

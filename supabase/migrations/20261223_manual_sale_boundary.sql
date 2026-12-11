@@ -40,3 +40,6 @@ revoke all on function public.process_sale(uuid,uuid,text,uuid,numeric,numeric,n
   from public,anon;
 grant execute on function public.process_sale(uuid,uuid,text,uuid,numeric,numeric,numeric,text,jsonb,text,uuid,text)
   to authenticated,service_role;
+
+-- Keep application sale mutations behind the authoritative RPCs and the ledger.
+revoke insert, update, delete, truncate on public.sales, public.sale_items from public, anon, authenticated;

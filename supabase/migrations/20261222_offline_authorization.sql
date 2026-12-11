@@ -132,7 +132,11 @@ begin
     (select (value->>'product_id')::uuid from jsonb_array_elements(p_items)) order by id for update;
 
   for item in select value from jsonb_array_elements(p_items) loop
-    if coalesce(item->>'qty','') !~ '^[0-9]{1,5}$' then raise exception 'Invalid offline quantity' using errcode='22023'; end if;
+    if jsonb_typeof(item) is distinct from 'object' or item - array['product_id','qty','version'] <> '{}'::jsonb
+       or jsonb_typeof(item->'qty') is distinct from 'number' or coalesce(item->>'qty','') !~ '^[0-9]{1,5}$'
+       or jsonb_typeof(item->'version') is distinct from 'string' then
+      raise exception 'Invalid offline line' using errcode='22023';
+    end if;
     quantity := (item->>'qty')::integer;
     select * into strict product from public.products where business_id=tenant and id=(item->>'product_id')::uuid;
     if coalesce((to_jsonb(product)->>'track_serials')::boolean,false) then
@@ -159,6 +163,10 @@ begin
   net := round(net,2);
   if (p_total,p_net,p_tax) is distinct from (gross,net,tax) then
     raise exception 'Offline totals do not match authorized pricing' using errcode='22023';
+  end if;
+
+  if clock_timestamp() >= grant_row.expires_at then
+    raise exception 'Offline pricing authorization expired during synchronization' using errcode='42501';
   end if;
 
   insert into public.sales(business_id,cashier_id,customer_id,receipt_no,subtotal_excl_vat,vat_total,total,
