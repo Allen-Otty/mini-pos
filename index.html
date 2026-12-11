@@ -14510,6 +14510,7 @@ async function initiatePaymentRequest(payload) {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
       body: JSON.stringify(payload)
     });
+    if (result.data?.attempt_rejected === true) DogoPaymentAttempt.clear(localStorage, classicPaymentScope(), key);
     return result.data || { error: result.error || 'Payment initiation unavailable.' };
   } catch (error) { return { error: error.message }; }
 }

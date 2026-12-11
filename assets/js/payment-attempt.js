@@ -12,7 +12,10 @@
    storage.setItem(slot,JSON.stringify({fingerprint,key}));
    return key;
  }
- function clear(storage,scope){storage.removeItem('dogo_payment_attempt_v2_'+scope);}
+ function clear(storage,scope,key){
+   if(key && pending(storage,scope)?.key!==key) return;
+   storage.removeItem('dogo_payment_attempt_v2_'+scope);
+ }
  function pending(storage,scope){return JSON.parse(storage.getItem('dogo_payment_attempt_v2_'+scope)||'null');}
  root.DogoPaymentAttempt={reserve,clear,pending};
 })(globalThis);

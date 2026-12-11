@@ -9,3 +9,10 @@ test('PostgREST minimal inserts can return 201 without a response body', async (
   assert.deepEqual(await ledgerRequest('rpc/claim_quoted_payment', {}, env,
     async () => Response.json({ state: 'new' })), { state: 'new' });
 });
+
+test('ledger errors retain the database code and omit provider detail', async () => {
+  const env = { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'unit-test' };
+  await assert.rejects(ledgerRequest('rpc/claim_quoted_payment', {}, env, async () =>
+    Response.json({ code: 'P0001', message: 'private database detail' }, { status: 400 })
+  ), error => error.code === 'P0001' && error.message === 'Financial storage unavailable');
+});

@@ -129,40 +129,67 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
     // business_id is stamped from the verified login and overrides anything the client sent.
     const metadata = { business_id: req.admin.business_id, initiated_by: req.admin.id, shift_id: shiftId, table_id: tableId };
 
-    if (typeof gateway !== 'string' || !gateway) {
-      return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
-    }
+    const durable = process.env.NODE_ENV === 'production';
+    const key = req.get('idempotency-key');
+    const business = req.admin.business_id;
+    if (durable && !validKey(key)) return res.status(400).json({ success: false, error: 'Idempotency-Key required' });
+    const hash = fingerprint({ cashier: req.admin.id, request: req.body });
+    const existingResponse = reservation => {
+      if (reservation.state === 'complete') return res.status(reservation.response.attempt_rejected ? 400 : 200).json(reservation.response);
+      return res.status(409).json({ success: false, error: 'Payment already initiated or key conflict; reconcile before retrying' });
+    };
+    const rejectBeforeProvider = async error => {
+      const result = { success: false, attempt_rejected: true, error };
+      if (durable) {
+        const reservation = await ledgerRequest('rpc/claim_payment_initiation', {
+          method: 'POST', body: JSON.stringify({ p_business: business, p_key: key, p_hash: hash })
+        });
+        if (reservation.state !== 'new') return existingResponse(reservation);
+        await complete(business, key, result);
+      }
+      return res.status(400).json(result);
+    };
 
-    try { minorUnits(amount); } catch {
-      return res.status(400).json({ success: false, error: 'Valid payment amount is required.' });
+    if (typeof gateway !== 'string' || !['mpesa', 'kcb', 'paystack', 'airtel'].includes(gateway.toLowerCase())) {
+      return await rejectBeforeProvider('Select a supported payment gateway.');
     }
-
-    if(gateway.toLowerCase()==='mpesa' && !Number.isSafeInteger(Number(amount))) return res.status(400).json({success:false,error:'M-Pesa requires whole shillings'});
-    const durable=process.env.NODE_ENV==='production';
-    const key=req.get('idempotency-key');
-    if(durable){
+    try { minorUnits(amount); } catch { return await rejectBeforeProvider('Valid payment amount is required.'); }
+    if (gateway.toLowerCase() === 'mpesa' && !Number.isSafeInteger(Number(amount))) {
+      return await rejectBeforeProvider('M-Pesa requires whole shillings.');
+    }
+    if (durable) {
       const shiftFilters = new URLSearchParams({ select: 'id', id: 'eq.' + shiftId,
-        business_id: 'eq.' + req.admin.business_id, user_id: 'eq.' + req.admin.id, status: 'eq.OPEN' });
+        business_id: 'eq.' + business, user_id: 'eq.' + req.admin.id, status: 'eq.OPEN' });
       if (!isUuid(shiftId) || !(await ledgerRequest('shift_sessions?' + shiftFilters)).length) {
-        return res.status(400).json({ success: false, error: 'An open cashier shift is required' });
+        return await rejectBeforeProvider('An open cashier shift is required.');
       }
       if (customerId != null) {
-        const customerFilters = new URLSearchParams({ select: 'id', id: 'eq.' + customerId, business_id: 'eq.' + req.admin.business_id });
-        if (!isUuid(customerId) || !(await ledgerRequest('customers?' + customerFilters)).length) {
-          return res.status(400).json({ success: false, error: 'Customer does not belong to this business' });
+        const filters = new URLSearchParams({ select: 'id', id: 'eq.' + customerId, business_id: 'eq.' + business });
+        if (!isUuid(customerId) || !(await ledgerRequest('customers?' + filters)).length) {
+          return await rejectBeforeProvider('Customer does not belong to this business.');
         }
       }
       if (gateway.toLowerCase() === 'mpesa') {
-        const config = await tenantConfig('mpesa', req.admin.business_id).catch(() => null);
-        if (!config?.is_production) return res.status(400).json({ success: false, error: 'Configure live M-Pesa credentials before taking payment' });
-        if (!/^(?:\+?254|0)?[71]\d{8}$/.test(phone || '')) return res.status(400).json({ success: false, error: 'Invalid Safaricom number' });
+        let config;
+        try { config = await tenantConfig('mpesa', business); }
+        catch (error) {
+          if (!['Merchant gateway disabled', 'Merchant credentials unavailable'].includes(error.message)) throw error;
+        }
+        if (!config?.is_production) return await rejectBeforeProvider('Configure live M-Pesa credentials before taking payment.');
+        if (!/^(?:\+?254|0)?[71]\d{8}$/.test(phone || '')) return await rejectBeforeProvider('Invalid Safaricom number.');
       }
-      if(!validKey(key)) return res.status(400).json({success:false,error:'Idempotency-Key required'});
-      if(!['mpesa','kcb','paystack','airtel'].includes(gateway.toLowerCase())) return res.status(400).json({success:false,error:'Unsupported gateway'});
       let reservation;
-      try {reservation=await ledgerRequest('rpc/claim_quoted_payment',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_key:key,p_hash:fingerprint(req.body),p_items:cart,p_amount:amount})});} catch {return res.status(503).json({success:false,error:'Financial storage unavailable'});}
-      if(reservation.state==='complete') return res.json(reservation.response);
-      if(reservation.state!=='new') return res.status(409).json({success:false,error:'Payment already initiated or key conflict; reconcile before retrying'});
+      try {
+        reservation = await ledgerRequest('rpc/claim_quoted_payment', {
+          method: 'POST', body: JSON.stringify({ p_business: business, p_key: key, p_hash: hash, p_items: cart, p_amount: amount })
+        });
+      } catch (error) {
+        if (['P0001', '22P02', '22023', '22003'].includes(error.code)) {
+          return await rejectBeforeProvider('The cart could not be priced. Refresh the catalogue and check the amount.');
+        }
+        return res.status(503).json({ success: false, error: 'Financial storage unavailable' });
+      }
+      if (reservation.state !== 'new') return existingResponse(reservation);
     }
     if(durable) metadata.idempotency_key=key;
     let result;

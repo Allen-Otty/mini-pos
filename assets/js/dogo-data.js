@@ -478,6 +478,7 @@
     if (!response.ok || !result.success) {
       const error = new Error(result.error || 'Payment API request failed.');
       error.status = response.status;
+      error.attemptRejected = result.attempt_rejected === true;
       throw error;
     }
     return result;
@@ -491,8 +492,13 @@
     } catch (error) {
       if (error.status !== 404 && error.status !== 400) throw error;
     }
-    const result = await paymentApi('/initiate', { method: 'POST', body, key });
-    return { id: result.payment_request_id, checkoutUrl: result.authorization_url };
+    try {
+      const result = await paymentApi('/initiate', { method: 'POST', body, key });
+      return { id: result.payment_request_id, checkoutUrl: result.authorization_url };
+    } catch (error) {
+      if (error.attemptRejected) window.DogoPaymentAttempt.clear(localStorage, scope, key);
+      throw error;
+    }
   }
 
   async function retrievePaymentSale(paymentId, shiftId) {
