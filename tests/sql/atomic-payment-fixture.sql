@@ -1,0 +1,2 @@
+select public.capture_payment_quote('00000000-0000-0000-0000-000000000001','atomic-test-key','[{"product_id":"00000000-0000-0000-0000-000000000030","qty":1}]',120);
+insert into public.payment_ledger(id,business_id,gateway,amount,status,provider_reference,idempotency_key,request_hash) values ('00000000-0000-0000-0000-000000000040','00000000-0000-0000-0000-000000000001','paystack',120,'success','atomic-ref','atomic-test-key','hash');

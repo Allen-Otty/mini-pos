@@ -26,7 +26,8 @@
   /* Bulk offers: breaks = [{ qty: 3, price: 10 }] means "3 for 10". Returns the cheapest total for buying exactly
      `qty` pieces at `unit` each, mixing offers and single pieces (4 pieces at 4 each, 3 for 10 -> 14). */
   function bundleTotal(qty, unit, breaks) {
-    qty = Math.max(0, Math.floor(Number(qty) || 0)); unit = Number(unit) || 0;
+    qty = Math.max(0, Number(qty) || 0); unit = Number(unit) || 0;
+    if (!Number.isInteger(qty)) return +(qty * unit).toFixed(2);
     const tiers = (Array.isArray(breaks) ? breaks : []).map(b => ({ q: Math.floor(Number(b && b.qty)), p: Number(b && b.price) }))
       .filter(b => b.q >= 2 && b.p >= 0 && isFinite(b.p) && b.p < b.q * unit);
     if (!tiers.length || !qty) return +(qty * unit).toFixed(2);
@@ -159,15 +160,13 @@
   }
 
 
-  /* ---- Offline sales queue ---------------------------------------------
-     Sales rung up with no connection are kept on the device (per user) and sent
-     through the same process_sale RPC when the connection returns. process_sale is
-     idempotent on offline_uuid, so a retry can never record a sale twice.
-     Sales rejected by the server (e.g. insufficient stock) move to a "failed" list
-     instead of retrying forever. Note: the sale's date on the server is the sync
-     time, because process_sale has no date parameter. */
+  // Offline sales are scoped to the cashier and tenant. Their server-issued
+  // grant and exact submission are retained until acknowledged or reconciled.
   const Offline = (function () {
-    const k = (n, uid) => 'dogo_off_' + n + '_' + uid;
+    const k = (n, uid) => {
+      if (!barCtx || !barCtx.profile || barCtx.profile.id !== uid || !barCtx.profile.business_id) throw new Error('Offline tenant context unavailable');
+      return 'dogo_off_v2_' + n + '_' + encodeURIComponent(uid) + ':' + encodeURIComponent(barCtx.profile.business_id);
+    };
     const queue = uid => lsGet(k('sales', uid), []);
     const failed = uid => lsGet(k('failed', uid), []);
     const saveQueue = (uid, q) => lsSet(k('sales', uid), q);
@@ -192,13 +191,14 @@
       // an offline-restored page may hold an expired token: try to refresh it before giving up
       let { data: { session } } = await sb.auth.getSession();
       if (!session) { try { const r = await sb.auth.refreshSession(); session = r.data && r.data.session; } catch (e) {} }
-      if (!session) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
+      if (!session || session.user.id !== ctx.session.user.id || barCtx !== ctx) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
+      if (syncing) return { synced: 0, failed: 0, remaining: pendingCount() };
       syncing = true; lastError = '';
       let synced = 0, rejected = 0;
       try {
         // 0) catalogue items added/edited offline go first, so offline sales can point at them
         let pq = prodQ(uid);
-        while (pq.length) {
+        while (pq.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = pq[0];
           let error;
           if (e.op === 'insert') {
@@ -217,7 +217,7 @@
         if (!pq.length) {
         // 1) shifts opened offline must exist on the server before the sales that point at them
         let sq = shiftQ(uid);
-        while (sq.length) {
+        while (sq.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const { error } = await sb.from('shift_sessions').insert(sq[0]);
           if (error && error.code !== '23505') {            // 23505 = already there from an earlier try: fine
             lastError = isNetworkErr(error) ? 'Connection dropped - will retry.' : 'Could not sync the shift: ' + error.message;
@@ -227,19 +227,30 @@
         }
         // 2) sales
         let q = sq.length ? [] : queue(uid);
-        while (q.length) {
+        while (q.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = q[0];
-          const { count } = await sb.from('sales').select('id', { count: 'exact', head: true });
-          const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');
-          // process_sale_offline = process_sale + the time the sale was really made, so trading hours are judged on that time, not the sync time
-          const { error } = await sb.rpc('process_sale_offline', Object.assign({}, e.args, { p_receipt_no: receipt, p_sold_at: e.at ? new Date(e.at).toISOString() : null }));
+          const { data, error } = e.authorization
+            ? await sb.rpc('sync_authorized_offline_sale', e.authorization)
+            : { error: { message: 'Legacy offline sale requires manual reconciliation.' } };
           if (error) {
-            if (isNetworkErr(error) || !isOnline()) { lastError = 'Connection dropped - will retry.'; break; }
-            const f = failed(uid); f.push({ entry: e, reason: error.message, at: Date.now() }); saveFailed(uid, f);
+            if (isNetworkErr(error) || !isOnline() || ['PGRST301', 'PGRST303', '40001', '40P01', '57014'].includes(error.code)) {
+              lastError = 'Could not sync yet. Reconnect or sign in again and retry.';
+              break;
+            }
+            const f = failed(uid);
+            if (!f.some(x => x.entry.args.p_offline_uuid === e.args.p_offline_uuid)) {
+              f.push({ entry: e, reason: error.message, at: Date.now() });
+              if (!saveFailed(uid, f)) { lastError = 'Storage is full. Sale retained in the queue.'; break; }
+            }
             lastError = 'Server rejected a sale: ' + error.message;
             rejected++;
-          } else synced++;
-          q = q.slice(1); saveQueue(uid, q);
+          } else {
+            synced++;
+            sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
+          }
+          // Merge with entries added while the request was in flight.
+          q = queue(uid).filter(entry => entry.args.p_offline_uuid !== e.args.p_offline_uuid);
+          if (!saveQueue(uid, q)) { lastError = 'Could not update the queue. Retry is safe.'; break; }
         }
         }
       } catch (err) { lastError = 'Sync error: ' + (err && err.message || err); }
@@ -252,31 +263,63 @@
 
     // Thin status strip: shows when offline and how many sales are waiting to sync.
     let barCtx = null, bar = null;
+    function legacyCount(ctx) {
+      if(!ctx?.profile?.id) return 0;
+      return ['sales','shifts','products','failed','prodfailed'].reduce((n,name)=>{const rows=lsGet('dogo_off_'+name+'_'+ctx.profile.id,[]);return n+(Array.isArray(rows)?rows.length:0);},0);
+    }
+    function showRecovery(ctx) {
+      if(ctx!==barCtx || localStorage.getItem('dogo_locked')==='1') return;
+      recoverLegacy(ctx); refreshBar();
+      const count=legacyCount(ctx);
+      alert(count ? count+' legacy records remain on this device. Ownership is unverified or belongs to another business. Contact your administrator for reconciliation. No records were deleted or reassigned.' : 'No unresolved legacy records remain.');
+    }
     function refreshBar() {
       if (!barCtx) return;
       const uid = barCtx.profile.id, n = queue(uid).length, np = prodQ(uid).length, bad = failed(uid).length, off = !isOnline();
-      const sh = shiftQ(uid).length;
-      if (!off && !n && !np && !bad && !sh) { if (bar) bar.style.display = 'none'; return; }
+      const sh = shiftQ(uid).length, legacy=legacyCount(barCtx);
+      if (!off && !n && !np && !bad && !sh && !legacy) { if (bar) bar.style.display = 'none'; return; }
       if (!bar) {
         bar = document.createElement('div');
         bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;padding:9px 14px;font:600 13px system-ui,sans-serif;text-align:center;cursor:pointer;padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))';
-        bar.onclick = () => { if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
+        bar.onclick = () => { if(legacyCount(barCtx)) return showRecovery(barCtx); if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
           syncSales(barCtx).then(r => toast(r.remaining ? (lastError || (r.remaining + ' sale(s) still waiting.')) : 'All sales synced.')); };
         document.body.appendChild(bar);
       }
       bar.style.display = 'block';
       bar.style.background = off ? 'transparent' : (bad ? '#fee2e2' : '#0f172a');
-      bar.style.pointerEvents = off ? 'none' : 'auto';
+      bar.style.pointerEvents = off && !legacy ? 'none' : 'auto';
       bar.style.color = off ? '#92400e' : (bad ? '#991b1b' : '#facc15');
-      bar.textContent = off ? 'Offline mode' : ''
+      bar.textContent = legacy ? legacy+' legacy records need review — tap for recovery details.' : (off ? 'Offline mode' : '')
         + (np ? (off ? ' ' : '') + np + ' catalogue change' + (np === 1 ? '' : 's') + ' waiting to sync' + (off ? '.' : ' — tap to sync now.') : '')
         + (sh && !n ? (off ? ' ' : '') + 'Shift waiting to sync' + (off ? '.' : ' - tap to sync now.') : '')
         + (n ? (off ? ' ' : '') + n + ' sale' + (n === 1 ? '' : 's') + ' waiting to sync' + (off ? '.' : ' — tap to sync now.') : '')
         + (!off && lastError && (n || sh) ? ' ' + lastError : '')
         + (bad ? ' ' + bad + ' offline sale' + (bad === 1 ? ' was' : 's were') + ' rejected by the server (see Reports/ask Admin).' : '');
     }
+    // Never infer ownership from the currently selected business. Only recover explicitly tagged rows.
+    function recoverLegacy(ctx) {
+      const uid=ctx.profile.id, bid=ctx.profile.business_id;
+      for(const name of ['sales','shifts','products','failed','prodfailed']) {
+        const oldKey='dogo_off_'+name+'_'+uid, newKey=k(name,uid);
+        const old=lsGet(oldKey,[]);
+        if(!Array.isArray(old)||!old.length) continue;
+        const current=lsGet(newKey,[]);
+        if(!Array.isArray(current)) continue;
+        const owned=old.filter(row=>{
+          const e=row?.entry || row;
+          const owner=e?.args?.p_business_id || e?.rec?.business_id || e?.business_id;
+          return owner===bid;
+        });
+        if(!owned.length) continue;
+        // Retain the original until the new queue is durably written. Deduplicate retries.
+        const seen=new Set(current.map(x=>JSON.stringify(x)));
+        const merged=current.slice();
+        for(const row of owned){const key=JSON.stringify(row);if(!seen.has(key)){merged.push(row);seen.add(key);}}
+        if(lsSet(newKey,merged)) lsSet(oldKey,old.filter(row=>!owned.includes(row)));
+      }
+    }
     function watch(ctx) {
-      barCtx = ctx; refreshBar();
+      barCtx = ctx; recoverLegacy(ctx); refreshBar();
       window.addEventListener('online', () => { refreshBar(); syncSales(ctx); });
       window.addEventListener('offline', refreshBar);
       if (isOnline()) syncSales(ctx);
@@ -418,6 +461,58 @@
     return h;
   }
 
+  const paymentApiBase = (location.protocol === 'app:' && location.hostname === 'dogo') ||
+    (location.protocol === 'https:' && location.hostname === 'dogo-pos.app') ? 'https://dogopos.co.ke' :
+    ['https:', 'http:'].includes(location.protocol) &&
+    ['dogopos.co.ke', 'www.dogopos.co.ke', 'localhost', '127.0.0.1'].includes(location.hostname) ? '' : null;
+
+  async function paymentApi(path, { method = 'GET', body, key } = {}) {
+    if (paymentApiBase === null) throw new Error('Payment API unavailable on this origin.');
+    const headers = await apiAuthHeaders({
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(key ? { 'Idempotency-Key': key } : {})
+    });
+    const response = await fetch(paymentApiBase + '/api/payments' + path, {
+      method, headers, body: body ? JSON.stringify(body) : undefined
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      const error = new Error(result.error || 'Payment API request failed.');
+      error.status = response.status;
+      error.attemptRejected = result.attempt_rejected === true;
+      throw error;
+    }
+    return result;
+  }
+
+  async function initiatePayment(scope, body) {
+    const key = await window.DogoPaymentAttempt.reserve(localStorage, scope, body);
+    try {
+      const recovered = await paymentApi('/recover/' + encodeURIComponent(key));
+      return { id: recovered.data.id, checkoutUrl: recovered.data.authorization_url };
+    } catch (error) {
+      if (error.status !== 404 && error.status !== 400) throw error;
+    }
+    try {
+      const result = await paymentApi('/initiate', { method: 'POST', body, key });
+      return { id: result.payment_request_id, checkoutUrl: result.authorization_url };
+    } catch (error) {
+      if (error.attemptRejected) window.DogoPaymentAttempt.clear(localStorage, scope, key);
+      throw error;
+    }
+  }
+
+  async function retrievePaymentSale(paymentId, shiftId) {
+    const result = await paymentApi('/finalize/' + encodeURIComponent(paymentId), { method: 'POST', body: { shiftId } });
+    const [{ data: sale, error }, { data: items, error: itemError }] = await Promise.all([
+      sb.from('sales').select('id,receipt_no,total,subtotal_excl_vat,vat_total').eq('id', result.id).single(),
+      sb.from('sale_items').select('*').eq('sale_id', result.id)
+    ]);
+    if (error || itemError) throw new Error('Sale recorded. Retry to retrieve the receipt.');
+    sb.functions.invoke('etims-submit', { body: { sale_id: sale.id } }).catch(() => {});
+    return { id: sale.id, receipt: sale.receipt_no, grand: sale.total, sub: sale.subtotal_excl_vat, vat: sale.vat_total, items };
+  }
+
   // Tells other open tabs/windows on this device (e.g. the till) that stock or items changed, so they refresh at once.
   const notifyProductsChanged = () => { try { localStorage.setItem('dogo_products_changed', String(Date.now())); } catch (e) {} };
   /* Stock value. Uses what the stock cost you (products.cost) once buying prices exist; until at
@@ -458,5 +553,5 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(false); });
   window.addEventListener('online', () => beat(true));
 
-  window.DogoData = { withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders };
+  window.DogoData = { withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders, paymentApiBase, paymentApi, initiatePayment, retrievePaymentSale };
 })();

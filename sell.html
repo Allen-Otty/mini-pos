@@ -371,6 +371,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="assets/js/dogo-data.js"></script>
+  <script src="assets/js/payment-attempt.js"></script>
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
@@ -392,7 +393,9 @@
       const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
       const o = toMin(b.opening_time), c = toMin(b.closing_time);
       if (o === null || c === null || o === c) return true;
-      const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+      const now = toMin(new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Nairobi'
+      }).format(new Date()));
       return o < c ? (now >= o && now < c) : (now >= o || now < c);
     }
     function hoursMsg() { const b = ctx.business || {}; return 'Sales are closed. Trading hours are ' + b.opening_time + ' to ' + b.closing_time + '.'; }
@@ -408,8 +411,8 @@
       // No connection: go straight to the copy saved on this device. Weak signal: give up after 4s and use it.
       if (!OFF.isOnline() && OFF.cacheGet('sell_products', uid)) throw new Error('offline');
       [pRes, cRes, shRes] = await window.DogoData.withTimeout(Promise.all([
-        sb.from('products').select('*').order('name'),
-        sb.from('customers').select('id,name').order('name'),
+        sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'),
+        sb.from('customers').select('id,name').eq('business_id', ctx.businessId).order('name'),
         sb.from('shift_sessions').select('*').eq('business_id', ctx.businessId).order('created_at', { ascending: false }).limit(20)
       ]), OFF.cacheGet('sell_products', uid) ? 4000 : 20000);
       const netErr = [pRes, cRes, shRes].find(r => r.error && OFF.isNetworkErr(r.error));
@@ -550,33 +553,23 @@
         opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
       $('btnConfirmOpenShift').disabled = true;
 
-      // Offline (or the connection drops mid-request): keep the shift on this device and send it
-      // to the server before any of its sales. The id is fixed now, so retrying can't duplicate it.
-      const openLocally = () => {
-        if (!OFF.enqueueShift(uid, row)) { toast('This device is out of storage - the shift was NOT opened.'); return; }
-        OFF.cacheSet('sell_shifts', uid, [row].concat(OFF.cacheGet('sell_shifts', uid) || []));
-        currentShift = row; shiftSales = [];
-        closeOpenShiftModal(); renderShiftBar(); drawCart(); OFF.refreshBar();
-        toast('Offline - shift opened on this device. It will sync when you reconnect.');
-      };
-
       try {
-        if (!OFF.isOnline()) { openLocally(); return; }
+        if (!OFF.isOnline()) { toast('Connect to open a shift and authorize offline checkout.'); return; }
         const { data, error } = await sb.from('shift_sessions').insert(row).select().single();
         if (error) {
-          if (OFF.isNetworkErr(error)) { openLocally(); return; }
           toast('Could not open shift: ' + error.message);
           return;
         }
         OFF.cacheSet('sell_shifts', uid, [data].concat(OFF.cacheGet('sell_shifts', uid) || []));
         currentShift = data;
+        refreshOfflinePricing();
         shiftSales = [];
         closeOpenShiftModal();
         renderShiftBar();
         drawCart();
         toast('Shift opened successfully with float ' + kes(floatVal));
       } catch (err) {
-        if (OFF.isNetworkErr(err)) openLocally(); else toast('Error opening shift: ' + err.message);
+        toast('Could not confirm the shift. Reconnect and refresh: ' + err.message);
       } finally {
         $('btnConfirmOpenShift').disabled = false;
       }
@@ -915,15 +908,15 @@
        M-Pesa (and KCB / Paystack / Airtel when an Express API is configured) send a
        real request and record the sale only after the gateway confirms it.
     ------------------------------------------------------------------- */
-    const apiBase = (() => { const c = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-      if (c) return c.replace(/\/+$/, ''); return ['localhost', '127.0.0.1'].includes(location.hostname) ? '' : null; })();
+    const { paymentApiBase: apiBase, paymentApi, initiatePayment, retrievePaymentSale } = window.DogoData;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
     if (apiBase !== null) ['kcb', 'paystack', 'airtel'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = DIGITAL[k].name; $('payMethod').appendChild(o); });
-    const PENDING_KEY = 'dogo_pending_payment_v1_' + ctx.profile.id, TIMEOUT_S = 72;
+    const paymentScope = ctx.profile.id + ':' + ctx.businessId;
+    const PENDING_KEY = 'dogo_pending_payment_v2_' + paymentScope, TIMEOUT_S = 72;
 
     // Pochi la Biashara: the customer sends money to the shop's Pochi number; the cashier records the M-Pesa code from the SMS.
     const POCHI = ctx.business && ctx.business.pochi_number;
@@ -1011,6 +1004,27 @@
         };
       });
     }
+    let grantRefresh = null;
+    async function refreshOfflinePricing() {
+      if (!currentShift || !OFF.isOnline() || grantRefresh) return;
+      const shiftId = currentShift.id;
+      const cached = OFF.cacheGet('offline_pricing', uid);
+      const matches = cached?.shiftId === shiftId && Date.parse(cached.expiresAt) > Date.now() + 15 * 60 * 1000 &&
+        products.filter(p => !p.track_serials).every(p => sameOfflinePrice(p, cached.products[p.id]));
+      if (matches) return;
+      grantRefresh = sb.rpc('issue_offline_pricing', { p_shift: shiftId });
+      try {
+        const { data, error } = await grantRefresh;
+        if (!error && data && currentShift?.id === shiftId) OFF.cacheSet('offline_pricing', uid, data);
+      } catch (_) { /* Keep the previous grant until it expires. */ }
+      finally { grantRefresh = null; }
+    }
+    function sameOfflinePrice(product, authorized) {
+      const tiers = p => JSON.stringify((p.price_breaks || []).map(b => [Number(b.qty), Number(b.price)]));
+      return authorized && Number(product.price) === Number(authorized.price) &&
+        Number(product.vat_rate || 0) === Number(authorized.vat_rate) && tiers(product) === tiers(authorized);
+    }
+
     async function recordSale({ snap, customerId, shiftId, pay, ref, uuid }) {
       let sub = 0, vat = 0, grand = 0; const items = toLines(snap);
       items.forEach(i => { const lv = i.line_total - i.line_total / (1 + i.vat_rate); sub += i.line_total - lv; vat += lv; grand += i.line_total; });
@@ -1019,16 +1033,25 @@
         p_subtotal_excl_vat: +sub.toFixed(2), p_vat_total: +vat.toFixed(2), p_total: +grand.toFixed(2), p_offline_uuid: uuid, p_items: items,
         p_payment_method: pay, p_shift_id: shiftId, p_mpesa_receipt_no: ref || null };
       const queueIt = () => {
-        if (!OFF.enqueueSale(uid, { args, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
+        const grant = OFF.cacheGet('offline_pricing', uid);
+        if (!['cash', 'card', 'credit'].includes(pay) || grant?.shiftId !== shiftId ||
+            !(Date.parse(grant.expiresAt) > Date.now() && Date.parse(grant.issuedAt) <= Date.now()) ||
+            !snap.every(line => sameOfflinePrice({ ...line, price_breaks: line.breaks }, grant.products[line.product_id]))) {
+          return { error: { message: 'Reconnect to authorize this shift, payment method and catalogue pricing before taking payment.' } };
+        }
+        const authorization = { p_grant: grant.id, p_sale_key: uuid, p_shift: shiftId, p_customer: customerId || null,
+          p_method: pay, p_items: items.map(i => ({ product_id: i.product_id, qty: i.qty, version: grant.products[i.product_id].version })),
+          p_total: args.p_total, p_net: args.p_subtotal_excl_vat, p_tax: args.p_vat_total };
+        if (!OFF.enqueueSale(uid, { args, authorization, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
         const saved = OFF.cacheGet('sell_products', uid) || [];
         items.forEach(i => {
-          const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp) mp.stock = Number(mp.stock) - i.qty;
-          const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp) cp.stock = Number(cp.stock) - i.qty;
+          const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp && mp.stock != null) mp.stock = Number(mp.stock) - i.qty;
+          const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp && cp.stock != null) cp.stock = Number(cp.stock) - i.qty;
         });
         OFF.cacheSet('sell_products', uid, saved);
         OFF.refreshBar();
-        return { id: uuid, receipt: 'OFFLINE-' + uuid.slice(0, 6).toUpperCase(), grand, sub, vat, items, offline: true };
+        return { id: uuid, receipt: 'OFF-' + uuid, grand, sub, vat, items, offline: true };
       };
       if (!OFF.isOnline()) return queueIt();
       try {
@@ -1036,7 +1059,7 @@
         if (cErr && OFF.isNetworkErr(cErr)) return queueIt();
         const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');
         const { data, error } = await sb.rpc('process_sale', Object.assign({ p_receipt_no: receipt }, args));
-        if (error) return OFF.isNetworkErr(error) ? queueIt() : { error };
+        if (error) return { error };
         if (DIGITAL[pay]) sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
         // The database guarantees a unique receipt number (it replaces one that another device already took),
         // so show the number that was actually stored.
@@ -1047,13 +1070,12 @@
         } catch (e) { /* keep the number we sent */ }
         return { id: data, receipt: shownReceipt, grand, sub, vat, items };
       } catch (e) {
-        if (OFF.isNetworkErr(e)) return queueIt();
         return { error: e };
       }
     }
     async function afterSale() {
       if (!OFF.isOnline()) { await loadShiftSales(); drawGrid(); drawCart(); renderShiftBar(); return; }   // stock already adjusted locally
-      const [r] = await Promise.all([sb.from('products').select('*').order('name'), loadShiftSales()]);
+      const [r] = await Promise.all([sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'), loadShiftSales()]);
       if (r.error) { drawGrid(); drawCart(); renderShiftBar(); return; }
       OFF.cacheSet('sell_products', uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
@@ -1068,11 +1090,12 @@
       if (busy || document.hidden || !OFF.isOnline()) return;
       if (!force && Date.now() - lastStockPull < 15000) return;
       lastStockPull = Date.now();
-      let r; try { r = await sb.from('products').select('*').order('name'); } catch (e) { return; }
+      let r; try { r = await sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'); } catch (e) { return; }
       if (!r || r.error) return;
       OFF.cacheSet('sell_products', uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : live;
+      refreshOfflinePricing();
       cart.forEach(l => { const np = products.find(x => String(x.id) === String(l.p.id)); if (np) l.p = np; });
       drawGrid(); drawCart();
     }
@@ -1093,7 +1116,7 @@
       try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
         items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit })) }); } catch (e) { rcHtml = ''; }
       $('receiptBox').innerHTML = `<h2>Sale complete</h2><div class="dogo-muted" style="font-size:13px;margin-bottom:10px;">${esc(r.receipt)} · ${esc(new Date().toLocaleString())}</div>
-        ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, and gets its official receipt number then.</div>' : ''}
+        ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, with this receipt number.</div>' : ''}
         ${rcHtml ? rcHtml : `
         ${r.items.map(i => `<div class="dogo-list-row"><span>${esc(i.name)} × ${esc(i.qty)}</span><span>${kes(i.line_total)}</span></div>`).join('')}
         <div class="dogo-list-row"><span class="dogo-muted">VAT included</span><span>${kes(r.vat)}</span></div>
@@ -1117,31 +1140,11 @@
       }
     }
 
-    const fnError = async err => { let m = err.message || 'Payment request failed'; try { const t = await err.context.text(); const j = JSON.parse(t); m = j.error || j.message || m; } catch (_) {} return m; };
-    async function initiate(m, snap, grand, contact, customerId) {
-      if (m === 'mpesa') {
-        // Make sure the sign-in token is fresh before asking the server to send the M-Pesa prompt.
-        let token = null;
-        try {
-          let { data: { session } } = await sb.auth.getSession();
-          if (!session || (session.expires_at && session.expires_at * 1000 - Date.now() < 60000)) { const r = await sb.auth.refreshSession(); session = r.data && r.data.session; }
-          token = session && session.access_token;
-        } catch (_) {}
-        if (!token) return { error: 'Your sign-in has expired. Sign out, sign in again, then retry the M-Pesa request.' };
-        const { data, error } = await sb.functions.invoke('mpesa-stk-push', { headers: { Authorization: 'Bearer ' + token }, body: { phone: contact, amount: grand, customer_id: customerId || null, plan: null, metadata: {},
-          cart: snap.map(l => ({ id: l.product_id, code: l.code, name: l.name, price: l.price, qty: l.qty, vat: l.vat_rate, unit: l.unit })) } });
-        if (error) return { error: await fnError(error) };
-        if (data && data.error) return { error: /Invalid session/i.test(data.error) ? 'Your sign-in has expired. Sign out, sign in again, then retry.' : /credentials|not set up|Settings/i.test(data.error) ? 'M-Pesa is not set up for this business yet. Add your Till/Paybill in Settings.' : data.error };
-        const id = data && (data.payment_request_id || data.id); return id ? { id, channel: 'supabase' } : { error: 'M-Pesa did not return a payment request.' };
-      }
-      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap }) }).then(x => x.json()).catch(e => ({ error: e.message }));
-      return r.success ? { id: r.payment_request_id, channel: 'express' } : { error: r.error || 'Could not reach the payments server.' };
-    }
     async function statusOf(pd) {
-      if (pd.channel === 'express') { const r = await fetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
-      const { data: row } = await sb.from('payment_requests').select('*').eq('id', pd.id).maybeSingle();
-      return row ? { status: row.status, ref: row.mpesa_receipt || row.receipt_reference || row.checkout_request_id, desc: row.result_desc, amount: row.amount } : null;
+      try {
+        const { data } = await paymentApi('/status/' + encodeURIComponent(pd.id));
+        return { status: data.status, ref: data.receipt_reference, desc: data.result_desc, amount: data.amount };
+      } catch (_) { return null; }
     }
     const stopTimers = () => { clearInterval(pollTimer); clearInterval(tickTimer); };
     function setWaiting(html) { $('waiting').innerHTML = html; $('waiting').style.display = html ? '' : 'none'; $('payBtn').style.display = html ? 'none' : ''; }
@@ -1151,14 +1154,19 @@
       $('tryAgain').onclick = endBusy; }
 
     async function finalize(pd, st) {
-      const ref = st.ref || ('REF-' + pd.id.slice(0, 8));
-      if (st.amount != null && Math.abs(Number(st.amount) - pd.grand) > 0.01) return failPanel(`The confirmed amount (${kes(st.amount)}) does not match this sale (${kes(pd.grand)}). Reference ${ref}`);
+      const ref = st.ref || '';
       setWaiting(`<div class="dogo-card" style="background:var(--dogo-green-bg);box-shadow:none;"><strong style="color:var(--dogo-green);">Payment confirmed</strong><div style="font-size:13px;">Ref ${esc(ref)}. Recording sale…</div></div>`);
-      const r = await recordSale({ snap: pd.snap, customerId: pd.customerId, shiftId: pd.shiftId, pay: pd.method, ref, uuid: pd.id });
-      if (r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); cart = []; endBusy(); return afterSale(); }
-      if (r.error) { setWaiting(`<div class="dogo-card" style="background:var(--dogo-amber-bg);box-shadow:none;"><strong style="color:var(--dogo-amber);">Paid, but the sale was not recorded</strong><p style="font-size:13.5px;margin:6px 0 12px;">${esc(r.error.message)}<br>Payment reference: <strong>${esc(ref)}</strong></p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
-        $('retryRec').onclick = () => finalize(pd, st); return; }
-      cart = []; $('cust').value = ''; $('amtRecv').value = ''; endBusy(); showReceipt(r, pd.method, ref); afterSale();
+      let sale;
+      try {
+        if (!ref || Number(st.amount) !== pd.grand) throw new Error('Confirmed receipt or amount does not match this sale.');
+        sale = await retrievePaymentSale(pd.id, pd.shiftId);
+      } catch (error) {
+        setWaiting(`<div class="dogo-card"><strong>Payment confirmed</strong><p>${esc(error.message)}<br>Payment reference: ${esc(ref)}</p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
+        $('retryRec').onclick = () => finalize(pd, st);
+        return;
+      }
+      window.DogoPaymentAttempt.clear(localStorage, paymentScope);
+      cart = []; $('cust').value = ''; $('amtRecv').value = ''; endBusy(); showReceipt(sale, pd.method, ref); afterSale();
     }
     function startPolling(pd) {
       const left = () => Math.max(0, TIMEOUT_S - Math.floor((Date.now() - pd.startedAt) / 1000));
@@ -1171,7 +1179,10 @@
         try {
           const st = await statusOf(pd);
           if (st && st.status === 'success') { stopTimers(); await finalize(pd, st); }
-          else if (st && (st.status === 'failed' || st.status === 'cancelled')) failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
+          else if (st && (st.status === 'failed' || st.status === 'cancelled')) {
+            window.DogoPaymentAttempt.clear(localStorage, paymentScope);
+            failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
+          }
           else if (left() <= 0) failPanel('No confirmation within ' + TIMEOUT_S + ' seconds.');
         } finally { checking = false; }
       }, 2000);
@@ -1184,10 +1195,21 @@
       const snap = snapOf(cart), grand = +totalOf(cart).toFixed(2), customerId = $('cust').value || null;
       busy = true; drawCart(); $('payMethod').disabled = true;
       setWaiting('<div class="dogo-card__empty">Sending request…</div>');
-      const init = await initiate(method, snap, grand, contact, customerId);
-      if (init.error) { busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); return toast(init.error); }
-      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift.id, startedAt: Date.now() };
-      localStorage.setItem(PENDING_KEY, JSON.stringify(pd)); startPolling(pd);
+      const shiftId = currentShift.id;
+      try {
+        const { id, checkoutUrl } = await initiatePayment(paymentScope, {
+          gateway: method, amount: grand, phone: contact, email: contact.includes('@') ? contact : '',
+          account: contact, customerId, shiftId, cart: snap
+        });
+        const pd = { id: String(id), channel: 'express', method, grand, shiftId, startedAt: Date.now() };
+        localStorage.setItem(PENDING_KEY, JSON.stringify(pd));
+        if (method === 'paystack' && checkoutUrl && new URL(checkoutUrl).origin === 'https://checkout.paystack.com') {
+          window.open(checkoutUrl, '_blank', 'noopener');
+        }
+        startPolling(pd);
+      } catch (error) {
+        busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); toast(error.message);
+      }
     }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
@@ -1218,7 +1240,9 @@
         }
       }
       $('payBtn').disabled = true;
+      busy = true;
       const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
+      busy = false;
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
       if (serialPicks && !r.offline) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });
@@ -1233,10 +1257,14 @@
     drawCart();
     drawPayFields();
 
+    refreshOfflinePricing();
+
     // If the page was closed or refreshed while waiting for a customer's PIN, pick the payment back up
     try {
       const saved = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
-      if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
+      if (saved && saved.channel && saved.channel !== 'express') {
+        toast('A legacy payment is awaiting manual reconciliation.');
+      } else if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
         busy = true; $('payMethod').value = saved.method; $('payMethod').disabled = true; drawPayFields(); drawCart(); startPolling(saved);
         toast('Resumed a payment that was waiting for confirmation.');
       } else localStorage.removeItem(PENDING_KEY);

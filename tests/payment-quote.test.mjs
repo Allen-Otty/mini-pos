@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {quotePayment} from '../payments/payment-quote.js';
+test('quote rejects client amount mismatch',async()=>{const cart=[{product_id:'p',qty:2}];const request=async(path,o)=>{assert.equal(path,'rpc/quote_payment_cart');assert.equal(JSON.parse(o.body).p_business,'b');return 232};assert.equal(await quotePayment('b',cart,232,request),232);await assert.rejects(quotePayment('b',cart,2,request));});

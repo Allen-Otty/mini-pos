@@ -1,4 +1,4 @@
-const CACHE_NAME = "dogo-pos-cache-v73";
+const CACHE_NAME = "dogo-pos-cache-v75";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -24,6 +24,7 @@ const ASSETS_TO_CACHE = [
   "./assets/css/theme.css",
   "./assets/js/app-shell.js",
   "./assets/js/dogo-data.js",
+  "./assets/js/payment-attempt.js",
   "./assets/js/dogo-helper.js",
   "./assets/js/plan-catalog.js",
   "./assets/js/landing-cms.js",
@@ -69,7 +70,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("dogo-pos-cache-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -89,7 +90,10 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = req.url;
 
+  const parsed = new URL(url);
+  const allowed = ASSETS_TO_CACHE.some(p => new URL(p, self.location.href).href === parsed.href);
   if (
+    !allowed || req.headers.has("authorization") || parsed.search && parsed.origin === self.location.origin ||
     req.method !== "GET" ||
     url.includes("supabase.co") ||
     url.includes("/api/") ||
@@ -100,14 +104,14 @@ self.addEventListener("fetch", (event) => {
   }
 
   const fromCache = () =>
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
+    caches.open(CACHE_NAME).then(cache => cache.match(req)).then((hit) => {
       if (hit) return hit;
-      if (req.mode === "navigate") return caches.match("./index.html");   // last resort: open the app shell
+      if (req.mode === "navigate") return caches.open(CACHE_NAME).then(cache => cache.match("./index.html"));   // last resort: open the app shell
       return Response.error();
     });
 
   const store = (response) => {
-    if (response && (response.status === 200 || response.type === "opaque")) {
+    if (response && !response.redirected && !/no-store|private/i.test(response.headers.get("cache-control") || "") && (response.status === 200 || response.type === "opaque")) {
       const clone = response.clone();
       caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
     }
@@ -124,7 +128,7 @@ self.addEventListener("fetch", (event) => {
   const OWN_CODE = /\/assets\/.*\.(js|css)(\?|$)/i.test(url) && url.indexOf(self.location.origin) === 0;
   if (req.mode !== "navigate" && !OWN_CODE && STATIC_RE.test(url)) {
     event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then((hit) => {
+      caches.open(CACHE_NAME).then(cache => cache.match(req)).then((hit) => {
         const refresh = fetch(req, { cache: "no-store" }).then(store).catch(() => null);
         if (hit) { event.waitUntil(refresh); return hit; }
         return refresh.then((r) => r || Response.error());

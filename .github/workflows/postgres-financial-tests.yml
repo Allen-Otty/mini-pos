@@ -1,0 +1,60 @@
+name: Isolated PostgreSQL financial tests
+on:
+  push:
+    branches: ['production-readiness/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: dogo_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: dogo_test
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/financial-fixture.sql
+          for f in supabase/migrations/20261209_payment_ledger_foundation.sql supabase/migrations/20261210_payment_initiation_claims.sql supabase/migrations/20261211_durable_payment_records.sql supabase/migrations/20261212_tenant_gateway_admin.sql; do
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
+          bash tests/sql/concurrent-claims.sh
+          psql -v ON_ERROR_STOP=1 -f tests/sql/reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/sales-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261213_authoritative_sales.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/sales-pricing.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214_payment_quote.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/payment-quote.sql
+          psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261215_product_price_history.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/price-history.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216_atomic_payment_sale.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/atomic-payment-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217_snapshot_finalization.sql
+          psql -v ON_ERROR_STOP=1 -c "update public.products set price=150 where code='A'"
+          bash tests/sql/concurrent-reconciliation.sh
+          psql -v ON_ERROR_STOP=1 -f tests/sql/negative-finalization.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218_quoted_claim_reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/quoted-claim.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219_strict_confirmation.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/strict-confirmation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220_recovery_refunds.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/recovery-refunds.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221_historical_quote.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/historical-quote.sql
+          psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261222_offline_authorization.sql
+          psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261223_manual_sale_boundary.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/offline-authorization.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/manual-sale-boundary.sql
+          bash tests/sql/concurrent-offline-sales.sh

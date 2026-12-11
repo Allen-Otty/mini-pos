@@ -64,7 +64,7 @@ async function authorize(req, res, next, adminOnly) {
     // 2. Look up the profile row for this user (RLS-protected; we pass the caller's
     //    own token so this can only ever return their own row).
     const profileResp = await fetch(
-      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,role,business_id,full_name`,
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,role,business_id,full_name,active`,
       {
         headers: {
           apikey: SUPABASE_ANON_KEY,
@@ -80,9 +80,10 @@ async function authorize(req, res, next, adminOnly) {
     const rows = await profileResp.json();
     const profile = Array.isArray(rows) ? rows[0] : null;
 
-    if (!profile) {
+    if (!profile || profile.id !== user.id || !profile.business_id) {
       return res.status(403).json({ success: false, error: 'No business account is linked to this login.' });
     }
+    if (profile.active === false) return res.status(403).json({ success: false, error: 'This account is inactive.' });
     if (adminOnly && profile.role !== 'admin') {
       return res.status(403).json({ success: false, error: 'Admin access required for this action.' });
     }

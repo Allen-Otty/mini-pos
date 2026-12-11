@@ -12,7 +12,7 @@ import {
  * Initiates a Paystack checkout or charge request
  */
 export async function initiatePaystackPayment({ email, phone, amount, customerId, cart, metadata = {} }) {
-  const config = getInternalConfig('paystack');
+  const config = await getInternalConfig('paystack',metadata.business_id);
   const numericAmount = Math.max(1, Number(amount));
   const customerEmail = email && email.includes('@') ? email : `customer-${Date.now()}@dogopos.app`;
 
@@ -21,7 +21,7 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
     throw new Error('Paystack is not configured. Save your Paystack Secret Key in Settings > Integrations first.');
   }
 
-  const request = createPaymentRequest({
+  const request = await createPaymentRequest({
     gateway: 'paystack',
     amount: numericAmount,
     phone: phone || '',
@@ -63,7 +63,7 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
       accessCode = psData.data.access_code;
       paystackRef = psData.data.reference;
     } else {
-      updatePaymentRequest(request.id, {
+      await updatePaymentRequest(request.id, {
         status: 'failed',
         result_desc: `Paystack initialize failed: ${psData.message || 'unknown error'}`
       });
@@ -71,16 +71,17 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
     }
   } catch (err) {
     if (err.message && err.message.startsWith('Paystack initialize failed')) throw err;
-    updatePaymentRequest(request.id, {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Paystack unreachable: ${err.message}`
     });
     throw new Error(`Could not reach Paystack: ${err.message}`);
   }
 
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     checkout_request_id: paystackRef,
     merchant_request_id: paystackRef,
+    authorization_url: authorizationUrl,
     result_desc: 'Paystack checkout page opened. Waiting for customer completion.'
   });
 
@@ -102,9 +103,9 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
  * authoritative confirmation used by /status - the webhook is a convenience, not the source of truth.
  */
 export async function verifyPaystackPayment(paymentRequestId) {
-  const config = getInternalConfig('paystack');
+  const config = await getInternalConfig('paystack',request.metadata?.business_id);
   const secretKey = config.secret_key;
-  const request = getPaymentRequest(paymentRequestId);
+  const request = await getPaymentRequest(paymentRequestId);
   if (!request || !request.checkout_request_id) return request || null;
   if (!secretKey) return request; // cannot verify without a key; leave status untouched
 
@@ -117,14 +118,14 @@ export async function verifyPaystackPayment(paymentRequestId) {
       const tx = data.data;
       if (tx.status === 'success') {
         const paidAmount = Number(tx.amount) / 100;
-        if (paidAmount + 0.01 < request.amount) {
-          updatePaymentRequest(request.id, {
+        if (tx.currency !== 'KES' || !Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
+          await updatePaymentRequest(request.id, {
             status: 'failed',
             result_desc: `Paystack underpayment: paid KES ${paidAmount.toFixed(2)}, expected KES ${request.amount}`,
             raw_callback: tx
           });
         } else if (request.status === 'pending') {
-          updatePaymentRequest(request.id, {
+          await updatePaymentRequest(request.id, {
             status: 'success',
             receipt_reference: tx.reference,
             amount_paid: paidAmount,
@@ -133,7 +134,7 @@ export async function verifyPaystackPayment(paymentRequestId) {
           });
         }
       } else if (['failed', 'abandoned', 'reversed'].includes(tx.status) && request.status === 'pending') {
-        updatePaymentRequest(request.id, {
+        await updatePaymentRequest(request.id, {
           status: tx.status === 'failed' ? 'failed' : 'pending', // abandoned stays pending (customer may still pay)
           result_desc: `Paystack reports ${tx.status}.`
         });
@@ -142,14 +143,18 @@ export async function verifyPaystackPayment(paymentRequestId) {
   } catch (err) {
     console.warn('[Paystack verify] network error:', err.message);
   }
-  return getPaymentRequest(paymentRequestId);
+  return await getPaymentRequest(paymentRequestId);
 }
 
 /**
  * Verifies Paystack Webhook with HMAC-SHA512 against raw payload
  */
-export function verifyAndProcessPaystackCallback(payload, rawBody, headers = {}) {
-  const config = getInternalConfig('paystack');
+export async function verifyAndProcessPaystackCallback(payload, rawBody, headers = {}) {
+  if(!payload||typeof payload!=='object')return {verified:false,statusCode:400,response:{message:'Invalid payload'}};
+  const reference = payload.data?.reference;
+  const request = await findRequestByGatewayRef('paystack', reference);
+  if(!request)return {verified:false,statusCode:404,response:{message:'Unknown payment'}};
+  const config = await getInternalConfig('paystack',request.metadata?.business_id);
   const signature = headers['x-paystack-signature'];
   const secretKey = config.secret_key; // resolved centrally in store.js — never falls back to a hardcoded value
 
@@ -192,8 +197,8 @@ export function verifyAndProcessPaystackCallback(payload, rawBody, headers = {})
     return { verified: true, statusCode: 200, response: { message: `Ignored event: ${event}` } };
   }
 
-  const reference = data.reference;
-  const request = findRequestByCheckoutId(reference) || findRequestByGatewayRef('paystack', reference);
+
+
 
   if (!request) {
     console.warn(`[Paystack Webhook] No matching transaction for ref: ${reference}`);
@@ -201,9 +206,9 @@ export function verifyAndProcessPaystackCallback(payload, rawBody, headers = {})
   }
 
   // Amount verification: Paystack returns amounts in 100x (subunits/cents)
-  const paidAmount = Number(data.amount) / 100 || request.amount;
-  if (paidAmount < request.amount) {
-    updatePaymentRequest(request.id, {
+  const paidAmount = Number(data.amount) / 100;
+  if (data.currency !== 'KES' || !Number.isFinite(paidAmount) || paidAmount !== Number(request.amount)) {
+    await updatePaymentRequest(request.id, {
       status: 'failed',
       result_desc: `Paystack underpayment: received KES ${paidAmount}, expected KES ${request.amount}`,
       raw_callback: payload
@@ -213,7 +218,7 @@ export function verifyAndProcessPaystackCallback(payload, rawBody, headers = {})
 
   const receiptRef = data.reference || `PSTK-${data.id || Math.floor(100000 + Math.random() * 900000)}`;
 
-  updatePaymentRequest(request.id, {
+  await updatePaymentRequest(request.id, {
     status: 'success',
     receipt_reference: receiptRef,
     amount_paid: paidAmount,

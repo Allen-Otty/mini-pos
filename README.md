@@ -10,6 +10,16 @@ A multi-business point-of-sale web app: cloud sync, role-based Admin/Teller acco
 
 ---
 
+## Production-readiness branch
+
+The production-readiness branch uses one payment ledger for retail checkout, restaurant tables, kitchen bills, and the classic till. M-Pesa status and merchant settings use the same authenticated API. The ledger finalizes confirmed sales and stock deductions in a single database transaction.
+
+- Set `DOGO_MERCHANT_CONFIG_KEY` to a persistent 32-byte key encoded as 64 hexadecimal characters before saving merchant credentials through Settings. Keep the key alongside the server's other secrets and retain it across releases. Existing server-provisioned entries in `DOGO_MERCHANT_CREDENTIALS` still work when the tenant gateway is enabled. Admins can verify sandbox credentials in Settings. Live checkout requires live credentials.
+- Daraja must reach the HTTPS origin in `APP_URL` at `/api/payments/callbacks/mpesa`, including the callback query string. The callback proof uses `API_PROXY_SECRET`. Keep this secret stable while STK transactions are pending. Reconcile outstanding legacy requests against the merchant statement before switching checkout traffic.
+- Open the cashier's shift online to cache its pricing authorization. The till accepts cash offline, and the retail till also supports card-terminal and customer-credit sales. Authorizations expire after 24 hours or at the end of authorized trading hours, whichever comes first. Reconnect before expiry to sync. Serialized items, digital payment prompts, and settlement of shared restaurant orders require connectivity.
+- An offline sale uses the authorized price, VAT and bundle tiers. Its receipt number is stable across synchronization. The server records the sale when it synchronizes. Expired or rejected sales and legacy device queues require reconciliation. Review them before closing the drawer or clearing browser storage.
+- CI runs Node build and security checks plus financial tests against an isolated PostgreSQL service. Live Daraja acceptance requires a configured merchant and a controlled end-to-end verification.
+
 ## 1. What's confirmed working (frontend + backend both wired, verified by reading the real code)
 
 - **Multi-tenant auth**: Sign Up (single-step, pre-confirmed account — no email OTP) → Create Business, Sign In (with show/hide password toggle, confirm-password, password rules), Admin/Teller roles — via `create-business`, `create-teller`, `secure-login` edge functions

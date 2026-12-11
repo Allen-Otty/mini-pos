@@ -6,10 +6,16 @@ services:
     runtime: node
     plan: free          # upgrade to "starter" or higher for production traffic
     region: frankfurt   # closest free region to Kenya with good Daraja latency
-    buildCommand: npm install
+    buildCommand: npm ci && npm run build
     startCommand: node server.js
-    healthCheckPath: /api/payments/gateways
+    healthCheckPath: /healthz
     envVars:
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: API_PROXY_SECRET
+        sync: false
       - key: NODE_ENV
         value: production
       - key: SUPABASE_URL

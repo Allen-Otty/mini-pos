@@ -958,20 +958,11 @@
       toast('Sandbox (testing) mode selected. Enter your Till or Paybill number and your Daraja test keys.');
     };
 
-    // Calls the mpesa-settings edge function and unwraps its error message.
-    const mpesaCall = async (body) => {
-      const { data, error } = await sb.functions.invoke('mpesa-settings', { body });
-      if (error) {
-        let msg = error.message || 'Request failed';
-        try {
-          if (error.context && typeof error.context.text === 'function') {
-            const j = JSON.parse(await error.context.text());
-            if (j && j.error) msg = j.error;
-          }
-        } catch (_) {}
-        return { error: msg };
-      }
-      return data || {};
+    const mpesaCall = async body => {
+      try {
+        return await window.DogoData.paymentApi('/config/mpesa',
+          body.action === 'status' ? {} : { method: 'POST', body });
+      } catch (error) { return { error: error.message }; }
     };
 
     // Shows what is REALLY saved in the database for this business (not what this browser remembers).
