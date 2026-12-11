@@ -571,6 +571,7 @@
         }
         OFF.cacheSet('sell_shifts', uid, [data].concat(OFF.cacheGet('sell_shifts', uid) || []));
         currentShift = data;
+        refreshOfflinePricing();
         shiftSales = [];
         closeOpenShiftModal();
         renderShiftBar();
@@ -1012,6 +1013,27 @@
         };
       });
     }
+    let grantRefresh = null;
+    async function refreshOfflinePricing() {
+      if (!currentShift || !OFF.isOnline() || grantRefresh) return;
+      const shiftId = currentShift.id;
+      const cached = OFF.cacheGet('offline_pricing', uid);
+      const matches = cached?.shiftId === shiftId && Date.parse(cached.expiresAt) > Date.now() + 15 * 60 * 1000 &&
+        products.filter(p => !p.track_serials).every(p => sameOfflinePrice(p, cached.products[p.id]));
+      if (matches) return;
+      grantRefresh = sb.rpc('issue_offline_pricing', { p_shift: shiftId });
+      try {
+        const { data, error } = await grantRefresh;
+        if (!error && data && currentShift?.id === shiftId) OFF.cacheSet('offline_pricing', uid, data);
+      } catch (_) { /* Keep the previous grant until it expires. */ }
+      finally { grantRefresh = null; }
+    }
+    function sameOfflinePrice(product, authorized) {
+      const tiers = p => JSON.stringify((p.price_breaks || []).map(b => [Number(b.qty), Number(b.price)]));
+      return authorized && Number(product.price) === Number(authorized.price) &&
+        Number(product.vat_rate || 0) === Number(authorized.vat_rate) && tiers(product) === tiers(authorized);
+    }
+
     async function recordSale({ snap, customerId, shiftId, pay, ref, uuid }) {
       let sub = 0, vat = 0, grand = 0; const items = toLines(snap);
       items.forEach(i => { const lv = i.line_total - i.line_total / (1 + i.vat_rate); sub += i.line_total - lv; vat += lv; grand += i.line_total; });
@@ -1020,24 +1042,33 @@
         p_subtotal_excl_vat: +sub.toFixed(2), p_vat_total: +vat.toFixed(2), p_total: +grand.toFixed(2), p_offline_uuid: uuid, p_items: items,
         p_payment_method: pay, p_shift_id: shiftId, p_mpesa_receipt_no: ref || null };
       const queueIt = () => {
-        if (!OFF.enqueueSale(uid, { args, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
+        const grant = OFF.cacheGet('offline_pricing', uid);
+        if (!['cash', 'card', 'credit'].includes(pay) || grant?.shiftId !== shiftId ||
+            !(Date.parse(grant.expiresAt) > Date.now() && Date.parse(grant.issuedAt) <= Date.now()) ||
+            !snap.every(line => sameOfflinePrice({ ...line, price_breaks: line.breaks }, grant.products[line.product_id]))) {
+          return { error: { message: 'Reconnect to authorize this shift, payment method and catalogue pricing before taking payment.' } };
+        }
+        const authorization = { p_grant: grant.id, p_sale_key: uuid, p_shift: shiftId, p_customer: customerId || null,
+          p_method: pay, p_items: items.map(i => ({ product_id: i.product_id, qty: i.qty, version: grant.products[i.product_id].version })),
+          p_total: args.p_total, p_net: args.p_subtotal_excl_vat, p_tax: args.p_vat_total };
+        if (!OFF.enqueueSale(uid, { args, authorization, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
         const saved = OFF.cacheGet('sell_products', uid) || [];
         items.forEach(i => {
-          const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp) mp.stock = Number(mp.stock) - i.qty;
-          const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp) cp.stock = Number(cp.stock) - i.qty;
+          const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp && mp.stock != null) mp.stock = Number(mp.stock) - i.qty;
+          const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp && cp.stock != null) cp.stock = Number(cp.stock) - i.qty;
         });
         OFF.cacheSet('sell_products', uid, saved);
         OFF.refreshBar();
-        return { id: uuid, receipt: 'OFFLINE-' + uuid.slice(0, 6).toUpperCase(), grand, sub, vat, items, offline: true };
+        return { id: uuid, receipt: 'OFF-' + uuid, grand, sub, vat, items, offline: true };
       };
-      if (!OFF.isOnline()) return {error:{message:'Pilot mode requires an online connection; sale not recorded.'}};
+      if (!OFF.isOnline()) return queueIt();
       try {
         const { count, error: cErr } = await sb.from('sales').select('id', { count: 'exact', head: true });
         if (cErr && OFF.isNetworkErr(cErr)) return queueIt();
         const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');
         const { data, error } = await sb.rpc('process_sale', Object.assign({ p_receipt_no: receipt }, args));
-        if (error) return OFF.isNetworkErr(error) ? queueIt() : { error };
+        if (error) return { error };
         if (DIGITAL[pay]) sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
         // The database guarantees a unique receipt number (it replaces one that another device already took),
         // so show the number that was actually stored.
@@ -1048,7 +1079,6 @@
         } catch (e) { /* keep the number we sent */ }
         return { id: data, receipt: shownReceipt, grand, sub, vat, items };
       } catch (e) {
-        if (OFF.isNetworkErr(e)) return queueIt();
         return { error: e };
       }
     }
@@ -1074,6 +1104,7 @@
       OFF.cacheSet('sell_products', uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : live;
+      refreshOfflinePricing();
       cart.forEach(l => { const np = products.find(x => String(x.id) === String(l.p.id)); if (np) l.p = np; });
       drawGrid(); drawCart();
     }
@@ -1094,7 +1125,7 @@
       try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
         items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit })) }); } catch (e) { rcHtml = ''; }
       $('receiptBox').innerHTML = `<h2>Sale complete</h2><div class="dogo-muted" style="font-size:13px;margin-bottom:10px;">${esc(r.receipt)} · ${esc(new Date().toLocaleString())}</div>
-        ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, and gets its official receipt number then.</div>' : ''}
+        ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, with this receipt number.</div>' : ''}
         ${rcHtml ? rcHtml : `
         ${r.items.map(i => `<div class="dogo-list-row"><span>${esc(i.name)} × ${esc(i.qty)}</span><span>${kes(i.line_total)}</span></div>`).join('')}
         <div class="dogo-list-row"><span class="dogo-muted">VAT included</span><span>${kes(r.vat)}</span></div>
@@ -1201,7 +1232,6 @@
       if (!tradingOpen()) { toast(hoursMsg()); return; }
       if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
       if (!cart.length || busy) return;
-      if (!OFF.isOnline()) return toast('Pilot mode: reconnect before accepting payment.');
       const method = $('payMethod').value;
       let serialPicks = null;
       if (cart.some(l => l.p.track_serials)) {
@@ -1227,7 +1257,9 @@
         }
       }
       $('payBtn').disabled = true;
+      busy = true;
       const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
+      busy = false;
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
       if (serialPicks && !r.offline) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });
@@ -1241,6 +1273,8 @@
     drawGrid();
     drawCart();
     drawPayFields();
+
+    refreshOfflinePricing();
 
     // If the page was closed or refreshed while waiting for a customer's PIN, pick the payment back up
     try {

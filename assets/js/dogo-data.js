@@ -159,13 +159,8 @@
   }
 
 
-  /* ---- Offline sales queue ---------------------------------------------
-     Sales rung up with no connection are kept on the device (per user) and sent
-     through the same process_sale RPC when the connection returns. process_sale is
-     idempotent on offline_uuid, so a retry can never record a sale twice.
-     Sales rejected by the server (e.g. insufficient stock) move to a "failed" list
-     instead of retrying forever. Note: the sale's date on the server is the sync
-     time, because process_sale has no date parameter. */
+  // Offline sales are scoped to the cashier and tenant. Their server-issued
+  // grant and exact submission are retained until acknowledged or reconciled.
   const Offline = (function () {
     const k = (n, uid) => {
       if (!barCtx || !barCtx.profile || barCtx.profile.id !== uid || !barCtx.profile.business_id) throw new Error('Offline tenant context unavailable');
@@ -196,6 +191,7 @@
       let { data: { session } } = await sb.auth.getSession();
       if (!session) { try { const r = await sb.auth.refreshSession(); session = r.data && r.data.session; } catch (e) {} }
       if (!session || session.user.id !== ctx.session.user.id || barCtx !== ctx) { lastError = 'Sign in again (while online) to sync.'; refreshBar(); return { synced: 0, failed: 0, remaining: pendingCount() }; }
+      if (syncing) return { synced: 0, failed: 0, remaining: pendingCount() };
       syncing = true; lastError = '';
       let synced = 0, rejected = 0;
       try {
@@ -232,17 +228,28 @@
         let q = sq.length ? [] : queue(uid);
         while (q.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = q[0];
-          const { count } = await sb.from('sales').select('id', { count: 'exact', head: true });
-          const receipt = 'RC-' + String((count || 0) + 1).padStart(4, '0');
-          // process_sale_offline = process_sale + the time the sale was really made, so trading hours are judged on that time, not the sync time
-          const { error } = await sb.rpc('process_sale_offline', Object.assign({}, e.args, { p_receipt_no: receipt, p_sold_at: e.at ? new Date(e.at).toISOString() : null }));
+          const { data, error } = e.authorization
+            ? await sb.rpc('sync_authorized_offline_sale', e.authorization)
+            : { error: { message: 'Legacy offline sale requires manual reconciliation.' } };
           if (error) {
-            if (isNetworkErr(error) || !isOnline()) { lastError = 'Connection dropped - will retry.'; break; }
-            const f = failed(uid); f.push({ entry: e, reason: error.message, at: Date.now() }); saveFailed(uid, f);
+            if (isNetworkErr(error) || !isOnline() || ['PGRST301', 'PGRST303', '40001', '40P01', '57014'].includes(error.code)) {
+              lastError = 'Could not sync yet. Reconnect or sign in again and retry.';
+              break;
+            }
+            const f = failed(uid);
+            if (!f.some(x => x.entry.args.p_offline_uuid === e.args.p_offline_uuid)) {
+              f.push({ entry: e, reason: error.message, at: Date.now() });
+              if (!saveFailed(uid, f)) { lastError = 'Storage is full. Sale retained in the queue.'; break; }
+            }
             lastError = 'Server rejected a sale: ' + error.message;
             rejected++;
-          } else synced++;
-          q = q.slice(1); saveQueue(uid, q);
+          } else {
+            synced++;
+            sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
+          }
+          // Merge with entries added while the request was in flight.
+          q = queue(uid).filter(entry => entry.args.p_offline_uuid !== e.args.p_offline_uuid);
+          if (!saveQueue(uid, q)) { lastError = 'Could not update the queue. Retry is safe.'; break; }
         }
         }
       } catch (err) { lastError = 'Sync error: ' + (err && err.message || err); }
