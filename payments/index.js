@@ -1,3 +1,5 @@
+import { darajaToken, publicMpesaSettings, saveMpesaSettings } from './mpesa-settings.js';
+import { tenantConfig } from './tenant-config.js';
 import {ledgerRequest,fingerprint} from './ledger-claims.js';
 import {captureQuote} from './payment-quote.js';
 import {quotePayment} from './payment-quote.js';
@@ -27,6 +29,7 @@ import { rateLimit as scopedRateLimit, clientIp } from './rate-limit.js';
 import { requireBusinessAdmin, requireSession } from './auth.js';
 
 export const paymentRouter = express.Router();
+const isUuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 const safe=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 
 // Minimal in-memory sliding-window rate limiter — no extra dependency needed for a
@@ -50,6 +53,31 @@ paymentRouter.get('/gateways', requireSession, safe(async (req, res) => {
 paymentRouter.get('/config', requireSession, safe(async (req, res) => {
   const statuses = process.env.NODE_ENV==='production' ? await listTenantSettings(req.admin.business_id) : getAllGatewayStatuses();
   res.json({ success: true, configs: statuses });
+}));
+
+paymentRouter.get('/config/mpesa', requireBusinessAdmin, safe(async (req, res) => {
+  const configuration = await tenantConfig('mpesa', req.admin.business_id).catch(error => {
+    if (['Merchant gateway disabled', 'Merchant credentials unavailable'].includes(error.message)) return null;
+    throw error;
+  });
+  res.json({ success: true, data: configuration ? publicMpesaSettings(configuration) : null });
+}));
+
+paymentRouter.post('/config/mpesa', requireBusinessAdmin, safe(async (req, res) => {
+  try {
+    if (req.body.action === 'test') {
+      await darajaToken(await tenantConfig('mpesa', req.admin.business_id));
+      return res.json({ success: true, message: 'Safaricom accepted the configured credentials.' });
+    }
+    if (!['save', 'remove'].includes(req.body.action)) return res.status(400).json({ success: false, error: 'Invalid settings action' });
+    const data = await saveMpesaSettings(req.admin.business_id, req.body);
+    res.json({ success: true, data });
+  } catch (error) {
+    const messages = ['Invalid M-Pesa settings', 'Safaricom rejected these credentials', 'Merchant gateway disabled', 'Merchant credentials unavailable'];
+    res.status(messages.includes(error.message) ? 400 : 503).json({
+      success: false, error: messages.includes(error.message) ? error.message : 'M-Pesa settings are temporarily unavailable'
+    });
+  }
 }));
 
 /**
@@ -97,9 +125,9 @@ const callbackLimiter = scopedRateLimit({
 
 paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req, res) => {
   try {
-    const { gateway, phone, account, email, amount, customerId, cart } = req.body;
+    const { gateway, phone, account, email, amount, customerId, cart, shiftId, tableId } = req.body;
     // business_id is stamped from the verified login and overrides anything the client sent.
-    const metadata = { ...(req.body.metadata || {}), business_id: req.admin.business_id, initiated_by: req.admin.id };
+    const metadata = { business_id: req.admin.business_id, initiated_by: req.admin.id, shift_id: shiftId, table_id: tableId };
 
     if (typeof gateway !== 'string' || !gateway) {
       return res.status(400).json({ success: false, error: 'Payment gateway is required (mpesa, kcb, paystack, airtel).' });
@@ -113,6 +141,22 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
     const durable=process.env.NODE_ENV==='production';
     const key=req.get('idempotency-key');
     if(durable){
+      const shiftFilters = new URLSearchParams({ select: 'id', id: 'eq.' + shiftId,
+        business_id: 'eq.' + req.admin.business_id, user_id: 'eq.' + req.admin.id, status: 'eq.OPEN' });
+      if (!isUuid(shiftId) || !(await ledgerRequest('shift_sessions?' + shiftFilters)).length) {
+        return res.status(400).json({ success: false, error: 'An open cashier shift is required' });
+      }
+      if (customerId != null) {
+        const customerFilters = new URLSearchParams({ select: 'id', id: 'eq.' + customerId, business_id: 'eq.' + req.admin.business_id });
+        if (!isUuid(customerId) || !(await ledgerRequest('customers?' + customerFilters)).length) {
+          return res.status(400).json({ success: false, error: 'Customer does not belong to this business' });
+        }
+      }
+      if (gateway.toLowerCase() === 'mpesa') {
+        const config = await tenantConfig('mpesa', req.admin.business_id).catch(() => null);
+        if (!config?.is_production) return res.status(400).json({ success: false, error: 'Configure live M-Pesa credentials before taking payment' });
+        if (!/^(?:\+?254|0)?[71]\d{8}$/.test(phone || '')) return res.status(400).json({ success: false, error: 'Invalid Safaricom number' });
+      }
       if(!validKey(key)) return res.status(400).json({success:false,error:'Idempotency-Key required'});
       if(!['mpesa','kcb','paystack','airtel'].includes(gateway.toLowerCase())) return res.status(400).json({success:false,error:'Unsupported gateway'});
       let reservation;
@@ -161,8 +205,10 @@ paymentRouter.post('/finalize/:id',requireSession,safe(async(req,res)=>{
  const p=await getPaymentRequest(req.params.id);
  if(!ownsPayment(req,p))return res.status(404).json({success:false,error:'Payment not found'});
  if(p.metadata.initiated_by!==req.admin.id)return res.status(403).json({success:false,error:'Payment belongs to another cashier'});
+ const shiftId=p.metadata.shift_id || req.body.shiftId;
+ if(!isUuid(shiftId) || shiftId!==req.body.shiftId)return res.status(409).json({success:false,error:'Payment shift does not match'});
  try{
- const id=await ledgerRequest('rpc/record_confirmed_payment_sale',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_payment:p.id,p_cashier:req.admin.id,p_receipt:'PAY-'+p.id,p_customer:p.customer_id||null,p_shift:req.body.shiftId||null})});
+ const id=await ledgerRequest('rpc/record_confirmed_payment_sale',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_payment:p.id,p_cashier:req.admin.id,p_receipt:'PAY-'+p.id,p_customer:p.customer_id||null,p_shift:shiftId})});
  res.json({success:true,id});
  }catch{res.status(409).json({success:false,error:'Payment cannot be finalized; retry recording or contact administrator'});}
 }));
@@ -170,7 +216,7 @@ paymentRouter.get('/status/:id', requireSession, statusLimiter, safe(async (req,
   const { id } = req.params;
   let request = await getPaymentRequest(id);
 
-  if (!request || !ownsPayment(req, request)) {
+  if (!request || !ownsPayment(req, request) || (req.admin.role !== 'admin' && request.metadata.initiated_by !== req.admin.id)) {
     return res.status(404).json({ success: false, error: 'Payment request not found or expired.' });
   }
 
@@ -201,7 +247,8 @@ paymentRouter.get('/status/:id', requireSession, statusLimiter, safe(async (req,
       receipt_reference: request.receipt_reference,
       result_desc: request.result_desc,
       created_at: request.created_at,
-      updated_at: request.updated_at
+      updated_at: request.updated_at,
+      shift_id: request.metadata.shift_id || null
     }
   });
 }));
@@ -297,7 +344,7 @@ paymentRouter.post('/callbacks/mpesa', callbackLimiter, safe(async (req, res) =>
   try {
     // Safaricom does not sign callbacks, so a success claim is confirmed with Safaricom's
     // own STK status query before any payment is marked paid.
-    const outcome = await confirmAndProcessMpesaCallback(req.body, req.headers);
+    const outcome = await confirmAndProcessMpesaCallback(req.body, req.headers, req.query);
     res.status(outcome.statusCode).json(outcome.response);
   } catch (err) {
     console.error('[M-Pesa Callback Error]', err);
@@ -467,6 +514,8 @@ paymentRouter.post('/simulate/:id', requireBusinessAdmin, safe(async (req, res) 
 paymentRouter.get('/recover/:key',requireSession,statusLimiter,safe(async(req,res)=>{
  if(process.env.NODE_ENV!=='production'||!validKey(req.params.key))return res.status(400).json({success:false,error:'Invalid recovery request'});
  const data=await ledgerRequest('rpc/recover_payment_attempt',{method:'POST',body:JSON.stringify({p_business:req.admin.business_id,p_key:req.params.key})});
- if(!data)return res.status(404).json({success:false,error:'No ledger record; do not retry until reconciled'});
- res.json({success:true,data});
+ const payment=data && await getPaymentRequest(data.id);
+ if(!payment || !ownsPayment(req,payment) || payment.metadata.initiated_by!==req.admin.id)
+   return res.status(404).json({success:false,error:'No payment record found for this cashier'});
+ res.json({success:true,data:{...data,authorization_url:payment.authorization_url||null}});
 }));

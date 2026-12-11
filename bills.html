@@ -57,6 +57,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/dogo-data.js"></script>
+  <script src="assets/js/payment-attempt.js"></script>
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
@@ -137,16 +138,17 @@
        the table once the gateway confirms the exact amount. Same engine as
        the Sales page's checkout.
     ------------------------------------------------------------------- */
-    const apiBase = (() => { const c = localStorage.getItem('dogo_api_url') || (window.DOGO_CONFIG && window.DOGO_CONFIG.api_url);
-      if (c) return c.replace(/\/+$/, ''); return ['localhost', '127.0.0.1'].includes(location.hostname) ? '' : null; })();
+    const { paymentApiBase: apiBase, paymentApi, initiatePayment, retrievePaymentSale } = window.DogoData;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
-    const billMethods = ['cash'].concat(apiBase === null ? ['mpesa'] : ['mpesa', 'kcb', 'paystack', 'airtel']);
+    const billMethods = ['cash'].concat(apiBase === null ? [] : ['mpesa', 'kcb', 'paystack', 'airtel']);
     let billMethod = 'cash';
-    const PENDING_PREFIX = 'dogo_pending_bill_v1_', TIMEOUT_S = 72;
+    const paymentScope = tableId => ctx.profile.id + ':' + ctx.businessId + ':ticket:' + tableId;
+    const pendingKey = tableId => 'dogo_pending_bill_v2_' + paymentScope(tableId);
+    const TIMEOUT_S = 72;
 
     function billTotal() { const order = table().current_order || []; return order.reduce((s, l) => s + l.price * l.qty, 0); }
     function drawBillMethods() {
@@ -200,30 +202,16 @@
       $('rcClose').onclick = () => { $('receiptModal').classList.remove('open'); showList(); };
     }
 
-    const fnError = async err => { let m = err.message || 'Payment request failed'; try { const t = await err.context.text(); const j = JSON.parse(t); m = j.error || j.message || m; } catch (_) {} return m; };
-    async function initiate(m, grand, contact) {
-      if (m === 'mpesa') {
-        const { data, error } = await sb.functions.invoke('mpesa-stk-push', { body: { phone: contact, amount: grand, customer_id: null, plan: null, metadata: { table: table().name },
-          cart: (table().current_order || []).map(l => ({ code: l.code, name: l.name, price: l.price, qty: l.qty, vat: l.vat, unit: l.unit })) } });
-        if (error) return { error: await fnError(error) };
-        if (data && data.error) return { error: /credentials|not set up|Settings/i.test(data.error) ? 'M-Pesa is not set up for this business yet. Add your Till/Paybill in Settings.' : data.error };
-        const id = data && (data.payment_request_id || data.id); return id ? { id, channel: 'supabase' } : { error: 'M-Pesa did not return a payment request.' };
-      }
-      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: null, cart: table().current_order }) })
-        .then(x => x.json()).catch(e => ({ error: e.message }));
-      if (r.success && r.authorization_url) { try { window.open(r.authorization_url, '_blank', 'noopener'); } catch (_) {} }
-      return r.success ? { id: r.payment_request_id, channel: 'express', note: r.simulated ? 'DEMO MODE - this gateway is not connected to the provider, no real money moves.' : '' } : { error: r.error || 'Could not reach the payments server.' };
-    }
     async function statusOf(pd) {
-      if (pd.channel === 'express') { const r = await fetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
-      const { data: row } = await sb.from('payment_requests').select('*').eq('id', pd.id).maybeSingle();
-      return row ? { status: row.status, ref: row.mpesa_receipt || row.receipt_reference || row.checkout_request_id, desc: row.result_desc, amount: row.amount } : null;
+      try {
+        const { data } = await paymentApi('/status/' + encodeURIComponent(pd.id));
+        return { status: data.status, ref: data.receipt_reference, desc: data.result_desc, amount: data.amount };
+      } catch (_) { return null; }
     }
     const stopTimers = () => { clearInterval(pollTimer); clearInterval(tickTimer); };
     function setBillWaiting(html) { $('billWaiting').innerHTML = html; $('billWaiting').style.display = html ? '' : 'none'; $('billPayBtn').style.display = html ? 'none' : ''; $('billCancel').style.display = html ? 'none' : ''; }
-    function endBusy(tableId) { busy = false; if (tableId) localStorage.removeItem(PENDING_PREFIX + tableId); stopTimers(); setBillWaiting(''); }
-    function failPanel(msg, tableId) { stopTimers(); localStorage.removeItem(PENDING_PREFIX + tableId);
+    function endBusy(tableId) { busy = false; if (tableId) localStorage.removeItem(pendingKey(tableId)); stopTimers(); setBillWaiting(''); }
+    function failPanel(msg, tableId) { stopTimers(); localStorage.removeItem(pendingKey(tableId));
       setBillWaiting(`<div class="dogo-card" style="background:var(--dogo-red-bg, #fdecec);box-shadow:none;"><strong style="color:var(--dogo-red, #dc2626);">Payment not completed</strong><p style="margin:6px 0 12px;font-size:13.5px;">${esc(String(msg).replace(/[.\s]+$/, ''))}. The bill was not cleared.</p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="billTryAgain">Try again</button></div>`);
       $('billTryAgain').onclick = () => { busy = false; setBillWaiting(''); };
     }
@@ -233,19 +221,26 @@
       if (st.status === 'success') {
         stopTimers();
         if (st.amount != null && Math.abs(Number(st.amount) - pd.grand) > 0.01) return failPanel(`The confirmed amount (${kes(st.amount)}) does not match this bill (${kes(pd.grand)})`, pd.tableId);
-        const ref = st.ref || ('REF-' + pd.id.slice(0, 8));
-        setBillWaiting(`<div class="dogo-card" style="background:var(--dogo-green-bg, #e9f9ef);box-shadow:none;"><strong style="color:var(--dogo-green, #16a34a);">Payment confirmed</strong><div style="font-size:13px;">Ref ${esc(ref)}. Clearing bill…</div></div>`);
-        const r = await recordBill(pd.id, pd.method);
-        if (r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); endBusy(pd.tableId); return $('billModal').classList.remove('open'); }
-        if (r.error) { setBillWaiting(`<div class="dogo-card" style="background:var(--dogo-amber-bg, #fef3e2);box-shadow:none;"><strong style="color:var(--dogo-amber, #d97706);">Paid, but the bill was not recorded</strong><p style="font-size:13.5px;margin:6px 0 12px;">${esc(r.error.message)}<br>Payment reference: <strong>${esc(ref)}</strong></p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="billRetryRec">Retry recording</button></div>`);
-          $('billRetryRec').onclick = () => finalizeRecord(pd, ref); return; }
-        await settleTicket(pd.tableId, r); endBusy(pd.tableId); showBillReceipt(r, pd.method, ref);
-      } else if (st.status === 'failed' || st.status === 'cancelled') failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.', pd.tableId);
+        return finalizeRecord(pd, st.ref);
+      }
+      if (st.status === 'failed' || st.status === 'cancelled') {
+        window.DogoPaymentAttempt.clear(localStorage, paymentScope(pd.tableId));
+        failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.', pd.tableId);
+      }
     }
     async function finalizeRecord(pd, ref) {
-      const r = await recordBill(ref, pd.method);
-      if (r.error) return toast('Still could not record: ' + r.error.message);
-      await settleTicket(pd.tableId, r); endBusy(pd.tableId); showBillReceipt(r, pd.method, ref);
+      try {
+        if (!ref) throw new Error('Confirmed payment reference unavailable.');
+        const sale = await retrievePaymentSale(pd.id, pd.shiftId);
+        const t = tickets.find(row => row.id === pd.tableId);
+        await settleTicket(pd.tableId, sale);
+        window.DogoPaymentAttempt.clear(localStorage, paymentScope(pd.tableId));
+        endBusy(pd.tableId);
+        showBillReceipt({ ...sale, tableName: t?.tableName || pd.tableName }, pd.method, ref);
+      } catch (error) {
+        setBillWaiting(`<div class="dogo-card"><strong>Payment confirmed</strong><p>${esc(error.message)}<br>Payment reference: ${esc(ref)}</p><button class="dogo-btn dogo-btn--primary" id="billRetryRec">Retry recording</button></div>`);
+        $('billRetryRec').onclick = () => finalizeRecord(pd, ref);
+      }
     }
     function startPolling(pd) {
       const left = () => Math.max(0, TIMEOUT_S - Math.floor((Date.now() - pd.startedAt) / 1000));
@@ -263,12 +258,21 @@
       if (method !== 'paystack') contact = contact.replace(/\s+/g, '');
       if (!contact) return toast('Enter the customer contact first');
       if (method === 'mpesa' && !/^(\+?254|0)?[71]\d{8}$/.test(contact)) return toast('Enter a valid Safaricom number, e.g. 0712345678');
-      const t = table(), grand = +billTotal().toFixed(2);
+      const t = ticket(), grand = +billTotal().toFixed(2);
       busy = true; setBillWaiting('<div class="dogo-card__empty">Sending request…</div>');
-      const init = await initiate(method, grand, contact);
-      if (init.error) { busy = false; setBillWaiting(''); return toast(init.error); }
-      const pd = { id: String(init.id), channel: init.channel, method, grand, tableId: t.id, startedAt: Date.now() };
-      localStorage.setItem(PENDING_PREFIX + t.id, JSON.stringify(pd)); startPolling(pd);
+      const shiftId = currentShift.id;
+      try {
+        const { id, checkoutUrl } = await initiatePayment(paymentScope(t.id), {
+          gateway: method, amount: grand, phone: contact, email: contact.includes('@') ? contact : '',
+          account: contact, customerId: null, shiftId, tableId: table().id, cart: billItems().items
+        });
+        const pd = { id: String(id), method, grand, tableId: t.id, tableName: table().name, shiftId, startedAt: Date.now() };
+        localStorage.setItem(pendingKey(t.id), JSON.stringify(pd));
+        if (method === 'paystack' && checkoutUrl && new URL(checkoutUrl).origin === 'https://checkout.paystack.com') {
+          window.open(checkoutUrl, '_blank', 'noopener');
+        }
+        startPolling(pd);
+      } catch (error) { busy = false; setBillWaiting(''); toast(error.message); }
     }
     $('billPayBtn').onclick = async () => {
       if (busy) return;
@@ -283,10 +287,13 @@
 
     // Resume a payment left waiting when the page was closed or refreshed.
     await loadList();
-    for (const t of tickets) { try { const saved = JSON.parse(localStorage.getItem(PENDING_PREFIX + t.id) || 'null');
-      if (saved && saved.id && currentShift) { busy = true; activeId = t.id; billMethod = saved.method; drawBillMethods(); $('billModal').classList.add('open'); startPolling(saved); toast('Resumed a payment for ' + t.shortId); break; }
-      else if (saved) localStorage.removeItem(PENDING_PREFIX + t.id);
-    } catch (_) { localStorage.removeItem(PENDING_PREFIX + t.id); } }
+    if (tickets.some(t => localStorage.getItem('dogo_pending_bill_v1_' + t.id))) {
+      toast('A legacy ticket payment is awaiting manual reconciliation.');
+    }
+    for (const t of tickets) { try { const saved = JSON.parse(localStorage.getItem(pendingKey(t.id)) || 'null');
+      if (saved && saved.id && currentShift?.id === saved.shiftId) { busy = true; activeId = t.id; billMethod = saved.method; drawBillMethods(); $('billModal').classList.add('open'); startPolling(saved); toast('Resumed a payment for ' + t.shortId); break; }
+
+    } catch (_) { localStorage.removeItem(pendingKey(t.id)); } }
 
     // Arriving from the Kitchen Board ("Served & clear bill" / "Clear bill") goes straight to the bill.
     const want = new URLSearchParams(location.search).get('ticket');

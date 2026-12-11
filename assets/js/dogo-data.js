@@ -460,6 +460,52 @@
     return h;
   }
 
+  const paymentApiBase = (location.protocol === 'app:' && location.hostname === 'dogo') ||
+    (location.protocol === 'https:' && location.hostname === 'dogo-pos.app') ? 'https://dogopos.co.ke' :
+    ['https:', 'http:'].includes(location.protocol) &&
+    ['dogopos.co.ke', 'www.dogopos.co.ke', 'localhost', '127.0.0.1'].includes(location.hostname) ? '' : null;
+
+  async function paymentApi(path, { method = 'GET', body, key } = {}) {
+    if (paymentApiBase === null) throw new Error('Payment API unavailable on this origin.');
+    const headers = await apiAuthHeaders({
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(key ? { 'Idempotency-Key': key } : {})
+    });
+    const response = await fetch(paymentApiBase + '/api/payments' + path, {
+      method, headers, body: body ? JSON.stringify(body) : undefined
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      const error = new Error(result.error || 'Payment API request failed.');
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  }
+
+  async function initiatePayment(scope, body) {
+    const key = await window.DogoPaymentAttempt.reserve(localStorage, scope, body);
+    try {
+      const recovered = await paymentApi('/recover/' + encodeURIComponent(key));
+      return { id: recovered.data.id, checkoutUrl: recovered.data.authorization_url };
+    } catch (error) {
+      if (error.status !== 404 && error.status !== 400) throw error;
+    }
+    const result = await paymentApi('/initiate', { method: 'POST', body, key });
+    return { id: result.payment_request_id, checkoutUrl: result.authorization_url };
+  }
+
+  async function retrievePaymentSale(paymentId, shiftId) {
+    const result = await paymentApi('/finalize/' + encodeURIComponent(paymentId), { method: 'POST', body: { shiftId } });
+    const [{ data: sale, error }, { data: items, error: itemError }] = await Promise.all([
+      sb.from('sales').select('id,receipt_no,total,subtotal_excl_vat,vat_total').eq('id', result.id).single(),
+      sb.from('sale_items').select('*').eq('sale_id', result.id)
+    ]);
+    if (error || itemError) throw new Error('Sale recorded. Retry to retrieve the receipt.');
+    sb.functions.invoke('etims-submit', { body: { sale_id: sale.id } }).catch(() => {});
+    return { id: sale.id, receipt: sale.receipt_no, grand: sale.total, sub: sale.subtotal_excl_vat, vat: sale.vat_total, items };
+  }
+
   // Tells other open tabs/windows on this device (e.g. the till) that stock or items changed, so they refresh at once.
   const notifyProductsChanged = () => { try { localStorage.setItem('dogo_products_changed', String(Date.now())); } catch (e) {} };
   /* Stock value. Uses what the stock cost you (products.cost) once buying prices exist; until at
@@ -500,5 +546,5 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(false); });
   window.addEventListener('online', () => beat(true));
 
-  window.DogoData = { withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders };
+  window.DogoData = { withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders, paymentApiBase, paymentApi, initiatePayment, retrievePaymentSale };
 })();

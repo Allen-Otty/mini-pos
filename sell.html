@@ -917,7 +917,7 @@
        M-Pesa (and KCB / Paystack / Airtel when an Express API is configured) send a
        real request and record the sale only after the gateway confirms it.
     ------------------------------------------------------------------- */
-    const apiBase = (location.protocol === 'app:' && location.hostname === 'dogo') || (location.protocol === 'https:' && location.hostname === 'dogo-pos.app') ? 'https://dogopos.co.ke' : ['https:','http:'].includes(location.protocol) && ['dogopos.co.ke','www.dogopos.co.ke','localhost','127.0.0.1'].includes(location.hostname) ? '' : null;
+    const { paymentApiBase: apiBase, paymentApi, initiatePayment, retrievePaymentSale } = window.DogoData;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
@@ -1149,23 +1149,11 @@
       }
     }
 
-    const fnError = async err => { let m = err.message || 'Payment request failed'; try { const t = await err.context.text(); const j = JSON.parse(t); m = j.error || j.message || m; } catch (_) {} return m; };
-    async function initiate(m, snap, grand, contact, customerId) {
-      if (apiBase === null) return {error:'Payment API unavailable on this origin.'};
-            const body = { gateway: m, amount: grand, phone: contact, email: contact.includes('@') ? contact : '', account: contact, customerId: customerId || null, cart: snap };
-      let key;
-      try { key = await window.DogoPaymentAttempt.reserve(localStorage,paymentScope,body); }
-      catch(e) { return {error:e.message}; }
-      const existing = await fetch(apiBase+'/api/payments/recover/'+encodeURIComponent(key),{headers:await window.DogoData.apiAuthHeaders()}).then(x=>x.ok?x.json():null).catch(()=>null);
-      if(existing?.success && existing.data?.id) return {id:existing.data.id,channel:'express'};
-      const r = await fetch(apiBase + '/api/payments/initiate', { method: 'POST', headers: await window.DogoData.apiAuthHeaders({ 'Content-Type': 'application/json', 'Idempotency-Key':key }),
-        body: JSON.stringify(body) }).then(x => x.json()).catch(e => ({ error: e.message }));
-      return r.success ? { id: r.payment_request_id, channel: 'express' } : { error: r.error || 'Could not reach the payments server.' };
-    }
     async function statusOf(pd) {
-      if (pd.channel === 'express') { const r = await fetch(apiBase + '/api/payments/status/' + pd.id, { headers: await window.DogoData.apiAuthHeaders() }).then(x => x.json()).catch(() => null); const d = r && r.data; return d ? { status: d.status, ref: d.receipt_reference, desc: d.result_desc, amount: d.amount } : null; }
-      const { data: row } = await sb.from('payment_requests').select('*').eq('id', pd.id).maybeSingle();
-      return row ? { status: row.status, ref: row.mpesa_receipt || row.receipt_reference || row.checkout_request_id, desc: row.result_desc, amount: row.amount } : null;
+      try {
+        const { data } = await paymentApi('/status/' + encodeURIComponent(pd.id));
+        return { status: data.status, ref: data.receipt_reference, desc: data.result_desc, amount: data.amount };
+      } catch (_) { return null; }
     }
     const stopTimers = () => { clearInterval(pollTimer); clearInterval(tickTimer); };
     function setWaiting(html) { $('waiting').innerHTML = html; $('waiting').style.display = html ? '' : 'none'; $('payBtn').style.display = html ? 'none' : ''; }
@@ -1175,29 +1163,19 @@
       $('tryAgain').onclick = endBusy; }
 
     async function finalize(pd, st) {
-      const ref = st.ref || (pd.channel==='express' ? '' : 'REF-' + pd.id.slice(0,8));
-      if(pd.channel==='express'&&!ref) return failPanel('Confirmed receipt unavailable; reconcile before recording.');
-      if (st.amount != null && Math.abs(Number(st.amount) - pd.grand) > 0.01) return failPanel(`The confirmed amount (${kes(st.amount)}) does not match this sale (${kes(pd.grand)}). Reference ${ref}`);
+      const ref = st.ref || '';
       setWaiting(`<div class="dogo-card" style="background:var(--dogo-green-bg);box-shadow:none;"><strong style="color:var(--dogo-green);">Payment confirmed</strong><div style="font-size:13px;">Ref ${esc(ref)}. Recording sale…</div></div>`);
-      let r;
-      if(pd.channel==='express'){
-        try {
-          const response=await fetch(apiBase+'/api/payments/finalize/'+encodeURIComponent(pd.id),{method:'POST',headers:await window.DogoData.apiAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({shiftId:pd.shiftId})});
-          const result=await response.json();
-          if(!response.ok||!result.success)throw Error(result.error||'Finalization failed');
-          const {data:sale,error}=await sb.from('sales').select('id,receipt_no,total,subtotal_excl_vat,vat_total').eq('id',result.id).single();
-          if(error)throw Error('Sale recorded; retry to retrieve receipt');
-          const {data:items,error:itemError}=await sb.from('sale_items').select('*').eq('sale_id',result.id);
-          if(itemError)throw Error('Sale recorded; retry to retrieve items');
-          r={id:sale.id,receipt:sale.receipt_no,grand:sale.total,sub:sale.subtotal_excl_vat,vat:sale.vat_total,items};
-          sb.functions.invoke('etims-submit',{body:{sale_id:sale.id}}).catch(()=>{});
-        }catch(e){r={error:{message:e.message}};}
-      }else r=await recordSale({ snap: pd.snap, customerId: pd.customerId, shiftId: pd.shiftId, pay: pd.method, ref, uuid: pd.id });
-      if (pd.channel!=='express' && r.error && /duplicate|already exists|unique/i.test(r.error.message || '')) { toast('That payment was already recorded.'); if(pd.channel==='express') window.DogoPaymentAttempt.clear(localStorage,paymentScope); cart = []; endBusy(); return afterSale(); }
-      if (r.error) { setWaiting(`<div class="dogo-card" style="background:var(--dogo-amber-bg);box-shadow:none;"><strong style="color:var(--dogo-amber);">Paid, but the sale was not recorded</strong><p style="font-size:13.5px;margin:6px 0 12px;">${esc(r.error.message)}<br>Payment reference: <strong>${esc(ref)}</strong></p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
-        $('retryRec').onclick = () => finalize(pd, st); return; }
-      if(pd.channel==='express') window.DogoPaymentAttempt.clear(localStorage,paymentScope);
-      cart = []; $('cust').value = ''; $('amtRecv').value = ''; endBusy(); showReceipt(r, pd.method, ref); afterSale();
+      let sale;
+      try {
+        if (!ref || Number(st.amount) !== pd.grand) throw new Error('Confirmed receipt or amount does not match this sale.');
+        sale = await retrievePaymentSale(pd.id, pd.shiftId);
+      } catch (error) {
+        setWaiting(`<div class="dogo-card"><strong>Payment confirmed</strong><p>${esc(error.message)}<br>Payment reference: ${esc(ref)}</p><button class="dogo-btn dogo-btn--primary dogo-btn--block" id="retryRec">Retry recording</button></div>`);
+        $('retryRec').onclick = () => finalize(pd, st);
+        return;
+      }
+      window.DogoPaymentAttempt.clear(localStorage, paymentScope);
+      cart = []; $('cust').value = ''; $('amtRecv').value = ''; endBusy(); showReceipt(sale, pd.method, ref); afterSale();
     }
     function startPolling(pd) {
       const left = () => Math.max(0, TIMEOUT_S - Math.floor((Date.now() - pd.startedAt) / 1000));
@@ -1210,7 +1188,10 @@
         try {
           const st = await statusOf(pd);
           if (st && st.status === 'success') { stopTimers(); await finalize(pd, st); }
-          else if (st && (st.status === 'failed' || st.status === 'cancelled')) failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
+          else if (st && (st.status === 'failed' || st.status === 'cancelled')) {
+            window.DogoPaymentAttempt.clear(localStorage, paymentScope);
+            failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
+          }
           else if (left() <= 0) failPanel('No confirmation within ' + TIMEOUT_S + ' seconds.');
         } finally { checking = false; }
       }, 2000);
@@ -1223,10 +1204,21 @@
       const snap = snapOf(cart), grand = +totalOf(cart).toFixed(2), customerId = $('cust').value || null;
       busy = true; drawCart(); $('payMethod').disabled = true;
       setWaiting('<div class="dogo-card__empty">Sending request…</div>');
-      const init = await initiate(method, snap, grand, contact, customerId);
-      if (init.error) { busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); return toast(init.error); }
-      const pd = { id: String(init.id), channel: init.channel, method, snap, grand, customerId, shiftId: currentShift.id, startedAt: Date.now() };
-      localStorage.setItem(PENDING_KEY, JSON.stringify(pd)); startPolling(pd);
+      const shiftId = currentShift.id;
+      try {
+        const { id, checkoutUrl } = await initiatePayment(paymentScope, {
+          gateway: method, amount: grand, phone: contact, email: contact.includes('@') ? contact : '',
+          account: contact, customerId, shiftId, cart: snap
+        });
+        const pd = { id: String(id), channel: 'express', method, grand, shiftId, startedAt: Date.now() };
+        localStorage.setItem(PENDING_KEY, JSON.stringify(pd));
+        if (method === 'paystack' && checkoutUrl && new URL(checkoutUrl).origin === 'https://checkout.paystack.com') {
+          window.open(checkoutUrl, '_blank', 'noopener');
+        }
+        startPolling(pd);
+      } catch (error) {
+        busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); toast(error.message);
+      }
     }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
@@ -1279,7 +1271,9 @@
     // If the page was closed or refreshed while waiting for a customer's PIN, pick the payment back up
     try {
       const saved = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
-      if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
+      if (saved && saved.channel && saved.channel !== 'express') {
+        toast('A legacy payment is awaiting manual reconciliation.');
+      } else if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
         busy = true; $('payMethod').value = saved.method; $('payMethod').disabled = true; drawPayFields(); drawCart(); startPolling(saved);
         toast('Resumed a payment that was waiting for confirmation.');
       } else localStorage.removeItem(PENDING_KEY);

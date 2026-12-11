@@ -81,6 +81,7 @@ export async function initiatePaystackPayment({ email, phone, amount, customerId
   await updatePaymentRequest(request.id, {
     checkout_request_id: paystackRef,
     merchant_request_id: paystackRef,
+    authorization_url: authorizationUrl,
     result_desc: 'Paystack checkout page opened. Waiting for customer completion.'
   });
 
