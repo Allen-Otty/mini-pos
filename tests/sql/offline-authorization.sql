@@ -70,6 +70,36 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  begin
+    perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'cash',
+      jsonb_set(items,'{0,qty}','6'),580,500,80);
+    raise exception 'Stock overdraft passed';
+  exception when raise_exception then
+    if sqlerrm <> 'Insufficient stock' then raise; end if;
+  end;
+  if (select stock from public.products where id=product) <> 5
+    or (select count(*) from public.offline_sale_submissions where cashier_id=cashier) <> 1
+  then raise exception 'Rejected sale left financial mutations'; end if;
+
+  begin
+    perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'cash',items || items,580,500,80);
+    raise exception 'Duplicate product lines passed';
+  exception when invalid_parameter_value then null;
+  end;
+  update public.shift_sessions set status='CLOSED' where id=shift;
+  begin
+    perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'cash',items,290,250,40);
+    raise exception 'Closed shift passed';
+  exception when insufficient_privilege then null;
+  end;
+  if public.sync_authorized_offline_sale((grant_data->>'id')::uuid,sale_key,shift,null,'cash',items,290,250,40) is distinct from sale
+  then raise exception 'An acknowledged retry must survive shift closure'; end if;
+  update public.shift_sessions set status='OPEN' where id=shift;
+  if has_function_privilege('anon','public.issue_offline_pricing(uuid)','execute')
+    or has_table_privilege('authenticated','public.offline_pricing_grants','insert')
+    or has_table_privilege('authenticated','public.offline_sale_submissions','update')
+  then raise exception 'Offline authority privileges are too broad'; end if;
+
   insert into public.offline_pricing_grants(business_id,cashier_id,shift_id,issued_at,expires_at,versions)
     values(tenant,cashier,shift,now()-interval '2 days',now()-interval '1 day',grant_data->'products') returning id into expired_id;
   begin

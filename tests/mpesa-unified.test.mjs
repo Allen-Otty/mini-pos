@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { formatDarajaTimestamp, matchedMpesaCallback } from '../payments/mpesa.js';
+import { confirmAndProcessMpesaCallback, formatDarajaTimestamp, matchedMpesaCallback, queryDarajaStkStatus } from '../payments/mpesa.js';
 import { darajaToken, decryptMpesaCredentials, saveMpesaSettings } from '../payments/mpesa-settings.js';
 import { tenantConfig } from '../payments/tenant-config.js';
 
@@ -64,4 +64,61 @@ test('Daraja credential verification uses the correct fixed provider and rejects
     assert.equal(new URL(url).hostname, 'api.safaricom.co.ke');
     return Response.json({ access_token: 'irrelevant' }, { status: 401 });
   }), /rejected/);
+});
+
+test('durable callbacks survive early delivery, check the amount, and cannot advance a paid record twice', async t => {
+  const id = '00000000-0000-0000-0000-000000000099';
+  const env = {
+    NODE_ENV: 'production', API_PROXY_SECRET: 's'.repeat(32), SUPABASE_URL: 'https://ledger.example.test',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    DOGO_MERCHANT_CREDENTIALS: JSON.stringify({ tenant: { mpesa: {
+      consumer_key: 'consumer', consumer_secret: 'secret', passkey: 'passkey', shortcode: '123456'
+    } } })
+  };
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  let record = {
+    id, gateway: 'mpesa', status: 'pending', amount: 100, metadata: { business_id: 'tenant', callback_proof_required: true }
+  };
+  let checks = 0;
+  let successes = 0;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    if (url.hostname === 'api.safaricom.co.ke') {
+      if (url.pathname.startsWith('/oauth/')) return Response.json({ access_token: 'provider-token' });
+      checks++;
+      assert.equal(JSON.parse(options.body).CheckoutRequestID, 'checkout');
+      return Response.json({ ResultCode: '0', CheckoutRequestID: 'checkout', MerchantRequestID: 'merchant' });
+    }
+    assert.equal(url.hostname, 'ledger.example.test');
+    if (url.pathname.endsWith('/payment_ledger')) return Response.json([{ details: record }]);
+    if (url.pathname.endsWith('/payment_gateway_settings')) return Response.json([{ enabled: true, settings: {} }]);
+    assert.ok(url.pathname.endsWith('/rpc/update_payment_record'));
+    const { p_patch: patch } = JSON.parse(options.body);
+    if (patch.status === 'success') successes++;
+    record = { ...record, ...patch };
+    return Response.json(record);
+  });
+  const proof = createHmac('sha256', env.API_PROXY_SECRET).update('daraja-stk-callback:' + id).digest('hex');
+  const payload = amount => ({ Body: { stkCallback: {
+    CheckoutRequestID: 'checkout', MerchantRequestID: 'merchant', ResultCode: 0,
+    CallbackMetadata: { Item: [{ Name: 'Amount', Value: amount }, { Name: 'MpesaReceiptNumber', Value: 'ABCDE12345' }] }
+  } } });
+  assert.equal((await confirmAndProcessMpesaCallback(payload(100), {}, { payment: id, proof: '0'.repeat(64) })).statusCode, 403);
+  assert.equal((await confirmAndProcessMpesaCallback(payload(99), {}, { payment: id, proof })).verified, false);
+  assert.equal(checks, 0);
+  record = { ...record, provider_acknowledged: true, checkout_request_id: 'checkout', merchant_request_id: 'merchant' };
+  assert.equal((await queryDarajaStkStatus(id)).status, 'pending');
+  assert.equal(checks, 1);
+  assert.equal(successes, 0);
+  assert.equal((await confirmAndProcessMpesaCallback(payload(100), {}, { payment: id, proof })).verified, true);
+  assert.equal((await confirmAndProcessMpesaCallback(payload(100), {}, { payment: id, proof })).response.ResultDesc, 'Already processed');
+  assert.equal(record.receipt_reference, 'ABCDE12345');
+  assert.equal(successes, 1);
 });

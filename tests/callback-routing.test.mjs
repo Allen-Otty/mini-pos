@@ -11,3 +11,15 @@ test('all callback paths preserve raw payload and signature aliases',async()=>{
  }
 });
 test('CSP restricts default resources and embedded objects',()=>{assert.ok(CSP.includes("default-src 'self';"));assert.ok(CSP.includes("object-src 'none'"));});
+
+test('the edge proxy forwards the per-payment Daraja callback proof unchanged', async () => {
+  const input = new URL('https://dogopos.co.ke/api/payments/callbacks/mpesa');
+  input.searchParams.set('payment', '00000000-0000-0000-0000-000000000099');
+  input.searchParams.set('proof', 'a'.repeat(64));
+  const response = await proxyApi(new Request(input, { method: 'POST', body: '{}' }),
+    { API_PROXY_SECRET: 's'.repeat(32) }, async url => {
+      assert.equal(new URL(url).search, input.search);
+      return Response.json({ ResultCode: 0 });
+    });
+  assert.equal(response.status, 200);
+});

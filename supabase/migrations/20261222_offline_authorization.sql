@@ -58,7 +58,7 @@ begin
   expires := issued + interval '24 hours';
   select b.hours_enabled, b.opening_time::time as opens, b.closing_time::time as closes, p.role into strict schedule
   from public.businesses b join public.profiles p on p.business_id=b.id
-  where b.id=tenant and p.id=cashier;
+  where b.id=tenant and p.id=cashier and coalesce((to_jsonb(p)->>'active')::boolean,true);
   if schedule.hours_enabled and schedule.role is distinct from 'admin' and schedule.opens <> schedule.closes then
     local_time := issued at time zone 'Africa/Nairobi';
     if not (case when schedule.opens < schedule.closes then local_time::time >= schedule.opens and local_time::time < schedule.closes
@@ -94,7 +94,10 @@ declare
   tax numeric;
   line_total numeric;
 begin
-  if tenant is null or cashier is null then raise exception 'Authentication required' using errcode='42501'; end if;
+  if tenant is null or cashier is null or not exists (
+    select 1 from public.profiles p where p.id=cashier and p.business_id=tenant
+      and coalesce((to_jsonb(p)->>'active')::boolean,true)
+  ) then raise exception 'Active cashier membership required' using errcode='42501'; end if;
   if p_sale_key is null or p_method is null or p_method not in ('cash','card','credit')
      or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 200
      or (p_method='credit' and p_customer is null)

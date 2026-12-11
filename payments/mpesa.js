@@ -1,24 +1,21 @@
 import crypto from 'node:crypto';
 import { darajaToken } from './mpesa-settings.js';
+import { createPaymentRequest, getPaymentRequest, updatePaymentRequest, findRequestByGatewayRef, getInternalConfig } from './store.js';
 
 function callbackToken(id, secret) {
   return crypto.createHmac('sha256', secret).update('daraja-stk-callback:' + id).digest('hex');
 }
 
+function sameDarajaReferences(request, callback) {
+  return typeof callback?.CheckoutRequestID === 'string' && typeof callback.MerchantRequestID === 'string' &&
+    request.checkout_request_id === callback.CheckoutRequestID && request.merchant_request_id === callback.MerchantRequestID;
+}
+
 export function matchedMpesaCallback(request, callback, token, secret) {
   if (!request || request.gateway !== 'mpesa' || typeof secret !== 'string' || secret.length < 32 ||
-      !/^[a-f0-9]{64}$/.test(typeof token === 'string' ? token : '') ||
-      request.checkout_request_id !== callback?.CheckoutRequestID ||
-      request.merchant_request_id !== callback?.MerchantRequestID) return false;
+      !/^[a-f0-9]{64}$/.test(typeof token === 'string' ? token : '') || !sameDarajaReferences(request, callback)) return false;
   return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(callbackToken(request.id, secret)));
 }
-import {
-  createPaymentRequest,
-  getPaymentRequest,
-  updatePaymentRequest,
-  findRequestByGatewayRef,
-  getInternalConfig
-} from './store.js';
 
 /**
  * Normalizes Kenyan telephone numbers to Safaricom Daraja format: 2547XXXXXXXX or 2541XXXXXXXX
@@ -83,7 +80,8 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
       ...metadata,
       payment_type: config.payment_type,
       shortcode,
-      timestamp
+      timestamp,
+      callback_proof_required: process.env.NODE_ENV === 'production'
     }
   });
 
@@ -112,6 +110,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
 
         const stkRes = await fetch(stkUrl, {
           method: 'POST',
+          signal: AbortSignal.timeout(13000),
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json'
@@ -136,6 +135,7 @@ export async function initiateMpesaStkPush({ phone, amount, customerId, cart, me
           await updatePaymentRequest(request.id, {
             checkout_request_id: stkData.CheckoutRequestID,
             merchant_request_id: stkData.MerchantRequestID,
+            provider_acknowledged: true,
             result_desc: 'STK Push sent to phone.'
           });
           request.checkout_request_id = stkData.CheckoutRequestID;
@@ -293,20 +293,23 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}, quer
       return { verified: false, statusCode: 403, response: { ResultCode: 1, ResultDesc: 'Invalid callback authorization' } };
     }
     const request = await getPaymentRequest(payment);
-    if (!callback || !matchedMpesaCallback(request, callback, proof, secret)) {
-      return { verified: false, statusCode: 503, response: { ResultCode: 1, ResultDesc: 'Payment references unavailable or do not match' } };
+    if (!request || request.gateway !== 'mpesa' || !callback) {
+      return { verified: false, statusCode: 404, response: { ResultCode: 1, ResultDesc: 'Payment callback unavailable' } };
+    }
+    if (request.provider_acknowledged && !matchedMpesaCallback(request, callback, proof, secret)) {
+      return { verified: false, statusCode: 409, response: { ResultCode: 1, ResultDesc: 'Payment references do not match' } };
     }
     if (request.status === 'success') {
       return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Already processed' } };
     }
+    if (callback.ResultCode === 0 || callback.ResultCode === '0') {
+      // Keep evidence when the callback arrives before the STK response or
+      // before Safaricom's status endpoint reports the transaction.
+      await updatePaymentRequest(request.id, { daraja_callback: callback });
+    }
     const checked = await queryDarajaStkStatus(request.id);
-    if (Number(callback.ResultCode) !== 0) {
-      return { verified: false, statusCode: 200, response: { ResultCode: 0, ResultDesc: 'Payment status checked with Safaricom' } };
-    }
-    if (!checked?.provider_query_confirmed) {
-      return { verified: false, statusCode: 503, response: { ResultCode: 1, ResultDesc: 'Awaiting Safaricom confirmation' } };
-    }
-    return verifyAndProcessMpesaCallback(payload, headers, request);
+    return { verified: checked?.status === 'success', statusCode: 200,
+      response: { ResultCode: 0, ResultDesc: checked?.status === 'success' ? 'Payment confirmed' : 'Payment evidence received' } };
   }
   if (!callback) return verifyAndProcessMpesaCallback(payload, headers);
   const request = await findRequestByGatewayRef('mpesa', callback.CheckoutRequestID) ||
@@ -339,6 +342,22 @@ export async function confirmAndProcessMpesaCallback(payload, headers = {}, quer
   return verifyAndProcessMpesaCallback(payload, headers); // sandbox/demo only
 }
 
+async function reconcileDarajaCallback(request) {
+  const callback = request?.daraja_callback;
+  if (!request?.provider_query_confirmed || !request.provider_acknowledged ||
+      !sameDarajaReferences(request, callback)) return request;
+  const items = callback.CallbackMetadata?.Item;
+  if (!Array.isArray(items)) return request;
+  const values = new Map(items.filter(item => item && typeof item.Name === 'string').map(item => [item.Name, item.Value]));
+  const reference = values.get('MpesaReceiptNumber');
+  const paid = Number(values.get('Amount'));
+  if (typeof reference !== 'string' || !/^[A-Z0-9]{10}$/.test(reference) || paid !== Number(request.amount)) return request;
+  return updatePaymentRequest(request.id, {
+    status: 'success', receipt_reference: reference, amount_paid: paid,
+    result_desc: 'M-Pesa payment confirmed successfully.', raw_callback: { Body: { stkCallback: callback } }
+  });
+}
+
 /**
   * Actively queries Safaricom Daraja STK Push status via stkpushquery API
   */
@@ -349,6 +368,9 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     return request;
   }
 
+  if (request.metadata?.callback_proof_required && !request.provider_acknowledged) return request;
+  if (request.provider_query_confirmed && request.metadata?.callback_proof_required) return reconcileDarajaCallback(request);
+
   const config = await getInternalConfig('mpesa',request.metadata?.business_id);
   const hasLiveCredentials = config.consumer_key && config.consumer_secret && !config.consumer_key.includes('mock');
   if (!hasLiveCredentials || !request.checkout_request_id) {
@@ -356,15 +378,7 @@ export async function queryDarajaStkStatus(paymentRequestId) {
   }
 
   try {
-    const authHeader = Buffer.from(`${config.consumer_key}:${config.consumer_secret}`).toString('base64');
-    const tokenUrl = config.is_production
-      ? 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials'
-      : 'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials';
-
-    const tokenRes = await fetch(tokenUrl, { headers: { Authorization: `Basic ${authHeader}` } });
-    const tokenData = await tokenRes.json();
-    if (!tokenData.access_token) return request;
-
+    const accessToken = await darajaToken(config);
     const shortcode = config.shortcode || '174379';
     const passkey = config.passkey;
     if (!passkey) return request;
@@ -377,8 +391,9 @@ export async function queryDarajaStkStatus(paymentRequestId) {
 
     const qRes = await fetch(queryUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
+        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -393,11 +408,12 @@ export async function queryDarajaStkStatus(paymentRequestId) {
     if (!qRes.ok || (qData.CheckoutRequestID && qData.CheckoutRequestID !== request.checkout_request_id) ||
         (qData.MerchantRequestID && qData.MerchantRequestID !== request.merchant_request_id)) return request;
     if (qData.ResultCode === '0' || qData.ResultCode === 0) {
-      await updatePaymentRequest(request.id, {
+      const confirmed = await updatePaymentRequest(request.id, {
         provider_query_confirmed: true,
         result_desc: 'Provider confirms STK success; awaiting receipt and amount'
       });
-    } else if (qData.ResultCode && qData.ResultCode !== '0' && qData.ResultCode !== 0) {
+      if (request.metadata?.callback_proof_required) return reconcileDarajaCallback(confirmed);
+    } else if (['1', '1032', '1037', '2001'].includes(String(qData.ResultCode))) {
       const isCancelled = qData.ResultCode === '1032' || qData.ResultCode === 1032;
       await updatePaymentRequest(request.id, {
         status: isCancelled ? 'cancelled' : 'failed',
