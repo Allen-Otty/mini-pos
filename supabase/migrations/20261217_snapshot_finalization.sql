@@ -1,6 +1,6 @@
 create or replace function public.record_confirmed_payment_sale(p_business uuid,p_payment uuid,p_cashier uuid,p_receipt text,p_customer uuid,p_shift uuid)
 returns uuid language plpgsql security invoker set search_path='' as $$
-declare p public.payment_ledger%rowtype; q public.payment_quotes%rowtype; sid uuid; item jsonb; prod record; qty integer;
+declare p public.payment_ledger%rowtype; q public.payment_quotes%rowtype; sid uuid; item jsonb; prod record; qty numeric;
 begin
  select * into strict p from public.payment_ledger where id=p_payment and business_id=p_business for update;
  if p.status<>'success' or p.provider_reference is null or p.currency<>'KES' then raise exception 'Payment not confirmed'; end if;
@@ -14,7 +14,7 @@ begin
  insert into public.sales(business_id,cashier_id,customer_id,receipt_no,subtotal_excl_vat,vat_total,total,offline_uuid,payment_method,shift_id,mpesa_receipt_no)
  values(p_business,p_cashier,p_customer,p_receipt,q.net,q.tax,q.total,'payment:'||p_payment::text,p.gateway,p_shift,p.provider_reference) returning id into sid;
  for item in select value from jsonb_array_elements(q.items) loop
- qty:=(item->>'qty')::integer;
+ qty:=(item->>'qty')::numeric;
  select * into strict prod from public.products where business_id=p_business and id=(item->>'product_id')::uuid;
  if prod.stock is not null and prod.stock<qty then raise exception 'Insufficient stock'; end if;
  insert into public.sale_items(sale_id,product_id,code,name,qty,price,vat_rate,line_total,unit)

@@ -54,7 +54,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221_historical_quote.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/historical-quote.sql
           psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261222_offline_authorization.sql
-          psql -v ON_ERROR_STOP=1 -f tests/sql/offline-authorization.sql
           psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261223_manual_sale_boundary.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/offline-authorization.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/manual-sale-boundary.sql
           bash tests/sql/concurrent-offline-sales.sh

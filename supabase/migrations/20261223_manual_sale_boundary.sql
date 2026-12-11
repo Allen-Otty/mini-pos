@@ -43,3 +43,16 @@ grant execute on function public.process_sale(uuid,uuid,text,uuid,numeric,numeri
 
 -- Keep application sale mutations behind the authoritative RPCs and the ledger.
 revoke insert, update, delete, truncate on public.sales, public.sale_items from public, anon, authenticated;
+
+-- The previous live constraint predates card terminals, credit and Pochi.
+alter table public.sales drop constraint if exists sales_payment_method_check;
+alter table public.sales add constraint sales_payment_method_check
+  check (payment_method in ('cash','card','credit','pochi','mpesa','kcb','paystack','airtel'));
+
+-- Older installations also expose an eight-argument overload.
+do $$
+begin
+  if to_regprocedure('public.process_sale(uuid,uuid,text,uuid,numeric,numeric,numeric,text,jsonb)') is not null then
+    execute 'revoke all on function public.process_sale(uuid,uuid,text,uuid,numeric,numeric,numeric,text,jsonb) from public,anon,authenticated';
+  end if;
+end $$;

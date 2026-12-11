@@ -61,7 +61,7 @@ begin
 
   sale := public.sync_authorized_offline_sale((grant_data->>'id')::uuid,sale_key,shift,null,'cash',items,290,250,40);
   if public.sync_authorized_offline_sale((grant_data->>'id')::uuid,sale_key,shift,null,'cash',items,290,250,40) is distinct from sale
-     or (select stock from public.products where id=product) is distinct from 5
+     or (select stock from public.products where id=product) is distinct from 5::numeric
      or not exists(select 1 from public.sale_items where sale_id=sale and qty=3 and vat_rate=.16 and line_total=290)
   then raise exception 'Historical bundle, VAT or idempotency violated'; end if;
   begin
@@ -105,6 +105,11 @@ begin
     or has_table_privilege('authenticated','public.offline_pricing_grants','insert')
     or has_table_privilege('authenticated','public.offline_sale_submissions','update')
   then raise exception 'Offline authority privileges are too broad'; end if;
+
+  perform public.sync_authorized_offline_sale((grant_data->>'id')::uuid,gen_random_uuid(),shift,null,'card',
+      jsonb_set(items,'{0,qty}','0.5'),58,50,8);
+  if (select stock from public.products where id=product) is distinct from 4.5::numeric
+  then raise exception 'Fractional sale or card method regression'; end if;
 
   insert into public.offline_pricing_grants(business_id,cashier_id,shift_id,issued_at,expires_at,versions)
     values(tenant,cashier,shift,now()-interval '2 days',now()-interval '1 day',grant_data->'products') returning id into expired_id;

@@ -88,7 +88,7 @@ declare
   lines jsonb := '[]';
   product public.products%rowtype;
   version public.product_price_versions%rowtype;
-  quantity integer;
+  quantity numeric;
   gross numeric := 0;
   net numeric := 0;
   tax numeric;
@@ -133,11 +133,11 @@ begin
 
   for item in select value from jsonb_array_elements(p_items) loop
     if jsonb_typeof(item) is distinct from 'object' or item - array['product_id','qty','version'] <> '{}'::jsonb
-       or jsonb_typeof(item->'qty') is distinct from 'number' or coalesce(item->>'qty','') !~ '^[0-9]{1,5}$'
+       or jsonb_typeof(item->'qty') is distinct from 'number' or coalesce(item->>'qty','') !~ '^[0-9]{1,5}([.][0-9]{1,3})?$'
        or jsonb_typeof(item->'version') is distinct from 'string' then
       raise exception 'Invalid offline line' using errcode='22023';
     end if;
-    quantity := (item->>'qty')::integer;
+    quantity := (item->>'qty')::numeric;
     select * into strict product from public.products where business_id=tenant and id=(item->>'product_id')::uuid;
     if coalesce((to_jsonb(product)->>'track_serials')::boolean,false) then
       raise exception 'Serialized products require online checkout' using errcode='22023';
@@ -175,9 +175,9 @@ begin
     'authorized:'||p_sale_key::text,p_method,p_shift) returning id into sale;
   for item in select value from jsonb_array_elements(lines) loop
     insert into public.sale_items(sale_id,product_id,code,name,qty,price,vat_rate,line_total,unit)
-    values(sale,(item->>'id')::uuid,item->>'code',item->>'name',(item->>'qty')::integer,
+    values(sale,(item->>'id')::uuid,item->>'code',item->>'name',(item->>'qty')::numeric,
       (item->>'price')::numeric,(item->>'vat')::numeric,(item->>'total')::numeric,item->>'unit');
-    update public.products set stock=stock-(item->>'qty')::integer
+    update public.products set stock=stock-(item->>'qty')::numeric
       where business_id=tenant and id=(item->>'id')::uuid and stock is not null;
   end loop;
   insert into public.offline_sale_submissions values(tenant,p_sale_key,cashier,payload,sale);

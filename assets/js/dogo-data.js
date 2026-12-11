@@ -26,7 +26,8 @@
   /* Bulk offers: breaks = [{ qty: 3, price: 10 }] means "3 for 10". Returns the cheapest total for buying exactly
      `qty` pieces at `unit` each, mixing offers and single pieces (4 pieces at 4 each, 3 for 10 -> 14). */
   function bundleTotal(qty, unit, breaks) {
-    qty = Math.max(0, Math.floor(Number(qty) || 0)); unit = Number(unit) || 0;
+    qty = Math.max(0, Number(qty) || 0); unit = Number(unit) || 0;
+    if (!Number.isInteger(qty)) return +(qty * unit).toFixed(2);
     const tiers = (Array.isArray(breaks) ? breaks : []).map(b => ({ q: Math.floor(Number(b && b.qty)), p: Number(b && b.price) }))
       .filter(b => b.q >= 2 && b.p >= 0 && isFinite(b.p) && b.p < b.q * unit);
     if (!tiers.length || !qty) return +(qty * unit).toFixed(2);

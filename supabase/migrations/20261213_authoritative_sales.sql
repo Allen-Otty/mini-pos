@@ -1,8 +1,9 @@
-create function public.authoritative_bundle_total(p_qty integer,p_price numeric,p_breaks jsonb)
+create function public.authoritative_bundle_total(p_qty numeric,p_price numeric,p_breaks jsonb)
 returns numeric language plpgsql immutable set search_path='' as $$
 declare dp numeric[]:=array[0::numeric]; i integer; b jsonb; q integer; v numeric; best numeric;
 begin
- if p_qty is null or p_qty<1 or p_qty>20000 or p_price is null or p_price<0 or p_price>1000000000 then raise exception 'Invalid quantity or price'; end if;
+ if p_qty is null or p_qty<=0 or p_qty>20000 or p_price is null or p_price<0 or p_price>1000000000 then raise exception 'Invalid quantity or price'; end if;
+ if p_qty<>trunc(p_qty) then return round(p_qty*p_price,2); end if;
  if p_breaks is not null and jsonb_typeof(p_breaks)<>'array' then raise exception 'Invalid bundle configuration'; end if;
  if jsonb_array_length(coalesce(p_breaks,'[]'))>100 then raise exception 'Too many bundle tiers'; end if;
  for i in 1..p_qty loop
@@ -15,7 +16,7 @@ begin
  end loop;
  return round(dp[p_qty+1],2);
 end $$;
-revoke all on function public.authoritative_bundle_total(integer,numeric,jsonb) from public,anon,authenticated;
+revoke all on function public.authoritative_bundle_total(numeric,numeric,jsonb) from public,anon,authenticated;
 create or replace function public.process_sale(
   p_business_id uuid, p_cashier_id uuid, p_receipt_no text, p_customer_id uuid,
   p_subtotal_excl_vat numeric, p_vat_total numeric, p_total numeric, p_offline_uuid text, p_items jsonb,
@@ -25,7 +26,7 @@ language plpgsql security definer set search_path to 'public'
 as $function$
 declare
   v_product record; v_lines jsonb := '[]'; v_line numeric; v_net numeric := 0; v_grand numeric := 0; v_tax numeric := 0; v_rate numeric;
-  v_sale_id uuid; v_item jsonb; v_qty int; v_current_stock int; v_product_id uuid;
+  v_sale_id uuid; v_item jsonb; v_qty numeric; v_current_stock numeric; v_product_id uuid;
   v_safe_shift_id uuid; v_safe_customer_id uuid;
   v_uid uuid := auth.uid();
   v_is_service boolean := coalesce(auth.role() = 'service_role', false);
@@ -87,8 +88,8 @@ begin
   perform id from public.products where business_id=p_business_id and id in
     (select (value->>'product_id')::uuid from jsonb_array_elements(p_items)) order by id for update;
   for v_item in select value from jsonb_array_elements(p_items) loop
-    if (v_item->>'qty') is null or (v_item->>'qty') !~ '^[0-9]+$' then raise exception 'Invalid quantity'; end if;
-    v_qty:=(v_item->>'qty')::int;
+    if (v_item->>'qty') is null or (v_item->>'qty') !~ '^[0-9]+([.][0-9]{1,3})?$' then raise exception 'Invalid quantity'; end if;
+    v_qty:=(v_item->>'qty')::numeric;
     select * into v_product from public.products where id=(v_item->>'product_id')::uuid and business_id=p_business_id;
     if not found then raise exception 'Unknown or foreign product'; end if;
     v_rate:=coalesce(v_product.vat_rate,0);
@@ -109,7 +110,7 @@ begin
   ) returning id into v_sale_id;
 
   for v_item in select * from jsonb_array_elements(p_items) loop
-    v_qty := (v_item->>'qty')::int;
+    v_qty := (v_item->>'qty')::numeric;
     v_product_id := nullif(v_item->>'product_id', '')::uuid;
     if v_product_id is not null
        and not exists (select 1 from public.products where id = v_product_id and business_id = p_business_id) then
