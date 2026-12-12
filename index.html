@@ -57,6 +57,7 @@
 <script src="assets/js/subscription-guard.js"></script>
 <script src="assets/js/plan-catalog.js"></script>
 <script src="assets/js/landing-cms.js"></script>
+<link rel="stylesheet" href="assets/css/brand.css">
 <style>
   
 #appHeader, #mainTabs {
@@ -74,27 +75,27 @@
      - Pill-shaped buttons and navigation bars (rounded-full)
   ===================================================================== */
   :root, [data-theme="light"] {
-    --bg: #f8fafc;
-    --bg-alt: #f1f5f9;
-    --surface: #ffffff;
+    --bg: var(--dogo-brand-cream);
+    --bg-alt: var(--dogo-brand-tint);
+    --surface: var(--dogo-brand-surface);
     --surface-alt: #ffffff;
-    --surface-text: #0f172a;
-    --text: #0f172a;
-    --text-secondary: #475569;
+    --surface-text: var(--dogo-brand-forest);
+    --text: var(--dogo-brand-forest);
+    --text-secondary: var(--dogo-brand-muted);
     --text-muted: #64748b;
-    --brand: #1e3a8a;
-    --brand-dark: #0f172a;
-    --brand-light: #2563eb;
-    --accent: #facc15;
-    --accent-hover: #fde047;
-    --accent-text: #0f172a;
+    --brand: var(--dogo-brand-forest);
+    --brand-dark: var(--dogo-brand-forest-dark);
+    --brand-light: var(--dogo-brand-forest-hover);
+    --accent: var(--dogo-brand-lime);
+    --accent-hover: var(--dogo-brand-lime-hover);
+    --accent-text: var(--dogo-brand-forest);
     --accent-minus: rgba(250, 204, 21, 0.16);
     --accent-pill: rgba(250, 204, 21, 0.22);
     --accent-glow: rgba(250, 204, 21, 0.40);
     --blue-accent: #2563eb;
     --blue-hover: #1d4ed8;
     --blue-text: #ffffff;
-    --border: #e2e8f0;
+    --border: var(--dogo-brand-border);
     --border-strong: #cbd5e1;
     --input-bg: #ffffff;
     --input-border: #cbd5e1;
@@ -112,20 +113,20 @@
   }
 
   [data-theme="dark"] {
-    --bg: #0b1329;
-    --bg-alt: #0f172a;
-    --surface: #1e293b;
-    --surface-alt: #172554;
+    --bg: #102b22;
+    --bg-alt: #123c2e;
+    --surface: #1b4637;
+    --surface-alt: #245340;
     --surface-text: #ffffff;
     --text: #ffffff;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
-    --brand: #1e3a8a;
-    --brand-dark: #0f172a;
-    --brand-light: #2563eb;
-    --accent: #facc15;
-    --accent-hover: #fde047;
-    --accent-text: #0f172a;
+    --text-secondary: #c8ded0;
+    --text-muted: #a5c2b2;
+    --brand: #235a42;
+    --brand-dark: #0e2c22;
+    --brand-light: #4f8c65;
+    --accent: var(--dogo-brand-lime);
+    --accent-hover: var(--dogo-brand-lime-hover);
+    --accent-text: var(--dogo-brand-forest);
     --accent-minus: rgba(250, 204, 21, 0.14);
     --accent-pill: rgba(250, 204, 21, 0.20);
     --accent-glow: rgba(250, 204, 21, 0.35);
@@ -136,8 +137,8 @@
     --border-strong: rgba(255, 255, 255, 0.22);
     --input-bg: rgba(255, 255, 255, 0.07);
     --input-border: rgba(255, 255, 255, 0.18);
-    --header-bg: rgba(15, 23, 42, 0.90);
-    --nav-bg: rgba(15, 23, 42, 0.95);
+    --header-bg: rgba(14, 44, 34, .94);
+    --nav-bg: rgba(14, 44, 34, .97);
     --tab-inactive-bg: rgba(255, 255, 255, 0.07);
     --btn-radius: 999px;
     --card-radius: 20px;
@@ -151,15 +152,15 @@
 
   /* Compatibility alias for existing [data-theme="paper"] */
   [data-theme="paper"] {
-    --bg: #f8fafc;
-    --surface: #ffffff;
-    --surface-text: #0f172a;
-    --text: #0f172a;
-    --text-secondary: #526057;
-    --accent: #facc15;
-    --accent-text: #0f172a;
+    --bg: var(--dogo-brand-cream);
+    --surface: var(--dogo-brand-surface);
+    --surface-text: var(--dogo-brand-forest);
+    --text: var(--dogo-brand-forest);
+    --text-secondary: var(--dogo-brand-muted);
+    --accent: var(--dogo-brand-lime);
+    --accent-text: var(--dogo-brand-forest);
     --accent-minus: rgba(250, 204, 21, 0.15);
-    --border: rgba(11, 33, 23, 0.10);
+    --border: var(--dogo-brand-border);
     --input-bg: #ffffff;
     --input-border: rgba(11, 33, 23, 0.16);
     --header-bg: rgba(255, 255, 255, 0.85);
@@ -5621,7 +5622,7 @@
     --shadow-md:8px 8px 18px rgba(30,60,55,.12),-6px -6px 14px rgba(255,255,255,.95);
     --shadow-float:10px 10px 24px rgba(30,60,55,.14),-8px -8px 18px rgba(255,255,255,.95);
     min-height:100vh; padding-top:calc(70px + env(safe-area-inset-top, 0px)); color:var(--text);
-    font-family:'Plus Jakarta Sans','Instrument Sans',system-ui,sans-serif;
+    font-family:var(--dogo-brand-font);
     background:
       radial-gradient(520px 520px at 6% 4%, rgba(201,241,90,.60), transparent 70%),
       radial-gradient(640px 640px at 98% 16%, rgba(120,200,180,.42), transparent 70%),
@@ -5637,7 +5638,7 @@
 
   #authScreen .dogo-nav {
     top:0; padding:env(safe-area-inset-top, 0px) 16px 0;
-    background:#fbfdf7; box-shadow:0 1px 0 rgba(18,63,47,.08);
+    background:var(--dogo-brand-surface); box-shadow:0 1px 0 rgba(18,63,47,.08);
   }
   #authScreen .dogo-nav-inner {
     height:64px; padding:0 8px; border:0; border-radius:0;
@@ -5651,17 +5652,17 @@
   }
   #authScreen .nav-btn-signin { border:0; background:transparent; font-weight:700; }
   #authScreen .nav-btn-start, #authScreen .hx-btn-primary, #authScreen .auth-btn {
-    background:#cff451; color:#123c2e; border:0;
+    background:var(--dogo-brand-lime); color:var(--dogo-brand-forest); border:0;
     box-shadow:0 5px 14px rgba(92,126,33,.16);
   }
   #authScreen .nav-btn-start { height:38px; padding:0 18px; }
-  #authScreen .hx-btn-primary:hover { background:#ddf883; }
+  #authScreen .hx-btn-primary:hover { background:var(--dogo-brand-lime-hover); }
 
   #authScreen .dogo-hero { max-width:none; margin:0; padding:0; }
   #authScreen .hx-stage {
     isolation:isolate; gap:24px; padding:32px max(22px, calc((100vw - 1100px) / 2)) 30px;
-    border-radius:0; box-shadow:none; color:#123c2e;
-    background:radial-gradient(ellipse at 8% 4%,#e4f5ce 0%,transparent 55%), #f6f8e9;
+    border-radius:0; box-shadow:none; color:var(--dogo-brand-forest);
+    background:radial-gradient(ellipse at 8% 4%,var(--dogo-brand-tint) 0%,transparent 55%), var(--dogo-brand-cream);
   }
   #authScreen .hx-stage::before {
     inset:auto -12% -46% -12%; height:56%; opacity:1;
@@ -5669,18 +5670,18 @@
     border-radius:50% 68% 0 0; mask-image:none;
   }
   #authScreen .hx-copy { align-self:center; z-index:2; }
-  #authScreen .hx-pill { background:#fbfdf7; border:0; color:#224b39; }
+  #authScreen .hx-pill { background:var(--dogo-brand-surface); border:0; color:#224b39; }
   #authScreen .hx-pill .ping-dot { background:#47a924; }
   #authScreen .hx-title {
-    color:#123c2e; font-size:clamp(2.35rem, 5.8vw, 5rem);
+    color:var(--dogo-brand-forest); font-size:clamp(2.35rem, 5.8vw, 5rem);
     line-height:1.02; letter-spacing:-.052em; margin-bottom:18px;
   }
-  #authScreen .hx-accent { display:inline-block; padding:0 .14em .09em; margin-top:.1em; color:inherit; background:#cff451; }
+  #authScreen .hx-accent { display:inline-block; padding:0 .14em .09em; margin-top:.1em; color:inherit; background:var(--dogo-brand-lime); }
   #authScreen .hx-sub { color:#365447; }
   #authScreen .hx-cta { gap:12px; margin-bottom:24px; }
   #authScreen .hx-btn-ghost {
     display:inline-flex; min-height:52px; align-items:center; gap:9px;
-    padding:0 21px; border-radius:999px; background:#123c2e; color:#fff;
+    padding:0 21px; border-radius:999px; background:var(--dogo-brand-forest); color:#fff;
     text-decoration:none; font-weight:800;
   }
   #authScreen .hx-btn-ghost i { color:#d5f277; }
@@ -5689,7 +5690,7 @@
   #authScreen .hx-perks i { color:#287d27; }
   #authScreen .hx-get { color:#365447; }
   #authScreen .hx-get a {
-    color:#123c2e; background:#fff; border:0; box-shadow:0 3px 12px rgba(30,60,45,.10);
+    color:var(--dogo-brand-forest); background:#fff; border:0; box-shadow:0 3px 12px rgba(30,60,45,.10);
   }
   #authScreen .hx-get a:hover { color:#2f6b45; }
   #authScreen .hx-visual { min-width:0; margin:0; }

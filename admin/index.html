@@ -14,18 +14,19 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="../assets/css/brand.css">
 <style>
   * { box-sizing: border-box; }
   :root {
-    --bg: #eef1f0;
-    --panel: #f7f9f8;
-    --card: #f7f9f8;
-    --card-hover: #f0f4f2;
-    --border: rgba(13, 43, 44, 0.10);
-    --gold: #c9f15a;
-    --gold-light: #dcf79a;
-    --text: #0d2b2c;
-    --text-muted: #5d7571;
+    --bg: var(--dogo-brand-cream);
+    --panel: var(--dogo-brand-surface);
+    --card: var(--dogo-brand-surface);
+    --card-hover: var(--dogo-brand-tint);
+    --border: var(--dogo-brand-border);
+    --gold: var(--dogo-brand-lime);
+    --gold-light: var(--dogo-brand-lime-hover);
+    --text: var(--dogo-brand-forest);
+    --text-muted: var(--dogo-brand-muted);
     --green: #15803d;
     --red: #dc2626;
     --blue: #0369a1;
@@ -284,7 +285,7 @@
   }
   .stat-card.featured {
     border-color: rgba(150,200,30,0.35);
-    background: linear-gradient(145deg, #0e1a38 0%, #172a56 100%);
+    background: linear-gradient(145deg, var(--dogo-brand-forest-dark), var(--dogo-brand-forest));
   }
   .stat-card .num {
     font-size: 24px;
@@ -731,16 +732,16 @@
   .stat-card, .admin-card, .chart-box, .diag-item, .ai-sidebar, .ai-chat-window, .modal-box, .table-responsive {
     background: var(--card) !important; border: 0 !important; box-shadow: var(--clay-out) !important; border-radius: 22px;
   }
-  .stat-card.featured { background: linear-gradient(145deg,#dcf79a,#c9f15a) !important; color: #0d2b2c; }
+  .stat-card.featured { background: linear-gradient(145deg,var(--dogo-brand-lime-hover),var(--dogo-brand-lime)) !important; color: #0d2b2c; }
   .stat-card.featured .label, .stat-card.featured .num { color: #0d2b2c !important; }
   .form-control, .ai-input-bar input, select, input[type="text"], input[type="email"], input[type="number"], input[type="password"], textarea {
     background: #eef1f0 !important; color: var(--text) !important; border: 0 !important; box-shadow: var(--clay-in) !important; border-radius: 14px;
   }
-  .btn-primary { background: linear-gradient(145deg,#dcf79a,#c9f15a) !important; color: #0d2b2c !important; border: 0 !important; box-shadow: 6px 6px 14px rgba(30,60,55,.15), -4px -4px 10px rgba(255,255,255,.95); border-radius: 14px; }
+  .btn-primary { background: linear-gradient(145deg,var(--dogo-brand-lime-hover),var(--dogo-brand-lime)) !important; color: #0d2b2c !important; border: 0 !important; box-shadow: 6px 6px 14px rgba(30,60,55,.15), -4px -4px 10px rgba(255,255,255,.95); border-radius: 14px; }
   .btn-secondary, .actions button { background: #f7f9f8 !important; color: var(--text) !important; border: 0 !important; box-shadow: 4px 4px 10px rgba(30,60,55,.10), -3px -3px 8px rgba(255,255,255,.95); border-radius: 12px; }
   .admin-nav { background: transparent !important; border: 0 !important; }
   .admin-nav-btn { background: #f7f9f8 !important; color: var(--text) !important; border: 0 !important; box-shadow: 4px 4px 10px rgba(30,60,55,.10), -3px -3px 8px rgba(255,255,255,.95); border-radius: 14px; }
-  .admin-nav-btn.active { background: linear-gradient(145deg,#dcf79a,#c9f15a) !important; color: #0d2b2c !important; box-shadow: var(--clay-in) !important; }
+  .admin-nav-btn.active { background: linear-gradient(145deg,var(--dogo-brand-lime-hover),var(--dogo-brand-lime)) !important; color: #0d2b2c !important; box-shadow: var(--clay-in) !important; }
   .admin-nav-btn.active i { color: #0d2b2c !important; }
   th { color: var(--text-muted) !important; }
   .btn-suspend, .btn-reactivate { color: #fff !important; }

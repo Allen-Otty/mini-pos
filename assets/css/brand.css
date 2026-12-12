@@ -1,0 +1,14 @@
+/* DogoPOS brand colors shared by the public site, tills and admin console. */
+:root {
+  --dogo-brand-forest: #123c2e;
+  --dogo-brand-forest-dark: #0e2c22;
+  --dogo-brand-forest-hover: #235a42;
+  --dogo-brand-muted: #486253;
+  --dogo-brand-lime: #cff451;
+  --dogo-brand-lime-hover: #ddf883;
+  --dogo-brand-cream: #f6f8e9;
+  --dogo-brand-surface: #fbfdf7;
+  --dogo-brand-tint: #e4f5ce;
+  --dogo-brand-border: #dce7cc;
+  --dogo-brand-font: 'Plus Jakarta Sans', 'Instrument Sans', system-ui, sans-serif;
+}
