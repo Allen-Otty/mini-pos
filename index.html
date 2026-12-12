@@ -5635,39 +5635,88 @@
   #authScreen[data-view="about"] [data-v~="about"],
   #authScreen[data-view="signin"] [data-v~="signin"] { display:block; }
 
-  /* slim 52px nav */
-  #authScreen .dogo-nav { top:calc(10px + env(safe-area-inset-top, 0px)); }
-  #authScreen .dogo-nav-inner { height:52px; padding:0 8px 0 14px; border:0; border-radius:26px; background:#f7f9f8; box-shadow:var(--shadow-md); }
+  #authScreen .dogo-nav {
+    top:0; padding:env(safe-area-inset-top, 0px) 16px 0;
+    background:#fbfdf7; box-shadow:0 1px 0 rgba(18,63,47,.08);
+  }
+  #authScreen .dogo-nav-inner {
+    height:64px; padding:0 8px; border:0; border-radius:0;
+    background:transparent; box-shadow:none; backdrop-filter:none;
+  }
   #authScreen .dogo-links { margin-left:auto; margin-right:12px; }
-  #authScreen .dogo-links a { font-weight:700; border-radius:14px; }
-  #authScreen .dogo-links a.on { background:#eef1f0; box-shadow:inset 3px 3px 6px rgba(30,60,55,.10), inset -3px -3px 6px rgba(255,255,255,.9); }
+  #authScreen .dogo-links a { position:relative; font-weight:700; }
+  #authScreen .dogo-links a.on::after {
+    content:""; position:absolute; bottom:1px; left:15%; right:15%;
+    height:3px; border-radius:3px; background:#75bf32;
+  }
   #authScreen .nav-btn-signin { border:0; background:transparent; font-weight:700; }
   #authScreen .nav-btn-start, #authScreen .hx-btn-primary, #authScreen .auth-btn {
-    background:linear-gradient(145deg,#dcf79a,#c9f15a); color:#0d2b2c; border:0;
-    box-shadow:6px 6px 14px rgba(30,60,55,.15), -4px -4px 10px rgba(255,255,255,.95);
+    background:#cff451; color:#123c2e; border:0;
+    box-shadow:0 5px 14px rgba(92,126,33,.16);
   }
   #authScreen .nav-btn-start { height:38px; padding:0 18px; }
-  #authScreen .hx-btn-primary:hover { box-shadow:8px 8px 18px rgba(30,60,55,.18), -4px -4px 10px rgba(255,255,255,.95); }
+  #authScreen .hx-btn-primary:hover { background:#ddf883; }
 
-  /* hero: light, no dark stage */
-  #authScreen .dogo-hero { padding-top:18px; }
-  #authScreen .hx-stage { background:transparent; color:var(--text); box-shadow:none; padding-top:20px; }
-  #authScreen .hx-stage::before { display:none; }
-  #authScreen .hx-logo { display:none; }
-  #authScreen .hx-pill { background:#f7f9f8; border:0; color:#3f5754; box-shadow:inset 3px 3px 6px rgba(30,60,55,.10), inset -3px -3px 6px rgba(255,255,255,.9); }
-  #authScreen .hx-pill .ping-dot { background:#7cb518; }
-  #authScreen .hx-title { color:var(--text); }
-  #authScreen .hx-accent { color:var(--text); background:#c9f15a; padding:0 12px; border-radius:14px; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
-  #authScreen .hx-sub { color:var(--text-secondary); }
-  #authScreen .hx-link { color:var(--text); border-color:rgba(13,43,44,.35); }
-  #authScreen .hx-link:hover { color:#2f6b45; border-color:#2f6b45; }
-  #authScreen .hx-perks { color:var(--text-secondary); }
-  #authScreen .hx-perks i { color:#2f6b45; }
-  #authScreen .hx-get { color:var(--text-secondary); }
-  #authScreen .hx-get a { color:var(--text); background:#f7f9f8; border:0; box-shadow:var(--shadow-sm); }
+  #authScreen .dogo-hero { max-width:none; margin:0; padding:0; }
+  #authScreen .hx-stage {
+    isolation:isolate; gap:24px; padding:32px max(22px, calc((100vw - 1100px) / 2)) 30px;
+    border-radius:0; box-shadow:none; color:#123c2e;
+    background:radial-gradient(ellipse at 8% 4%,#e4f5ce 0%,transparent 55%), #f6f8e9;
+  }
+  #authScreen .hx-stage::before {
+    inset:auto -12% -46% -12%; height:56%; opacity:1;
+    background:linear-gradient(110deg,#d1ee58,#8ec866 63%,#c2dd8c);
+    border-radius:50% 68% 0 0; mask-image:none;
+  }
+  #authScreen .hx-copy { align-self:center; z-index:2; }
+  #authScreen .hx-pill { background:#fbfdf7; border:0; color:#224b39; }
+  #authScreen .hx-pill .ping-dot { background:#47a924; }
+  #authScreen .hx-title {
+    color:#123c2e; font-size:clamp(2.35rem, 5.8vw, 5rem);
+    line-height:1.02; letter-spacing:-.052em; margin-bottom:18px;
+  }
+  #authScreen .hx-accent { display:inline-block; padding:0 .14em .09em; margin-top:.1em; color:inherit; background:#cff451; }
+  #authScreen .hx-sub { color:#365447; }
+  #authScreen .hx-cta { gap:12px; margin-bottom:24px; }
+  #authScreen .hx-btn-ghost {
+    display:inline-flex; min-height:52px; align-items:center; gap:9px;
+    padding:0 21px; border-radius:999px; background:#123c2e; color:#fff;
+    text-decoration:none; font-weight:800;
+  }
+  #authScreen .hx-btn-ghost i { color:#d5f277; }
+  #authScreen .hx-btn-ghost:hover { background:#235a42; }
+  #authScreen .hx-perks { color:#264b36; }
+  #authScreen .hx-perks i { color:#287d27; }
+  #authScreen .hx-get { color:#365447; }
+  #authScreen .hx-get a {
+    color:#123c2e; background:#fff; border:0; box-shadow:0 3px 12px rgba(30,60,45,.10);
+  }
   #authScreen .hx-get a:hover { color:#2f6b45; }
-  #authScreen .hx-scene { filter:drop-shadow(0 14px 22px rgba(30,60,55,.22)); }
-  #authScreen .hx-float { box-shadow:var(--shadow-md); border:0; }
+  #authScreen .hx-visual { min-width:0; margin:0; }
+  #authScreen .hx-photo {
+    overflow:hidden; position:relative; height:clamp(300px,57vw,470px);
+    border:4px solid #c2e75b; border-radius:44% 24% 20% 20% / 46% 22% 16% 18%;
+    background:#ccdda9;
+  }
+  #authScreen .hx-photo img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 37%; }
+  #authScreen .hx-float { border:0; background:#fff; box-shadow:0 8px 24px rgba(23,70,45,.16); animation:none; }
+  #authScreen .hx-f1 { top:16%; left:1%; }
+  #authScreen .hx-f2 { top:36%; left:1%; right:auto; }
+  #authScreen .hx-f3 { top:61%; bottom:auto; left:1%; }
+  @media (min-width:900px) {
+    #authScreen .hx-stage { grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-height:560px; padding-top:0; padding-bottom:0; }
+    #authScreen .hx-visual { align-self:stretch; margin-right:calc(-1 * max(22px, (100vw - 1100px) / 2)); }
+    #authScreen .hx-photo { height:100%; min-height:560px; border-right:0; border-bottom:0; border-radius:60% 0 0 30% / 57% 0 0 26%; }
+    #authScreen .hx-photo img { position:absolute; object-position:55% 40%; }
+    #authScreen .hx-f1 { left:-3%; }
+    #authScreen .hx-f2 { left:-6%; }
+    #authScreen .hx-f3 { left:-10%; }
+  }
+  @media (max-width:520px) {
+    #authScreen .hx-title { font-size:clamp(2.35rem,10.6vw,3.4rem); }
+    #authScreen .hx-btn-primary, #authScreen .hx-btn-ghost { padding-inline:17px; font-size:14px; min-height:48px; height:auto; }
+    #authScreen .hx-float { padding:7px 10px; }
+  }
   #authScreen .hx-types button { border:0; box-shadow:var(--shadow-sm); }
   #authScreen .hx-types button:hover { transform:translateY(-2px); box-shadow:var(--shadow-md); }
   #authScreen .hx-types button i { color:#2f6b45; }
@@ -5776,13 +5825,12 @@
   <section class="dogo-hero" id="hero" data-v="home">
     <div class="hx-stage">
       <div class="hx-copy">
-        <img class="hx-logo" src="images/dogo-logo.png" alt="Dogo POS" width="96" height="114">
         <div class="hx-pill"><span class="ping-dot"></span><span>Sell faster &middot; Know your stock &middot; Grow with control</span></div>
-        <h1 class="hx-title">Your shop,<br><span class="hx-accent">in your pocket.</span></h1>
+        <h1 class="hx-title" lang="sw">Duka Digitali,<br><span class="hx-accent">Mfukoni.</span></h1>
         <p class="hx-sub">Sell, get paid by M-Pesa, and see your profit, even when the internet is down. Built for the duka, the supermarket and the restaurant.</p>
         <div class="hx-cta">
           <button class="hx-btn-primary" onclick="openAuthModal('signup')"><span>Start free</span> <i class="fa-solid fa-arrow-right"></i></button>
-          <a class="hx-btn-ghost js-getapp" href="#getApp" onclick="return goGetApp()" style="display:inline-flex;align-items:center;gap:8px;margin-left:10px;padding:14px 22px;border-radius:999px;background:#0d2b2c;color:#c9f15a;font-weight:800;text-decoration:none;"><i class="fa-solid fa-download"></i> <span>Download the app</span></a>
+          <a class="hx-btn-ghost js-getapp" href="#getApp" onclick="return goGetApp()"><i class="fa-solid fa-download"></i> <span>Download the app</span></a>
           <a href="#demo" class="hx-link"><i class="fa-solid fa-circle-play"></i> Try the live demo</a>
         </div>
         <ul class="hx-perks">
@@ -5798,51 +5846,11 @@
       </div>
 
       <div class="hx-visual" aria-hidden="true">
-        <svg class="hx-scene" viewBox="0 0 520 440" role="img" focusable="false">
-          <defs>
-            <linearGradient id="hxSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a" stop-opacity=".55"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></linearGradient>
-            <linearGradient id="hxWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient>
-            <clipPath id="hxAwn"><path d="M60 128h330l14 50H46z"/></clipPath>
-          </defs>
-          <ellipse cx="240" cy="408" rx="230" ry="16" fill="#000" opacity=".22"/>
-          <!-- shop front -->
-          <rect x="60" y="176" width="330" height="224" rx="6" fill="url(#hxWall)"/>
-          <rect x="60" y="360" width="330" height="40" fill="#14532d"/>
-          <!-- awning -->
-          <g clip-path="url(#hxAwn)">
-            <rect x="40" y="120" width="380" height="70" fill="#16a34a"/>
-            <g fill="#facc15"><rect x="60" y="120" width="30" height="70"/><rect x="120" y="120" width="30" height="70"/><rect x="180" y="120" width="30" height="70"/><rect x="240" y="120" width="30" height="70"/><rect x="300" y="120" width="30" height="70"/><rect x="360" y="120" width="30" height="70"/></g>
-          </g>
-          <rect x="130" y="92" width="190" height="34" rx="8" fill="#052e16"/>
-          <text x="225" y="115" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="18" fill="#facc15" letter-spacing="3">OPEN &middot; DUKA</text>
-          <!-- shelves with stock -->
-          <rect x="84" y="206" width="282" height="8" rx="3" fill="#94a3b8"/>
-          <rect x="84" y="262" width="282" height="8" rx="3" fill="#94a3b8"/>
-          <rect x="84" y="318" width="282" height="8" rx="3" fill="#94a3b8"/>
-          <g>
-            <rect x="94" y="176" width="26" height="30" rx="3" fill="#ef4444"/><rect x="126" y="182" width="22" height="24" rx="3" fill="#f59e0b"/><rect x="154" y="170" width="28" height="36" rx="3" fill="#3b82f6"/><rect x="188" y="180" width="24" height="26" rx="3" fill="#10b981"/><rect x="218" y="174" width="30" height="32" rx="3" fill="#a855f7"/><rect x="254" y="184" width="22" height="22" rx="3" fill="#ef4444"/><rect x="282" y="176" width="26" height="30" rx="3" fill="#f59e0b"/><rect x="314" y="182" width="40" height="24" rx="3" fill="#3b82f6"/>
-            <rect x="94" y="234" width="34" height="28" rx="3" fill="#10b981"/><rect x="134" y="226" width="26" height="36" rx="3" fill="#ef4444"/><rect x="166" y="238" width="32" height="24" rx="3" fill="#f59e0b"/><rect x="204" y="230" width="24" height="32" rx="3" fill="#a855f7"/><rect x="234" y="236" width="36" height="26" rx="3" fill="#3b82f6"/><rect x="276" y="228" width="26" height="34" rx="3" fill="#10b981"/><rect x="308" y="238" width="44" height="24" rx="3" fill="#ef4444"/>
-            <rect x="94" y="290" width="28" height="28" rx="3" fill="#f59e0b"/><rect x="128" y="284" width="36" height="34" rx="3" fill="#3b82f6"/><rect x="170" y="292" width="24" height="26" rx="3" fill="#ef4444"/><rect x="200" y="286" width="30" height="32" rx="3" fill="#10b981"/><rect x="236" y="294" width="34" height="24" rx="3" fill="#a855f7"/><rect x="276" y="288" width="26" height="30" rx="3" fill="#f59e0b"/><rect x="308" y="292" width="44" height="26" rx="3" fill="#3b82f6"/>
-          </g>
-          <!-- counter -->
-          <rect x="44" y="332" width="362" height="68" rx="8" fill="#0f766e"/>
-          <rect x="44" y="326" width="362" height="12" rx="6" fill="#134e4a"/>
-          <rect x="300" y="300" width="70" height="30" rx="5" fill="#0f172a"/><rect x="306" y="305" width="58" height="14" rx="3" fill="#22c55e"/><rect x="312" y="322" width="46" height="4" rx="2" fill="#64748b"/>
-          <!-- phone -->
-          <g transform="translate(330 150) rotate(6)">
-            <rect x="0" y="0" width="150" height="270" rx="26" fill="#0b1220" stroke="#1f2a44" stroke-width="3"/>
-            <rect x="10" y="14" width="130" height="242" rx="18" fill="#f8fafc"/>
-            <rect x="52" y="20" width="46" height="8" rx="4" fill="#0b1220"/>
-            <text x="22" y="52" font-family="system-ui,Arial" font-weight="800" font-size="11" fill="#0f172a">Sale &middot; Sample</text>
-            <rect x="20" y="62" width="110" height="36" rx="8" fill="#ecfdf5"/><text x="28" y="78" font-family="system-ui,Arial" font-size="9" fill="#065f46">Unga 2kg &times; 2</text><text x="122" y="78" text-anchor="end" font-family="system-ui,Arial" font-weight="700" font-size="9" fill="#065f46">270.00</text><text x="28" y="91" font-family="system-ui,Arial" font-size="9" fill="#065f46">Sugar 1kg &times; 1</text><text x="122" y="91" text-anchor="end" font-family="system-ui,Arial" font-weight="700" font-size="9" fill="#065f46">180.00</text>
-            <text x="22" y="124" font-family="system-ui,Arial" font-size="10" fill="#475569">Total</text><text x="128" y="126" text-anchor="end" font-family="system-ui,Arial" font-weight="800" font-size="18" fill="#0f172a">KES 450</text>
-            <rect x="20" y="140" width="110" height="34" rx="17" fill="#16a34a"/><text x="75" y="162" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="11" fill="#fff">M-Pesa STK</text>
-            <circle cx="75" cy="208" r="20" fill="#dcfce7"/><path d="M65 208l7 7 13-14" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            <text x="75" y="242" text-anchor="middle" font-family="system-ui,Arial" font-weight="700" font-size="10" fill="#166534">Paid</text>
-          </g>
-        </svg>
+        <div class="hx-photo">
+          <img src="images/duka-merchant.webp" alt="" width="840" height="1050" fetchpriority="high">
+        </div>
         <div class="hx-float hx-f1"><i class="fa-solid fa-mobile-screen-button"></i><div><b>M-Pesa received</b><span>KES 450.00 &middot; just now</span></div></div>
-        <div class="hx-float hx-f2"><i class="fa-solid fa-triangle-exclamation"></i><div><b>Low stock</b><span>Sugar 1kg &middot; 3 left</span></div></div>
+        <div class="hx-float hx-f2"><i class="fa-solid fa-box"></i><div><b>Low stock</b><span>Sugar 1kg &middot; 3 left</span></div></div>
         <div class="hx-float hx-f3"><i class="fa-solid fa-wifi"></i><div><b>Offline? Keep selling</b><span>Syncs when you reconnect</span></div></div>
       </div>
     </div>
