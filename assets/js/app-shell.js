@@ -333,7 +333,7 @@
 
   // Colour themes (same five as the reference). Saved per business as the primary hex in businesses.theme_color.
   const THEMES = {
-    '#003032': { name: 'Teal', accent: '#c9f15a' },
+    '#003032': { name: 'DogoPOS', sidebar: '#123c2e', accent: '#cff451' },
     '#1e2a78': { name: 'Blue', accent: '#7c8cf8' },
     '#5b0fa8': { name: 'Purple', accent: '#d36bf5' },
     '#0b5d3b': { name: 'Green', accent: '#22e08d' },
@@ -342,14 +342,15 @@
   const mix = (hex, to, t) => { const n = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const a = n(hex), b = n(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
   function applyTheme(color) {
     const key = String(color || '').toLowerCase();
-    const prim = THEMES[key] ? key : '#003032', acc = THEMES[prim].accent;
+    const theme = THEMES[key] ?? THEMES['#003032'];
+    const prim = theme.sidebar ?? key, acc = theme.accent;
     const st = document.body.style;
     st.setProperty('--dogo-side-bg', prim);
     st.setProperty('--dogo-side-bg-2', mix(prim, '#000000', .18));
     st.setProperty('--dogo-side-active-bg', mix(prim, '#ffffff', .14));
     st.setProperty('--dogo-lime', acc);
     st.setProperty('--dogo-lime-2', mix(acc, '#000000', .1));
-    st.setProperty('--dogo-lime-hi', mix(acc, '#ffffff', .4));
+    st.setProperty('--dogo-lime-hi', theme.sidebar ? '#ddf883' : mix(acc, '#ffffff', .4));
     st.setProperty('--dogo-side-ink', mix(prim, '#ffffff', .8));
   }
 
