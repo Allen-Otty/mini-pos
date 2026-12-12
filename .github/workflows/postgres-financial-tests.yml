@@ -63,3 +63,4 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "alter table public.businesses add column active boolean not null default true"
           psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261224121000_checkout_scope.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/checkout-scope.sql
+          bash tests/sql/concurrent-otp.sh
