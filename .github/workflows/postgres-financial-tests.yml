@@ -58,3 +58,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/offline-authorization.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/manual-sale-boundary.sql
           bash tests/sql/concurrent-offline-sales.sh
+          psql -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261224120000_internal_otp.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/internal-otp.sql
