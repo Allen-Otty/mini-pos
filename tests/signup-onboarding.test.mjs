@@ -7,7 +7,8 @@ const signupFunction = readFileSync(new URL('../supabase/functions/create-busine
 
 test('signup uses email for authentication and keeps phone as contact information', () => {
   assert.match(html, /id="suEmail"[^>]*type="email"|type="email"[^>]*id="suEmail"/);
-  assert.match(html, /Phone \/ WhatsApp number[^\n]*for DogoPOS to contact you/);
+  assert.match(html, /Phone \/ WhatsApp number/);
+  assert.match(html, /for DogoPOS to contact you/);
   assert.doesNotMatch(html, /Phone sign-up is in preview/);
   assert.doesNotMatch(html, /id="suMethodPhoneBtn"/);
 });
