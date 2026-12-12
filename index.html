@@ -6599,25 +6599,10 @@
         <label>Your Full Name</label>
         <input type="text" id="suFullName" placeholder="e.g. Jane Wanjiru">
 
-        <label>Sign up with</label>
-        <div class="method-toggle">
-          <button type="button" class="active" id="suMethodEmailBtn" onclick="setSignupMethod('email')">Email</button>
-          <button type="button" id="suMethodPhoneBtn" onclick="setSignupMethod('phone')">Phone</button>
-        </div>
+        <label>Email address <span style="color:#64748b;font-size:12px;font-weight:500;">(used to sign in and verify your account)</span></label>
+        <input type="email" id="suEmail" autocomplete="email" inputmode="email" placeholder="you@business.com" required>
 
-        <div id="suEmailField">
-          <label>Email</label>
-          <input type="text" id="suEmail" placeholder="you@business.com">
-        </div>
-        <div id="suPhoneField" style="display:none;">
-          <label>Phone (with country code)</label>
-          <input type="text" id="suPhone" placeholder="+2547XXXXXXXX">
-          <div style="font-size:11px; color:#dc2626; margin:-2px 0 4px;">
-            Phone sign-up is in preview — use Email for instant access.
-          </div>
-        </div>
-
-        <label>Phone / WhatsApp number</label>
+        <label>Phone / WhatsApp number <span style="color:#64748b;font-size:12px;font-weight:500;">(for DogoPOS to contact you)</span></label>
         <input type="tel" id="suContactPhone" inputmode="tel" autocomplete="tel" placeholder="e.g. 0712 345 678">
         <div style="font-size:11px; color:#64748b; margin:-2px 0 6px;">So our team can help you set up. We never share it.</div>
 
@@ -10703,105 +10688,83 @@ function checkPasswordMatch() {
 }
 
 async function handleSignup() {
-  clearAuthMessages();
-  const business_name = document.getElementById('suBizName').value.trim();
-  const business_type = document.getElementById('suBizType').value;
-  const full_name = document.getElementById('suFullName').value.trim();
-  const password = document.getElementById('suPassword').value;
-  const passwordConfirm = document.getElementById('suPasswordConfirm').value;
-
-  if (signupMethod === 'phone') {
-    showAuthMsg('signupError', 'Phone sign-up needs an SMS provider connected first — please use Email for now.');
-    return;
-  }
-  const email = document.getElementById('suEmail').value.trim();
-  const contactPhone = (document.getElementById('suContactPhone')?.value || '').trim();
-  if (contactPhone.replace(/\D/g, '').length < 9) {
-    showAuthMsg('signupError', 'Please enter your phone / WhatsApp number so we can help you get started.');
-    return;
-  }
-
-  if (!business_name || !full_name || !email || !password) {
-    showAuthMsg('signupError', 'Please fill in all fields.');
-    return;
-  }
-  if (password !== passwordConfirm) {
-    showAuthMsg('signupError', 'Passwords do not match.');
-    return;
-  }
-  if (password.length < 6) {
-    showAuthMsg('signupError', 'Password must be at least 6 characters.');
-    return;
-  }
-  if (!isStrongPassword(password)) {
-    showAuthMsg('signupError', PASSWORD_HINT);
-    return;
-  }
-
   const btn = document.getElementById('signupBtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Creating your account...'; }
+  const originalLabel = 'Create Business Account';
+  let email = '';
+  try {
+    clearAuthMessages();
+    const business_name = document.getElementById('suBizName')?.value.trim() || '';
+    const business_type = document.getElementById('suBizType')?.value || 'Retail';
+    const full_name = document.getElementById('suFullName')?.value.trim() || '';
+    email = (document.getElementById('suEmail')?.value || '').trim().toLowerCase();
+    const contactPhone = (document.getElementById('suContactPhone')?.value || '').trim();
+    const password = document.getElementById('suPassword')?.value || '';
+    const passwordConfirm = document.getElementById('suPasswordConfirm')?.value || '';
 
-  // Creates the auth user (pre-confirmed, no email OTP step), the business,
-  // and the admin profile all in one server-side call.
-  const resp = await callEdgeFunction('create-business', { business_name, business_type, full_name, email, password, phone: contactPhone, redirect_to: SITE_URL, plan: document.getElementById('suSelectedPlan')?.value || 'Free', billing: 'monthly' });
-
-  if (resp.error) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
-    if (/already registered/i.test(resp.error)) {
-      showAuthMsg('signupError', 'This email is already registered. Redirecting you to Sign In...');
-      setTimeout(() => {
-        showAuthTab('login');
-        document.getElementById('loginIdentifier').value = email;
-      }, 1800);
-    } else {
-      showAuthMsg('signupError', resp.error);
+    if (!business_name || !full_name || !email || !contactPhone || !password || !passwordConfirm) {
+      showAuthMsg('signupError', 'Complete all fields, including your contact phone number.');
+      return;
     }
-    return;
-  }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAuthMsg('signupError', 'Enter a valid email address.');
+      document.getElementById('suEmail')?.focus();
+      return;
+    }
+    if (contactPhone.replace(/\D/g, '').length < 9) {
+      showAuthMsg('signupError', 'Enter a valid phone / WhatsApp number so our team can contact you.');
+      document.getElementById('suContactPhone')?.focus();
+      return;
+    }
+    if (password !== passwordConfirm) {
+      showAuthMsg('signupError', 'Passwords do not match.');
+      return;
+    }
+    if (!isStrongPassword(password)) {
+      showAuthMsg('signupError', PASSWORD_HINT);
+      return;
+    }
 
-  const selectedPlan = document.getElementById('suSelectedPlan')?.value || 'Free';
+    if (btn) { btn.disabled = true; btn.textContent = 'Creating account…'; }
+    const selectedPlan = document.getElementById('suSelectedPlan')?.value || 'Free';
+    const resp = await callEdgeFunction('create-business', {
+      business_name, business_type, full_name, email, password,
+      phone: contactPhone, redirect_to: SITE_URL, plan: selectedPlan, billing: 'monthly'
+    });
 
-  if (resp.verification_required) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
+    if (!resp || resp.error || resp.success !== true) {
+      const message = resp?.error || 'The registration service returned an unexpected response. Please try again.';
+      if (/already registered/i.test(message)) {
+        showAuthMsg('signupError', 'This email already has an account. Sign in, or use Forgot password if needed.');
+      } else {
+        showAuthMsg('signupError', message);
+      }
+      return;
+    }
+
+    if (!resp.verification_required) {
+      showAuthMsg('signupError', 'Your account was created, but email verification was not enabled. Please contact support before trying again.');
+      return;
+    }
+
     try { localStorage.setItem('dogo_pending_signup_plan', selectedPlan); } catch (e) {}
-    window.__verifyEmail = email; window.__verifyPassword = password;
+    window.__verifyEmail = email;
+    window.__verifyPassword = password;
     showAuthTab('verify');
     const sub = document.getElementById('verifySub');
-    if (sub) sub.textContent = 'We emailed a 6-digit code to ' + email + '. Type it below to open your account.';
-    setTimeout(() => { const vc = document.getElementById('verifyCode'); if (vc) vc.focus(); }, 100);
-    if (resp.verification_email_error) showAuthMsg('verifyInfo', 'We could not send the email automatically (' + resp.verification_email_error + '). Tap "Resend code" in a minute.');
-    return;
+    if (sub) sub.textContent = 'We sent a 6-digit verification code to ' + email + '. Enter it below to activate your DogoPOS account.';
+    const code = document.getElementById('verifyCode');
+    if (code) { code.value = ''; setTimeout(() => code.focus(), 100); }
+    if (resp.verification_email_error) {
+      showAuthMsg('verifyInfo', 'Your account is reserved, but we could not send the code yet: ' + resp.verification_email_error + '. Use Resend code after checking your email address.');
+    } else {
+      showAuthMsg('verifyInfo', 'Check your inbox and spam folder for your 6-digit code.');
+    }
+  } catch (err) {
+    console.error('[DogoPOS signup]', err);
+    showAuthMsg('signupError', 'We could not complete registration. ' + (err?.message || 'Check your connection and try again.'));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
   }
-
-  const result = await performLogin(email, password);
-  if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
-  if (result.error) {
-    // Account/business were created successfully - this would only fail on a
-    // network hiccup right after, so send them to Sign In rather than losing the account.
-    showAuthMsg('signupError', 'Account created — please sign in.');
-    showAuthTab('login');
-    document.getElementById('loginIdentifier').value = email;
-    return;
-  }
-
-  // Register selected plan in business ledger
-  try {
-    const rawPlans = localStorage.getItem('dogo_biz_plans');
-    const plans = rawPlans ? JSON.parse(rawPlans) : {};
-    const planEntry = {
-      plan: selectedPlan,
-      status: selectedPlan === 'Free' ? 'Free Plan' : 'Awaiting payment',
-      renews: selectedPlan === 'Free' ? 'Lifetime Free' : 'After payment',
-      trialEnds: null,
-      grantedAt: new Date().toISOString()
-    };
-    plans[email] = planEntry;
-    localStorage.setItem('dogo_biz_plans', JSON.stringify(plans));
-    localStorage.setItem('dogo_pending_signup_plan', selectedPlan);
-  } catch(e) {}
-
-  showToast(selectedPlan === 'Free' ? 'Business created! Welcome to Dogo POS.' : 'Business created. Pay with M-Pesa to open your ' + selectedPlan + ' plan.');
-  await afterLogin();
 }
 
 // Shared by handleLogin() and the post-signup auto-login - calls the
@@ -10917,34 +10880,48 @@ async function handleResetPassword() {
 }
 
 async function resendVerification(email, infoId) {
-  if (!email) { showAuthMsg(infoId || 'loginInfo', 'Enter your email above first.'); return; }
-  const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: SITE_URL } });
-  showAuthMsg(infoId || 'loginInfo', error
-    ? (/rate|too many|seconds/i.test(error.message) ? 'Please wait a minute before asking for another code.' : 'Could not send: ' + error.message)
-    : 'New code sent to ' + email + '. Check your inbox and spam folder.');
+  const target = infoId || 'loginInfo';
+  if (!email) { showAuthMsg(target, 'Enter your email address first.'); return; }
+  try {
+    const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: SITE_URL } });
+    showAuthMsg(target, error
+      ? (/rate|too many|seconds/i.test(error.message) ? 'Please wait before requesting another code.' : 'Could not send the code: ' + error.message)
+      : 'A new 6-digit code has been sent to ' + email + '. Check your inbox and spam folder.');
+  } catch (err) {
+    showAuthMsg(target, 'Could not resend the code. Check your connection and try again.');
+  }
 }
 
 async function handleVerifyCode() {
   const email = window.__verifyEmail;
-  const code = (document.getElementById('verifyCode').value || '').replace(/\D/g, '');
+  const code = (document.getElementById('verifyCode')?.value || '').replace(/\D/g, '');
   const btn = document.getElementById('verifyBtn');
-  showAuthMsg('verifyError', '');
   if (!email) { showAuthTab('login'); return; }
   if (code.length !== 6) { showAuthMsg('verifyError', 'Enter the 6-digit code from your email.'); return; }
-  if (window.__verifying) return; window.__verifying = true;
-  if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
-  const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'signup' });
-  window.__verifying = false;
-  if (btn) { btn.disabled = false; btn.textContent = 'Verify & continue'; }
-  if (error) { showAuthMsg('verifyError', /expired|invalid/i.test(error.message) ? 'That code is wrong or has expired. Check it or tap Resend code.' : error.message); return; }
-  const pw = window.__verifyPassword; window.__verifyPassword = null;
-  if (pw) {
-    const r = await performLogin(email, pw);
-    if (!r.error) { await afterLogin(); return; }
+  if (window.__verifying) return;
+  window.__verifying = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
+  try {
+    const { data, error } = await sb.auth.verifyOtp({ email, token: code, type: 'signup' });
+    if (error) {
+      showAuthMsg('verifyError', /expired|invalid|token/i.test(error.message) ? 'That code is invalid or expired. Request a new code and try again.' : error.message);
+      return;
+    }
+    window.__verifyPassword = null;
+    if (data?.session) {
+      session = data.session;
+      await afterLogin();
+      return;
+    }
+    showAuthTab('login');
+    document.getElementById('loginIdentifier').value = email;
+    showAuthMsg('loginInfo', 'Email verified. Sign in with your password to continue.');
+  } catch (err) {
+    showAuthMsg('verifyError', 'We could not verify the code. Check your connection and try again.');
+  } finally {
+    window.__verifying = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Verify & continue'; }
   }
-  showAuthTab('login');
-  document.getElementById('loginIdentifier').value = email;
-  showAuthMsg('loginInfo', 'Email confirmed ✔ Sign in to continue.');
 }
 
 async function handleLogin() {
