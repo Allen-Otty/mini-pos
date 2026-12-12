@@ -1,7 +1,8 @@
-const CACHE_NAME = "dogo-pos-cache-v78";
+const CACHE_NAME = "dogo-pos-cache-v79";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
+  "./download.html",
   "./images/duka-merchant.webp",
   "./sell.html",
   "./bills.html",
