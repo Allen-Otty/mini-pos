@@ -42,3 +42,51 @@ test('the signup page signs in and opens the dashboard without a verification or
   assert.doesNotMatch(signup, /verify|pending_plan|sendPayment/);
   assert.match(page, /location\.replace\('dashboard\.html'\)/);
 });
+
+test('a profile write failure cleans up only the new owner and never reports success', async t => {
+  t.mock.method(console, 'error', () => {});
+  const calls = [];
+  const admin = {
+    auth: { admin: {
+      createUser: async () => ({ data: { user: { id: 'new-owner' } } }),
+      deleteUser: async id => { calls.push(['delete-auth-user', id]); return {}; }
+    } },
+    from(table) {
+      if (table === 'businesses') return {
+        insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'new-business' } }) }) }),
+        delete: () => ({ eq: async (key, id) => { calls.push(['delete-business', key, id]); return {}; } })
+      };
+      assert.equal(table, 'profiles');
+      return {
+        insert: async () => ({ error: { code: '23514' } }),
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) })
+      };
+    }
+  };
+  const result = await createBusinessAccount(admin, parseOnboarding(account));
+  assert.equal(result.status, 503);
+  assert.equal(result.success, undefined);
+  assert.deepEqual(calls, [['delete-business', 'owner_id', 'new-owner'], ['delete-auth-user', 'new-owner']]);
+});
+
+test('a lost profile response preserves a successfully created account', async () => {
+  const admin = {
+    auth: { admin: {
+      createUser: async () => ({ data: { user: { id: 'new-owner' } } }),
+      deleteUser: () => assert.fail('completed auth user must survive')
+    } },
+    from(table) {
+      if (table === 'businesses') return {
+        insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'new-business' } }) }) }),
+        delete: () => assert.fail('completed business must survive')
+      };
+      return {
+        insert: async () => { throw new Error('connection lost'); },
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { business_id: 'new-business' } }) }) })
+      };
+    }
+  };
+  assert.deepEqual(await createBusinessAccount(admin, parseOnboarding(account)), {
+    status: 201, success: true, business_id: 'new-business'
+  });
+});
