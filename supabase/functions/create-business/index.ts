@@ -34,12 +34,12 @@ Deno.serve(async (req: Request) => {
     // Email verification is a platform switch (Admin > Team > Security). OFF = account is pre-confirmed
     // (works without any email service). ON = the owner must click the emailed link before signing in;
     // turn it on only after SMTP is set up in Supabase, or no one will receive the link.
-    const { data: ps } = await adminClient.from("platform_settings").select("require_email_verification").eq("id", true).maybeSingle();
-    const needVerify = !!(ps && ps.require_email_verification);
+    // All new business accounts must verify ownership of their email address with a 6-digit OTP.
+    const needVerify = true;
 
     // Create the auth user directly via the Admin API. This endpoint IS the signup flow (verify_jwt=false).
     const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
-      email, password, email_confirm: !needVerify,
+      email, password, email_confirm: false,
     });
     if (createErr) {
       const msg = /already.*registered|already.*exists/i.test(createErr.message)
