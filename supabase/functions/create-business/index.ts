@@ -89,11 +89,15 @@ Deno.serve(async (req: Request) => {
     let verificationEmailError: string | null = null;
     if (needVerify) {
       // Only send links that return to our own site
-      const safeRedirect = typeof redirect_to === "string" && /^https:\/\/(dogopos\.allenotiende\.workers\.dev|dogo-pos-app\.netlify\.app|allen-otty\.github\.io\/mini-pos)\//i.test(redirect_to)
-        ? redirect_to : "https://allen-otty.github.io/mini-pos/";
-      const anon = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!);
-      const { error: mailErr } = await anon.auth.resend({ type: "signup", email, options: { emailRedirectTo: safeRedirect } });
-      if (mailErr) verificationEmailError = mailErr.message;
+      const safeRedirect = typeof redirect_to === "string" && /^https:\/\/(dogopos\.co\.ke|www\.dogopos\.co\.ke|dogopos\.allenotiende\.workers\.dev|dogo-pos-app\.netlify\.app|allen-otty\.github\.io\/mini-pos)\//i.test(redirect_to)
+        ? redirect_to : "https://dogopos.co.ke/";
+      try {
+        const anon = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!);
+        const { error: mailErr } = await anon.auth.resend({ type: "signup", email, options: { emailRedirectTo: safeRedirect } });
+        if (mailErr) verificationEmailError = mailErr.message;
+      } catch (mailErr) {
+        verificationEmailError = mailErr instanceof Error ? mailErr.message : String(mailErr);
+      }
     }
 
     // Tell the super admin on Telegram (best effort, never blocks the signup)
