@@ -1,5 +1,6 @@
 import { CSP } from './security-headers.js';
 import { proxyApi } from './api-proxy.js';
+import { proxyDownload } from './download-proxy.js';
 const ORIGIN = "https://dogopos.co.ke";
 
 const SEO = {
@@ -82,6 +83,7 @@ export default {
     }
 
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return addSecurityHeaders(await proxyApi(request, env));
+    if (url.pathname.startsWith('/downloads/')) return addSecurityHeaders(await proxyDownload(request));
     let response = await env.ASSETS.fetch(request);
     const path = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
     if (PRIVATE_PATHS.some((item) => url.pathname === item || url.pathname.startsWith(item + "/"))) {
