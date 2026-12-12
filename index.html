@@ -6599,25 +6599,10 @@
         <label>Your Full Name</label>
         <input type="text" id="suFullName" placeholder="e.g. Jane Wanjiru">
 
-        <label>Sign up with</label>
-        <div class="method-toggle">
-          <button type="button" class="active" id="suMethodEmailBtn" onclick="setSignupMethod('email')">Email</button>
-          <button type="button" id="suMethodPhoneBtn" onclick="setSignupMethod('phone')">Phone</button>
-        </div>
+        <label for="suEmail">Email address</label>
+        <input type="email" id="suEmail" autocomplete="email" placeholder="you@business.com" required>
 
-        <div id="suEmailField">
-          <label>Email</label>
-          <input type="text" id="suEmail" placeholder="you@business.com">
-        </div>
-        <div id="suPhoneField" style="display:none;">
-          <label>Phone (with country code)</label>
-          <input type="text" id="suPhone" placeholder="+2547XXXXXXXX">
-          <div style="font-size:11px; color:#dc2626; margin:-2px 0 4px;">
-            Phone sign-up is in preview — use Email for instant access.
-          </div>
-        </div>
-
-        <label>Phone / WhatsApp number</label>
+        <label for="suContactPhone">WhatsApp number</label>
         <input type="tel" id="suContactPhone" inputmode="tel" autocomplete="tel" placeholder="e.g. 0712 345 678">
         <div style="font-size:11px; color:#64748b; margin:-2px 0 6px;">So our team can help you set up. We never share it.</div>
 
@@ -10636,16 +10621,6 @@ function showAuthMsg(id, msg) {
   el.style.display = 'block';
 }
 
-let signupMethod = 'email';
-function setSignupMethod(method) {
-  signupMethod = method;
-  document.getElementById('suMethodEmailBtn').classList.toggle('active', method === 'email');
-  document.getElementById('suMethodPhoneBtn').classList.toggle('active', method === 'phone');
-  document.getElementById('suEmailField').style.display = method === 'email' ? 'block' : 'none';
-  document.getElementById('suPhoneField').style.display = method === 'phone' ? 'block' : 'none';
-}
-
-
 /* =====================================================================
    AUTH ACTIONS
 ===================================================================== */
@@ -10710,14 +10685,10 @@ async function handleSignup() {
   const password = document.getElementById('suPassword').value;
   const passwordConfirm = document.getElementById('suPasswordConfirm').value;
 
-  if (signupMethod === 'phone') {
-    showAuthMsg('signupError', 'Phone sign-up needs an SMS provider connected first — please use Email for now.');
-    return;
-  }
   const email = document.getElementById('suEmail').value.trim();
   const contactPhone = (document.getElementById('suContactPhone')?.value || '').trim();
   if (contactPhone.replace(/\D/g, '').length < 9) {
-    showAuthMsg('signupError', 'Please enter your phone / WhatsApp number so we can help you get started.');
+    showAuthMsg('signupError', 'Enter your WhatsApp number, including the country code for non-Kenyan numbers.');
     return;
   }
 
@@ -10727,10 +10698,6 @@ async function handleSignup() {
   }
   if (password !== passwordConfirm) {
     showAuthMsg('signupError', 'Passwords do not match.');
-    return;
-  }
-  if (password.length < 6) {
-    showAuthMsg('signupError', 'Password must be at least 6 characters.');
     return;
   }
   if (!isStrongPassword(password)) {
@@ -10743,7 +10710,7 @@ async function handleSignup() {
 
   // Creates the auth user (pre-confirmed, no email OTP step), the business,
   // and the admin profile all in one server-side call.
-  const resp = await callEdgeFunction('create-business', { business_name, business_type, full_name, email, password, phone: contactPhone, redirect_to: SITE_URL, plan: document.getElementById('suSelectedPlan')?.value || 'Free', billing: 'monthly' });
+  const resp = await callEdgeFunction('create-business', { business_name, business_type, full_name, email, password, phone: contactPhone });
 
   if (resp.error) {
     if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
@@ -10759,48 +10726,18 @@ async function handleSignup() {
     return;
   }
 
-  const selectedPlan = document.getElementById('suSelectedPlan')?.value || 'Free';
-
-  if (resp.verification_required) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
-    try { localStorage.setItem('dogo_pending_signup_plan', selectedPlan); } catch (e) {}
-    window.__verifyEmail = email; window.__verifyPassword = password;
-    showAuthTab('verify');
-    const sub = document.getElementById('verifySub');
-    if (sub) sub.textContent = 'We emailed a 6-digit code to ' + email + '. Type it below to open your account.';
-    setTimeout(() => { const vc = document.getElementById('verifyCode'); if (vc) vc.focus(); }, 100);
-    if (resp.verification_email_error) showAuthMsg('verifyInfo', 'We could not send the email automatically (' + resp.verification_email_error + '). Tap "Resend code" in a minute.');
-    return;
-  }
-
   const result = await performLogin(email, password);
   if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
   if (result.error) {
     // Account/business were created successfully - this would only fail on a
     // network hiccup right after, so send them to Sign In rather than losing the account.
-    showAuthMsg('signupError', 'Account created — please sign in.');
     showAuthTab('login');
+    showAuthMsg('loginInfo', 'Account created. Sign in to open your dashboard.');
     document.getElementById('loginIdentifier').value = email;
     return;
   }
 
-  // Register selected plan in business ledger
-  try {
-    const rawPlans = localStorage.getItem('dogo_biz_plans');
-    const plans = rawPlans ? JSON.parse(rawPlans) : {};
-    const planEntry = {
-      plan: selectedPlan,
-      status: selectedPlan === 'Free' ? 'Free Plan' : 'Awaiting payment',
-      renews: selectedPlan === 'Free' ? 'Lifetime Free' : 'After payment',
-      trialEnds: null,
-      grantedAt: new Date().toISOString()
-    };
-    plans[email] = planEntry;
-    localStorage.setItem('dogo_biz_plans', JSON.stringify(plans));
-    localStorage.setItem('dogo_pending_signup_plan', selectedPlan);
-  } catch(e) {}
-
-  showToast(selectedPlan === 'Free' ? 'Business created! Welcome to Dogo POS.' : 'Business created. Pay with M-Pesa to open your ' + selectedPlan + ' plan.');
+  showToast('Business created! Welcome to Dogo POS.');
   await afterLogin();
 }
 
