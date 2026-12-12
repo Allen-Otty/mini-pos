@@ -309,3 +309,48 @@ article {
     animation-duration: .01ms !important;
   }
 }
+
+/* CMS content blocks use classes rather than injected inline colors so they
+   inherit the same saved light/dark theme as the rest of the public site. */
+.page-wrap .hero p {
+  max-width: 700px;
+  color: var(--site-muted);
+  font-size: 18px;
+  line-height: 1.6;
+}
+.content-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.content-card {
+  padding: 17px;
+  border: 1px solid var(--site-border);
+  border-radius: 15px;
+  background: var(--site-surface);
+  color: var(--site-text);
+}
+.content-card p { color: var(--site-muted); }
+.cms-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--site-border);
+  background: var(--site-surface);
+}
+.cms-nav-link,
+.cms-footer-link {
+  color: var(--site-link);
+  font-weight: 700;
+  text-decoration: none;
+}
+.announcement-banner {
+  padding: 10px 18px;
+  background: var(--site-bg-alt);
+  color: var(--site-text);
+  text-align: center;
+}
+.cms-footer-link { margin-right: 14px; }
