@@ -10715,39 +10715,47 @@ async function handleSignup() {
   }
 
   const btn = document.getElementById('signupBtn');
+  if (btn?.disabled) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Creating your account...'; }
-
-  // Creates the auth user (pre-confirmed, no email OTP step), the business,
-  // and the admin profile all in one server-side call.
-  const resp = await callEdgeFunction('create-business', { business_name, business_type, full_name, email, password, phone: contactPhone });
-
-  if (resp.error) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
-    if (/already registered/i.test(resp.error)) {
-      showAuthMsg('signupError', 'This email is already registered. Redirecting you to Sign In...');
-      setTimeout(() => {
-        showAuthTab('login');
-        document.getElementById('loginIdentifier').value = email;
-      }, 1800);
-    } else {
-      showAuthMsg('signupError', resp.error);
-    }
-    return;
-  }
-
-  const result = await performLogin(email, password);
-  if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
-  if (result.error) {
-    // Account/business were created successfully - this would only fail on a
-    // network hiccup right after, so send them to Sign In rather than losing the account.
+  let created = false;
+  const redirectToLogin = () => {
     showAuthTab('login');
-    showAuthMsg('loginInfo', 'Account created. Sign in to open your dashboard.');
     document.getElementById('loginIdentifier').value = email;
-    return;
+    showAuthMsg('loginInfo', 'Account created. Sign in to open your dashboard.');
+  };
+  try {
+    // Immediate onboarding: phone is contact information, not an OTP gate.
+    const resp = await callEdgeFunction('create-business', { business_name, business_type, full_name, email, password, phone: contactPhone });
+    if (!resp || typeof resp !== 'object') {
+      showAuthMsg('signupError', 'Could not confirm account creation. Try signing in before retrying.');
+      return;
+    }
+    if (resp.error) {
+      if (/already registered/i.test(resp.error)) {
+        showAuthMsg('signupError', 'This email is already registered. Redirecting you to Sign In...');
+        setTimeout(() => {
+          showAuthTab('login');
+          document.getElementById('loginIdentifier').value = email;
+        }, 1800);
+      } else {
+        showAuthMsg('signupError', resp.error);
+      }
+      return;
+    }
+    created = true;
+    const result = await performLogin(email, password);
+    if (!result || result.error) {
+      redirectToLogin();
+      return;
+    }
+    showToast('Business created! Welcome to Dogo POS.');
+    await afterLogin();
+  } catch (_) {
+    if (created) redirectToLogin();
+    else showAuthMsg('signupError', 'Could not confirm account creation. Check your connection and try signing in before retrying.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Create Business Account'; }
   }
-
-  showToast('Business created! Welcome to Dogo POS.');
-  await afterLogin();
 }
 
 // Shared by handleLogin() and the post-signup auto-login - calls the
