@@ -34,10 +34,10 @@ drop policy if exists cms_settings_admin_all on public.cms_site_settings;
 create policy cms_settings_admin_all on public.cms_site_settings for all to authenticated using(public.is_platform_admin()) with check(public.is_platform_admin());
 drop policy if exists cms_settings_public_read on public.cms_site_settings;
 create policy cms_settings_public_read on public.cms_site_settings for select to anon,authenticated using(true);
-create or replace function public.cms_touch_updated_at() returns trigger language plpgsql set search_path = public as $
+create or replace function public.cms_touch_updated_at() returns trigger language plpgsql set search_path = public as $cms$
 begin new.updated_at=now(); if auth.uid() is not null then new.updated_by=auth.uid(); end if;
 if new.status='published' and (tg_op='INSERT' or old.status is distinct from 'published') then new.published_at=now();new.published_by=auth.uid();end if;
-if tg_op='INSERT' and auth.uid() is not null then new.created_by=auth.uid();end if;return new;end;$$;
+if tg_op='INSERT' and auth.uid() is not null then new.created_by=auth.uid();end if;return new;end;$cms$;
 drop trigger if exists cms_pages_touch_updated_at on public.cms_pages;
 create trigger cms_pages_touch_updated_at before insert or update on public.cms_pages for each row execute function public.cms_touch_updated_at();
 grant select on public.cms_pages to anon,authenticated;
