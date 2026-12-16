@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="../assets/css/brand.css">
@@ -748,6 +749,118 @@
   .toast { background: #0d2b2c !important; color: #fff !important; }
   .modal-overlay { background: rgba(13,43,44,.45) !important; }
 </style>
+<style id="admin-console-redesign">
+  :root {
+    --bg: #f3f6f4; --panel: #fff; --card: #fff; --card-hover: #f6faf7; --border: #e3ebe5;
+    --gold: #cff451; --gold-light: #ddf883; --text: #17392e; --text-muted: #6d8075;
+    --green: #16834d; --red: #c83c3c; --blue: #2866a5; --purple: #7655b5;
+    --clay-out: 0 8px 24px rgba(18,60,46,.06); --clay-in: inset 0 1px 2px rgba(18,60,46,.05);
+    --admin-sidebar: #123c2e; --admin-sidebar-muted: #a9c0b2;
+  }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg) !important; background-image: none !important; color: var(--text); font-family: 'Plus Jakarta Sans','Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+  #dashboardWrap { min-height: 100vh; }
+  header { min-height:72px; height:auto; padding:10px 24px; background:rgba(255,255,255,.96); border-bottom:1px solid var(--border); box-shadow:0 2px 12px rgba(18,60,46,.045); backdrop-filter:blur(14px); gap:16px; z-index:130; }
+  header .brand-wrap { gap:13px; min-width:0; }
+  header .logo-badge { background:var(--admin-sidebar); color:#fff; border-radius:11px; padding:7px 11px; font-size:12px; letter-spacing:0; flex:0 0 auto; }
+  header .logo-badge img { height:21px !important; }
+  header .admin-heading { display:flex; flex-direction:column; gap:1px; min-width:0; }
+  header h1 { font-size:15px; line-height:1.25; font-weight:800; color:var(--text); }
+  header .admin-heading span { font-size:11px; color:var(--text-muted); font-weight:600; }
+  header .top-right { gap:9px; }
+  .system-health-pill { background:#eaf8ef; border:1px solid #c8ebd4; color:#167348; padding:6px 11px; font-size:11px; }
+  .system-health-pill .dot { box-shadow:none; }
+  .admin-indicator { background:#f0f6e7; border:1px solid #e0ebca; color:#45682f; padding:6px 11px; }
+  .btn-logout { background:#fff; border:1px solid var(--border); border-radius:9px; padding:7px 11px; color:#50675b; }
+  header .admin-indicator svg, header .btn-logout svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; }
+  .sidebar-toggle { width:38px; height:38px; border:1px solid var(--border); background:#fff; color:var(--text); border-radius:10px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex:0 0 auto; transition:background .16s ease,border-color .16s ease; }
+  .sidebar-toggle:hover { background:#f3f8f4; border-color:#cbdccf; }
+  .sidebar-toggle svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; }
+  .admin-layout { display:grid; grid-template-columns:252px minmax(0,1fr); align-items:start; min-height:calc(100vh - 72px); }
+  .admin-nav { position:sticky; top:72px; align-self:start; height:calc(100vh - 72px); min-height:520px; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; align-items:stretch; gap:0; padding:20px 13px 16px; background:var(--admin-sidebar) !important; border:0 !important; border-right:1px solid rgba(255,255,255,.06) !important; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.22) transparent; z-index:120; }
+  .admin-nav::-webkit-scrollbar { width:5px; height:0; } .admin-nav::-webkit-scrollbar-thumb { background:rgba(255,255,255,.2); border-radius:99px; }
+  .admin-sidebar-head { display:flex; flex-direction:column; gap:3px; padding:3px 12px 19px; margin-bottom:9px; border-bottom:1px solid rgba(255,255,255,.11); }
+  .sidebar-eyebrow { color:#cdef6b; font-size:9px; font-weight:800; letter-spacing:.13em; }
+  .admin-sidebar-head strong { color:#fff; font-size:13px; font-weight:800; }
+  .sidebar-caption { color:var(--admin-sidebar-muted); font-size:10px; line-height:1.5; }
+  .admin-nav-group { display:flex; flex-direction:column; gap:3px; margin:0 0 14px; }
+  .admin-nav-label { padding:0 12px; margin:7px 0 5px; color:#8eaa9a; font-size:9px; font-weight:800; letter-spacing:.11em; line-height:1.4; }
+  .admin-nav-btn,.admin-nav-btn.nav-growth { width:100%; min-height:39px; display:flex; align-items:center; justify-content:flex-start; gap:11px; padding:9px 11px; border:1px solid transparent !important; border-radius:9px !important; background:transparent !important; box-shadow:none !important; color:#c6d7cd !important; font-family:inherit; font-size:12px; font-weight:650; line-height:1.3; text-align:left; white-space:nowrap; cursor:pointer; transition:background .16s ease,color .16s ease,border-color .16s ease; }
+  .admin-nav-btn svg { width:17px; height:17px; flex:0 0 17px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  .admin-nav-btn:hover,.admin-nav-btn.nav-growth:hover { background:rgba(255,255,255,.075) !important; border-color:rgba(255,255,255,.04) !important; color:#fff !important; transform:none; }
+  .admin-nav-btn.active,.admin-nav-btn.nav-growth.active { color:#e4ff9c !important; background:rgba(207,244,81,.13) !important; border-color:rgba(207,244,81,.16) !important; box-shadow:inset 3px 0 0 var(--gold) !important; font-weight:800; }
+  .admin-nav-btn.active svg { color:#d6f66f; }
+  .admin-nav-btn .pill-count { margin-left:auto; background:rgba(255,255,255,.13); color:#dce9e1; border-radius:999px; padding:2px 7px; font-size:9px; }
+  .admin-nav-btn.active .pill-count { background:rgba(207,244,81,.18); color:#e4ff9c; }
+  .admin-sidebar-footer { display:flex; align-items:center; gap:9px; margin:auto 4px 0; padding:13px 10px 2px; border-top:1px solid rgba(255,255,255,.1); color:#d9e7de; }
+  .sidebar-status-dot { width:7px; height:7px; border-radius:50%; background:#65d69a; box-shadow:0 0 0 4px rgba(101,214,154,.12); flex:0 0 auto; }
+  .admin-sidebar-footer div { display:flex; flex-direction:column; gap:2px; }
+  .admin-sidebar-footer strong { font-size:10px; font-weight:700; } .admin-sidebar-footer small { color:#91ac9c; font-size:9px; }
+  main { width:100%; max-width:none; min-width:0; margin:0; padding:27px clamp(18px,2.4vw,38px) 60px; }
+  .tab-view { min-width:0; }
+  .stat-grid { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:14px; margin-bottom:18px; }
+  .stat-card,.admin-card,.chart-box,.diag-item,.ai-sidebar,.ai-chat-window,.modal-box,.table-responsive { background:#fff !important; border:1px solid var(--border) !important; box-shadow:0 5px 18px rgba(18,60,46,.055) !important; border-radius:15px !important; }
+  .stat-card { padding:18px; } .stat-card .num { color:#277446; font-size:25px; } .stat-card .label { color:#718378; font-size:10px; letter-spacing:.07em; }
+  .stat-card.featured { background:linear-gradient(145deg,#dafa7d,#c9f451) !important; border-color:#c7e96c !important; }
+  .admin-card { padding:22px; margin-bottom:18px; }
+  .card-title { font-size:15px; letter-spacing:-.02em; } .card-title i { color:#397b50; }
+  .card-sub { color:var(--text-muted); font-size:12px; line-height:1.55; }
+  .form-control,.ai-input-bar input,select,input[type="text"],input[type="email"],input[type="number"],input[type="password"],textarea { background:#fbfdfb !important; color:var(--text) !important; border:1px solid #dfe8e1 !important; box-shadow:none !important; border-radius:9px !important; min-height:39px; }
+  textarea.form-control { min-height:auto; }
+  .form-control:focus,.ai-input-bar input:focus,input:focus,select:focus,textarea:focus { border-color:#8ebc6a !important; box-shadow:0 0 0 3px rgba(143,190,108,.14) !important; outline:none; }
+  .btn-primary { background:#cff451 !important; color:#17392e !important; border:1px solid #c4e84d !important; border-radius:9px !important; box-shadow:0 3px 9px rgba(80,120,25,.12) !important; padding:9px 14px; font-size:11.5px; font-weight:800; }
+  .btn-primary:hover { background:#ddf883 !important; transform:translateY(-1px); }
+  .btn-secondary,.actions button { background:#fff !important; color:#365448 !important; border:1px solid #e0e9e3 !important; border-radius:9px !important; box-shadow:0 2px 7px rgba(18,60,46,.045) !important; padding:8px 12px; font-size:11px; }
+  .btn-secondary:hover,.actions button:hover { background:#f4f9f5 !important; border-color:#cbdccf !important; transform:translateY(-1px); }
+  .table-responsive { overflow-x:auto; } table { background:#fff; font-size:12px; }
+  th { background:#f2f6f2 !important; color:#60766a !important; font-size:10px; letter-spacing:.07em; }
+  th,td { padding:12px 14px; border-bottom:1px solid #e9efea; } tr:hover { background:#f7faf7; }
+  .tag { letter-spacing:.04em; } .ai-chat-header,.ai-input-bar { background:#f5f8f5; }
+  .ai-chat-window { min-height:520px; } .ai-bubble.user { background:#174c39; } .chart-box { height:320px; }
+  .modal-overlay { background:rgba(13,43,44,.42) !important; } .modal-box { box-shadow:0 20px 55px rgba(15,40,29,.18) !important; }
+  .toast { background:#123c2e !important; color:#fff !important; border:1px solid rgba(207,244,81,.25); box-shadow:0 8px 24px rgba(0,0,0,.18); }
+  #loginBox { background:#fff; border:1px solid var(--border); border-radius:18px; box-shadow:0 20px 55px rgba(18,60,46,.1); }
+  #loginBox input { background:#fbfdfb !important; border:1px solid #dfe8e1 !important; box-shadow:none !important; }
+  #loginBox button { background:#cff451; color:#17392e; border-radius:10px; }
+  .sidebar-scrim { display:none; }
+  body.admin-sidebar-collapsed .admin-layout { grid-template-columns:76px minmax(0,1fr); }
+  body.admin-sidebar-collapsed .admin-nav { padding-left:10px; padding-right:10px; }
+  body.admin-sidebar-collapsed .admin-sidebar-head,body.admin-sidebar-collapsed .admin-nav-label,body.admin-sidebar-collapsed .admin-nav-btn .nav-label,body.admin-sidebar-collapsed .admin-nav-btn .pill-count,body.admin-sidebar-collapsed .admin-sidebar-footer div { display:none !important; }
+  body.admin-sidebar-collapsed .admin-nav-btn { justify-content:center; padding:10px 8px; }
+  body.admin-sidebar-collapsed .admin-nav-btn svg { width:19px; height:19px; flex-basis:19px; }
+  body.admin-sidebar-collapsed .admin-nav-group { margin-bottom:12px; }
+  body.admin-sidebar-collapsed .admin-sidebar-footer { justify-content:center; padding-left:0; padding-right:0; }
+  @media (max-width:1100px) { .admin-layout { grid-template-columns:224px minmax(0,1fr); } main { padding-left:20px; padding-right:20px; } }
+  @media (max-width:900px) {
+    .admin-layout { display:block; min-height:calc(100vh - 68px); }
+    .admin-nav { position:fixed; top:68px; left:0; bottom:0; width:min(286px,86vw); height:auto; min-height:0; transform:translateX(-105%); transition:transform .22s ease; box-shadow:16px 0 36px rgba(10,35,25,.18); }
+    body.admin-sidebar-open .admin-nav { transform:translateX(0); }
+    .sidebar-scrim { position:fixed; inset:68px 0 0; background:rgba(11,31,23,.38); z-index:110; }
+    body.admin-sidebar-open .sidebar-scrim { display:block; }
+    body.admin-sidebar-collapsed .admin-layout { grid-template-columns:1fr; }
+    body.admin-sidebar-collapsed .admin-sidebar-head,body.admin-sidebar-collapsed .admin-nav-label,body.admin-sidebar-collapsed .admin-nav-btn .nav-label,body.admin-sidebar-collapsed .admin-nav-btn .pill-count,body.admin-sidebar-collapsed .admin-sidebar-footer div { display:initial !important; }
+    body.admin-sidebar-collapsed .admin-sidebar-head { display:flex !important; }
+    body.admin-sidebar-collapsed .admin-nav-btn { justify-content:flex-start; padding:9px 11px; }
+    body.admin-sidebar-collapsed .admin-nav-btn .pill-count { display:inline-block !important; }
+    body.admin-sidebar-collapsed .admin-sidebar-footer { justify-content:flex-start; }
+    main { padding:22px 18px 44px; } header { min-height:68px; padding:9px 16px; }
+  }
+  @media (max-width:560px) {
+    header { padding:8px 11px; gap:8px; } header .brand-wrap { gap:8px; }
+    header .logo-badge { padding:6px 8px; font-size:10px; gap:5px; } header .logo-badge img { height:18px !important; }
+    header h1 { font-size:12px; } header .admin-heading span { font-size:9px; }
+    header .top-right { gap:5px; } .system-health-pill { padding:6px 8px; }
+    #headerHealthText { display:none; } .admin-indicator { display:none; }
+    .btn-logout { padding:6px 8px; font-size:10px; } .sidebar-toggle { width:34px; height:34px; }
+    main { padding:16px 12px 36px; } .admin-card { padding:16px; }
+    .stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .stat-card { padding:13px; } .stat-card .num { font-size:21px; }
+    .card-header-flex { align-items:flex-start; } .ai-layout { grid-template-columns:1fr; height:auto; }
+    .ai-chat-window { min-height:460px; } .ai-chat-header { align-items:flex-start; gap:8px; flex-wrap:wrap; }
+    .graphs-grid { grid-template-columns:1fr; }
+  }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+</style>
 </head>
 <body>
 
@@ -777,69 +890,99 @@
 <!-- Main Admin Dashboard -->
 <div id="dashboardWrap" style="display:none;">
   <header>
+    <button class="sidebar-toggle" id="sidebarToggle" type="button" onclick="toggleAdminSidebar()" aria-label="Toggle navigation" aria-controls="adminSidebar" aria-expanded="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
     <div class="brand-wrap">
       <span class="logo-badge"><img src="../images/dogo-mark-sm.png" alt="" style="height:22px; width:auto; display:block;"> Dogo POS</span>
-      <h1>Super Admin Platform Console</h1>
+      <div class="admin-heading"><h1>Super Admin</h1><span>Platform Console</span></div>
     </div>
     <div class="top-right">
       <div class="system-health-pill" onclick="switchAdminTab('health', document.getElementById('navHealthBtn'))">
         <span class="dot"></span> <span id="headerHealthText">99% Operational</span>
       </div>
-      <span class="admin-indicator" id="currentAdminBadge"><i class="fa-solid fa-shield-halved"></i> Super Admin</span>
-      <button class="btn-logout" onclick="platformLogout()"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log out</button>
+      <span class="admin-indicator" id="currentAdminBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3z"/><path d="m9 12 2 2 4-4"/></svg> Super Admin</span>
+      <button class="btn-logout" onclick="platformLogout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg> Log out</button>
     </div>
   </header>
 
-  <!-- Nav Tabs -->
-  <nav class="admin-nav">
-    <button class="admin-nav-btn active" data-tab="overview" onclick="switchAdminTab('overview', this)">
-      <i class="fa-solid fa-chart-pie"></i> Overview
-    </button>
-    <button class="admin-nav-btn" data-tab="ai" onclick="switchAdminTab('ai', this)">
-      <i class="fa-solid fa-robot"></i> AI Copilot
-    </button>
-    <button class="admin-nav-btn nav-growth" data-tab="graphs" id="navGrowthBtn" onclick="switchAdminTab('graphs', this)">
-      <i class="fa-solid fa-arrow-trend-up"></i> Growth
-    </button>
-    <button class="admin-nav-btn" data-tab="health" id="navHealthBtn" onclick="switchAdminTab('health', this)">
-      <i class="fa-solid fa-shield-virus"></i> Diagnostics
-    </button>
-    <button class="admin-nav-btn" data-tab="threats" onclick="switchAdminTab('threats', this)">
-      <i class="fa-solid fa-shield-halved"></i> Threat Scan <span class="pill-count" id="navThreatCount" style="display:none;">!</span>
-    </button>
-    <button class="admin-nav-btn" data-tab="clients" onclick="switchAdminTab('clients', this)">
-      <i class="fa-solid fa-address-book"></i> Clients <span class="pill-count" id="navClientCount">0</span>
-    </button>
-    <button class="admin-nav-btn" data-tab="businesses" onclick="switchAdminTab('businesses', this)">
-      <i class="fa-solid fa-store"></i> Stores <span class="pill-count" id="navBizCount">0</span>
-    </button>
-    <button class="admin-nav-btn" data-tab="subscriptions" onclick="switchAdminTab('subscriptions', this)">
-      <i class="fa-solid fa-credit-card"></i> Billing
-    </button>
-    <button class="admin-nav-btn" data-tab="payouts" onclick="switchAdminTab('payouts', this)">
-      <i class="fa-solid fa-wallet"></i> Payouts
-    </button>
-    <button class="admin-nav-btn" data-tab="backup" onclick="switchAdminTab('backup', this)">
-      <i class="fa-solid fa-database"></i> Backup
-    </button>
-    <button class="admin-nav-btn" data-tab="analytics" onclick="switchAdminTab('analytics', this)">
-      <i class="fa-solid fa-chart-simple"></i> Analytics
-    </button>
-    <button class="admin-nav-btn" data-tab="website-cms" onclick="switchAdminTab('website-cms', this)">
-      <i class="fa-solid fa-globe"></i> Website CMS
-    </button>
-    <button class="admin-nav-btn" data-tab="broadcast" onclick="switchAdminTab('broadcast', this)">
-      <i class="fa-solid fa-bullhorn"></i> Broadcasts
-    </button>
-    <button class="admin-nav-btn" data-tab="admins" onclick="switchAdminTab('admins', this)">
-      <i class="fa-solid fa-users-gear"></i> Admins
-    </button>
-    <button class="admin-nav-btn" data-tab="audit" onclick="switchAdminTab('audit', this)">
-      <i class="fa-solid fa-clock-rotate-left"></i> Audit
-    </button>
-  </nav>
-
-  <main>
+  <!-- Admin workspace: grouped navigation and content -->
+  <div class="admin-layout">
+    <nav class="admin-nav" id="adminSidebar" aria-label="Super Admin navigation">
+      <div class="admin-sidebar-head">
+        <span class="sidebar-eyebrow">WORKSPACE</span>
+        <strong>Platform control</strong>
+        <span class="sidebar-caption">Manage your DogoPOS ecosystem</span>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">COMMAND CENTER</span>
+        <button class="admin-nav-btn active" data-tab="overview" title="Overview" aria-current="page" onclick="switchAdminTab('overview', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg><span class="nav-label">Overview</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="ai" title="AI Copilot" onclick="switchAdminTab('ai', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6M2 12h2M20 12h2"/></svg><span class="nav-label">AI Copilot</span>
+        </button>
+        <button class="admin-nav-btn nav-growth" data-tab="graphs" id="navGrowthBtn" title="Growth" onclick="switchAdminTab('graphs', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 3 8-9"/><path d="M15 5h6v6"/></svg><span class="nav-label">Growth</span>
+        </button>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">BUSINESS MANAGEMENT</span>
+        <button class="admin-nav-btn" data-tab="clients" title="Clients" onclick="switchAdminTab('clients', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M17 11a3.5 3.5 0 0 0 0-7M17 15h1a3 3 0 0 1 3 3v2"/></svg><span class="nav-label">Clients</span><span class="pill-count" id="navClientCount">0</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="businesses" title="Stores" onclick="switchAdminTab('businesses', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10h18M9 20v-6h6v6"/><path d="M7 10v2M12 10v2M17 10v2"/></svg><span class="nav-label">Stores</span><span class="pill-count" id="navBizCount">0</span>
+        </button>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">FINANCE</span>
+        <button class="admin-nav-btn" data-tab="subscriptions" title="Billing" onclick="switchAdminTab('subscriptions', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span class="nav-label">Billing</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="payouts" title="Payouts" onclick="switchAdminTab('payouts', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 14h2M7 3h10"/></svg><span class="nav-label">Payouts</span>
+        </button>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">INSIGHTS</span>
+        <button class="admin-nav-btn" data-tab="analytics" title="Analytics" onclick="switchAdminTab('analytics', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label">Analytics</span>
+        </button>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">SECURITY &amp; RELIABILITY</span>
+        <button class="admin-nav-btn" data-tab="health" id="navHealthBtn" title="Diagnostics" onclick="switchAdminTab('health', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3z"/><path d="M7 12h3l2-3 2 6 2-3h1"/></svg><span class="nav-label">Diagnostics</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="threats" title="Threat Scan" onclick="switchAdminTab('threats', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg><span class="nav-label">Threat Scan</span><span class="pill-count" id="navThreatCount" style="display:none;">!</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="backup" title="Backup" onclick="switchAdminTab('backup', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg><span class="nav-label">Backup</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="audit" title="Audit" onclick="switchAdminTab('audit', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M4 4l2 2"/></svg><span class="nav-label">Audit</span>
+        </button>
+      </div>
+      <div class="admin-nav-group">
+        <span class="admin-nav-label">PLATFORM</span>
+        <button class="admin-nav-btn" data-tab="website-cms" title="Website CMS" onclick="switchAdminTab('website-cms', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="nav-label">Website CMS</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="broadcast" title="Broadcasts" onclick="switchAdminTab('broadcast', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14V9a2 2 0 0 1 2-2h3l9-4v17l-9-4H6a2 2 0 0 1-2-2zM9 16l2 5h4l-2-4M21 9l2-1M21 14l2 1"/></svg><span class="nav-label">Broadcasts</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="admins" title="Admins" onclick="switchAdminTab('admins', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5A4.5 4.5 0 0 1 7 14h4a4.5 4.5 0 0 1 4.5 4.5V20M17 8h5M19.5 5.5v5"/></svg><span class="nav-label">Admins</span>
+        </button>
+      </div>
+      <div class="admin-sidebar-footer">
+        <span class="sidebar-status-dot"></span>
+        <div><strong>Secure session</strong><small>Super Admin access</small></div>
+      </div>
+    </nav>
+    <main>
     <!-- TAB 1: OVERVIEW -->
     <div class="tab-view active" id="tab-overview">
       <div class="stat-grid" id="statGrid"></div>
@@ -1730,6 +1873,8 @@
       </div>
     </div>
   </main>
+  </div>
+  <div id="sidebarScrim" class="sidebar-scrim" onclick="closeAdminSidebar()" aria-hidden="true"></div>
 </div>
 
 <!-- Contact client modal -->
@@ -2050,21 +2195,49 @@ async function tgRemove(id) {
 }
 document.addEventListener('DOMContentLoaded', () => setTimeout(tgLoadLinks, 2500));
 
+function syncAdminSidebarToggle() {
+  const toggle = document.getElementById('sidebarToggle');
+  if (!toggle) return;
+  const mobile = window.matchMedia('(max-width: 900px)').matches;
+  const expanded = mobile
+    ? document.body.classList.contains('admin-sidebar-open')
+    : !document.body.classList.contains('admin-sidebar-collapsed');
+  toggle.setAttribute('aria-expanded', String(expanded));
+}
+function toggleAdminSidebar() {
+  const mobile = window.matchMedia('(max-width: 900px)').matches;
+  if (mobile) document.body.classList.toggle('admin-sidebar-open');
+  else document.body.classList.toggle('admin-sidebar-collapsed');
+  syncAdminSidebarToggle();
+}
+function closeAdminSidebar() {
+  document.body.classList.remove('admin-sidebar-open');
+  syncAdminSidebarToggle();
+}
+window.addEventListener('resize', () => {
+  if (!window.matchMedia('(max-width: 900px)').matches) document.body.classList.remove('admin-sidebar-open');
+  syncAdminSidebarToggle();
+});
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAdminSidebar(); });
+syncAdminSidebarToggle();
+
 function switchAdminTab(tabId, btn) {
-  
   document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.admin-nav-btn').forEach(b => {
+    b.classList.remove('active');
+    b.removeAttribute('aria-current');
+  });
   const target = document.getElementById('tab-' + tabId);
   if (target) target.classList.add('active');
-  
   const activeBtn = (btn && btn.classList && btn.classList.contains('admin-nav-btn'))
     ? btn
     : document.querySelector(`.admin-nav-btn[data-tab="${tabId}"]`);
-  if (activeBtn) activeBtn.classList.add('active');
-
-  if (tabId === 'graphs') {
-    setTimeout(renderAllCharts, 100);
+  if (activeBtn) {
+    activeBtn.classList.add('active');
+    activeBtn.setAttribute('aria-current', 'page');
   }
+  if (window.matchMedia('(max-width: 900px)').matches) closeAdminSidebar();
+  if (tabId === 'graphs') setTimeout(renderAllCharts, 100);
 }
 
 // ---- Password recovery (Super Admin) ----
