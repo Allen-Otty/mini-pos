@@ -1620,6 +1620,23 @@
 
     <!-- TAB 7: PAYOUT & GATEWAYS -->
     <div class="tab-view" id="tab-payouts">
+      <div class="admin-card" id="financialReconciliationCard">
+        <div class="card-header-flex">
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-scale-balanced"></i> Financial Reconciliation</h3>
+            <p class="card-sub">Read-only checks of confirmed payment ledger entries against linked sales. No payment or sales records are changed.</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="tag tag-plan-control">READ ONLY</span>
+            <button class="btn-secondary" type="button" onclick="loadFinancialReconciliation(true)"><i class="fa-solid fa-rotate"></i> Run reconciliation</button>
+          </div>
+        </div>
+        <div id="financialReconSummary" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:14px 0;">
+          <div class="command-alert-empty">Open this section to load the latest reconciliation snapshot.</div>
+        </div>
+        <div id="financialReconMeta" class="card-sub" aria-live="polite">Not yet checked.</div>
+        <div id="financialReconResults" class="table-responsive" style="margin-top:12px;" aria-live="polite"></div>
+      </div>
       <div class="admin-card">
         <div class="card-header-flex">
           <div>
@@ -2443,6 +2460,7 @@ function switchAdminTab(tabId, btn) {
   if (window.matchMedia('(max-width: 900px)').matches) closeAdminSidebar();
   if (tabId === 'graphs') setTimeout(renderAllCharts, 100);
   if (tabId === 'search') setTimeout(() => document.getElementById('globalSearchInput')?.focus(), 50);
+  if (tabId === 'payouts') setTimeout(() => loadFinancialReconciliation(), 100);
 }
 
 // ---- Password recovery (Super Admin) ----
@@ -4662,6 +4680,95 @@ document.addEventListener('visibilitychange', function() {
     runDiagnostics({ silent: true });
   }
 });
+
+
+// Read-only platform financial reconciliation. Refresh is rate-limited to avoid unnecessary database scans.
+let financialReconLastLoadedAt = 0;
+let financialReconLoading = false;
+
+function renderFinancialReconciliation(data) {
+  const summary = document.getElementById('financialReconSummary');
+  const results = document.getElementById('financialReconResults');
+  const meta = document.getElementById('financialReconMeta');
+  if (!summary || !results || !meta) return;
+
+  const issues = Array.isArray(data.issues) ? data.issues : [];
+  const issueCounts = data.issue_counts || {};
+  const totalIssues = Number(data.total_issues || 0);
+  const stale = Number(issueCounts.pending_payment_over_15_minutes || 0);
+  const unlinked = Number(issueCounts.successful_payment_unlinked || 0);
+  const mismatches = Number(issueCounts.linked_sale_amount_mismatch || 0) +
+    Number(issueCounts.linked_sale_business_mismatch || 0) +
+    Number(issueCounts.linked_sale_missing || 0);
+  const tiles = [
+    ['Ledger records', Number(data.scanned_records || 0).toLocaleString() + (data.truncated ? '+' : '')],
+    ['Items for review', totalIssues.toLocaleString()],
+    ['Confirmed but unlinked', unlinked.toLocaleString()],
+    ['Sale mismatches', mismatches.toLocaleString()],
+    ['Stale pending', stale.toLocaleString()]
+  ];
+  summary.innerHTML = tiles.map(function(item) {
+    return '<div class="stat-card"><div class="num">' + escapeHtml(item[1]) + '</div><div class="label">' + escapeHtml(item[0]) + '</div></div>';
+  }).join('');
+
+  const generated = data.generated_at ? new Date(data.generated_at) : new Date();
+  meta.textContent = 'Checked ' + generated.toLocaleString() + ' · Scanned ' +
+    Number(data.scanned_records || 0).toLocaleString() + ' of ' +
+    Number(data.total_records || 0).toLocaleString() + ' ledger records' +
+    (data.truncated ? ' · Showing the latest ' + Number(data.sample_limit || 500) + ' only' : '') +
+    (data.issues_sample_truncated ? ' · Issue list is capped at 100 rows' : '');
+
+  if (!issues.length) {
+    results.innerHTML = '<div style="padding:18px; border:1px solid var(--border); border-radius:12px; color:#15803d;"><i class="fa-solid fa-circle-check"></i> No reconciliation exceptions found in the scanned records.</div>';
+    return;
+  }
+  const labels = {
+    successful_payment_unlinked: 'Confirmed payment not linked to sale',
+    successful_payment_missing_reference: 'Successful payment missing provider reference',
+    linked_sale_missing: 'Linked sale not found',
+    linked_sale_business_mismatch: 'Business ownership mismatch',
+    linked_sale_amount_mismatch: 'Payment / sale amount mismatch',
+    non_success_payment_linked: 'Non-success payment linked to sale',
+    pending_payment_over_15_minutes: 'Pending for over 15 minutes'
+  };
+  results.innerHTML = '<table><thead><tr><th>Issue</th><th>Gateway</th><th>Payment ID</th><th>Business ID</th><th>Amount</th><th>Status</th><th>Provider reference</th><th>Date</th></tr></thead><tbody>' +
+    issues.map(function(row) {
+      return '<tr><td><strong>' + escapeHtml(labels[row.issue] || row.issue || 'Review') + '</strong><small style="display:block; color:var(--text-muted); max-width:260px; white-space:normal;">' + escapeHtml(row.detail || '') + '</small></td>' +
+        '<td>' + escapeHtml(row.gateway || '—') + '</td><td><code>' + escapeHtml(row.id || '—') + '</code></td>' +
+        '<td><code>' + escapeHtml(row.business_id || '—') + '</code></td>' +
+        '<td>' + escapeHtml(String(row.currency || 'KES') + ' ' + (row.amount ?? '—')) + '</td>' +
+        '<td>' + escapeHtml(row.status || '—') + '</td><td>' + escapeHtml(row.provider_reference || '—') + '</td>' +
+        '<td>' + escapeHtml(b360Date(row.created_at)) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function loadFinancialReconciliation(force) {
+  if (financialReconLoading) return;
+  if (!force && financialReconLastLoadedAt && Date.now() - financialReconLastLoadedAt < 60 * 1000) return;
+  const summary = document.getElementById('financialReconSummary');
+  const results = document.getElementById('financialReconResults');
+  const meta = document.getElementById('financialReconMeta');
+  if (!summary || !results || !meta) return;
+
+  financialReconLoading = true;
+  results.innerHTML = '<div style="padding:18px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Comparing payment records with linked sales…</div>';
+  try {
+    const data = await callPlatformFn('financial_reconciliation', {});
+    if (data.error) {
+      summary.innerHTML = '';
+      results.innerHTML = '<div class="business-360-warning"><strong>Reconciliation unavailable.</strong> ' + escapeHtml(data.error) + '</div>';
+      meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+      return;
+    }
+    financialReconLastLoadedAt = Date.now();
+    renderFinancialReconciliation(data);
+  } catch (error) {
+    results.innerHTML = '<div class="business-360-warning"><strong>Reconciliation failed.</strong> ' + escapeHtml(error.message || String(error)) + '</div>';
+    meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+  } finally {
+    financialReconLoading = false;
+  }
+}
 
 
 // 6. Data Backup & CSV Export Functions
