@@ -1458,6 +1458,8 @@
             <option value="paid">Paying (Core / Control)</option>
             <option value="free">Free plan</option>
             <option value="nosales">No sales yet</option>
+            <option value="renewal7">Renewal due within 7 days</option>
+            <option value="expired">Past renewal date</option>
             <option value="suspended">Suspended</option>
           </select>
           <select id="clientSort" class="form-control" onchange="renderClients()">
@@ -1465,6 +1467,7 @@
             <option value="name">Name A–Z</option>
             <option value="sales">Most sales (30 days)</option>
             <option value="contacted">Longest since contacted</option>
+            <option value="renewal">Upcoming renewal first</option>
           </select>
         </div>
         <div class="table-responsive">
@@ -3894,7 +3897,9 @@ function renderClients() {
       chip(rows.filter(r => r.joined && now - new Date(r.joined) < week).length, 'new this week', 'rgba(34,197,94,.18)') +
       chip(rows.filter(r => r.plan !== 'Free').length, 'paying', 'rgba(150,200,30,.18)') +
       chip(rows.filter(r => !r.phone).length, 'missing phone', 'rgba(217,119,6,.2)') +
-      chip(rows.filter(r => !r.contacted).length, 'never contacted', 'rgba(59,130,246,.18)');
+      chip(rows.filter(r => !r.contacted).length, 'never contacted', 'rgba(59,130,246,.18)') +
+      chip(rows.filter(r => r.active && r.renews && Number.isFinite(new Date(r.renews).getTime()) && new Date(r.renews).getTime() < now).length, 'renewal overdue', 'rgba(220,38,38,.14)') +
+      chip(rows.filter(r => r.active && r.renews && Number.isFinite(new Date(r.renews).getTime()) && new Date(r.renews).getTime() >= now && new Date(r.renews).getTime() <= now + week).length, 'renewal due soon', 'rgba(217,119,6,.18)');
   }
   const ncEl = document.getElementById('navClientCount'); if (ncEl) ncEl.textContent = rows.length;
 
@@ -3909,6 +3914,9 @@ function renderClients() {
     if (f === 'paid' && r.plan === 'Free') return false;
     if (f === 'free' && r.plan !== 'Free') return false;
     if (f === 'nosales' && !(extra && r.salesTotal === 0)) return false;
+    const renewalTime = r.renews ? new Date(r.renews).getTime() : NaN;
+    if (f === 'renewal7' && !(r.active && Number.isFinite(renewalTime) && renewalTime >= now && renewalTime <= now + week)) return false;
+    if (f === 'expired' && !(r.active && Number.isFinite(renewalTime) && renewalTime < now)) return false;
     if (f === 'suspended' && r.active) return false;
     return true;
   });
@@ -3916,6 +3924,7 @@ function renderClients() {
     sort === 'name' ? a.name.localeCompare(b.name) :
     sort === 'sales' ? (b.sales30 || 0) - (a.sales30 || 0) :
     sort === 'contacted' ? (a.contacted ? new Date(a.contacted) : 0) - (b.contacted ? new Date(b.contacted) : 0) :
+    sort === 'renewal' ? (a.renews ? new Date(a.renews).getTime() : Infinity) - (b.renews ? new Date(b.renews).getTime() : Infinity) :
     new Date(b.joined || 0) - new Date(a.joined || 0));
 
   if (!list.length) { body.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#6b7f7b; padding:28px;">No clients match.</td></tr>'; return; }
