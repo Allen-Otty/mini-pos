@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="../assets/css/brand.css">
@@ -771,6 +772,7 @@
   .system-health-pill .dot { box-shadow:none; }
   .admin-indicator { background:#f0f6e7; border:1px solid #e0ebca; color:#45682f; padding:6px 11px; }
   .btn-logout { background:#fff; border:1px solid var(--border); border-radius:9px; padding:7px 11px; color:#50675b; }
+  header .admin-indicator svg, header .btn-logout svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; }
   .sidebar-toggle { width:38px; height:38px; border:1px solid var(--border); background:#fff; color:var(--text); border-radius:10px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex:0 0 auto; transition:background .16s ease,border-color .16s ease; }
   .sidebar-toggle:hover { background:#f3f8f4; border-color:#cbdccf; }
   .sidebar-toggle svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; }
@@ -899,8 +901,8 @@
       <div class="system-health-pill" onclick="switchAdminTab('health', document.getElementById('navHealthBtn'))">
         <span class="dot"></span> <span id="headerHealthText">99% Operational</span>
       </div>
-      <span class="admin-indicator" id="currentAdminBadge"><i class="fa-solid fa-shield-halved"></i> Super Admin</span>
-      <button class="btn-logout" onclick="platformLogout()"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log out</button>
+      <span class="admin-indicator" id="currentAdminBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3z"/><path d="m9 12 2 2 4-4"/></svg> Super Admin</span>
+      <button class="btn-logout" onclick="platformLogout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg> Log out</button>
     </div>
   </header>
 
@@ -2217,6 +2219,7 @@ window.addEventListener('resize', () => {
   syncAdminSidebarToggle();
 });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAdminSidebar(); });
+syncAdminSidebarToggle();
 
 function switchAdminTab(tabId, btn) {
   document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
