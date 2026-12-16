@@ -1005,6 +1005,9 @@
         <button class="admin-nav-btn" data-tab="clients" title="Clients" onclick="switchAdminTab('clients', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M17 11a3.5 3.5 0 0 0 0-7M17 15h1a3 3 0 0 1 3 3v2"/></svg><span class="nav-label">Clients</span><span class="pill-count" id="navClientCount">0</span>
         </button>
+        <button class="admin-nav-btn" data-tab="success" title="Customer Success" onclick="switchAdminTab('success', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5A4.5 4.5 0 0 1 7 14h4a4.5 4.5 0 0 1 4.5 4.5V20"/><path d="m16 8 2 2 4-4M17 15h4"/></svg><span class="nav-label">Customer Success</span><span class="pill-count" id="navCustomerSuccessCount">0</span>
+        </button>
         <button class="admin-nav-btn" data-tab="businesses" title="Stores" onclick="switchAdminTab('businesses', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10h18M9 20v-6h6v6"/><path d="M7 10v2M12 10v2M17 10v2"/></svg><span class="nav-label">Stores</span><span class="pill-count" id="navBizCount">0</span>
         </button>
@@ -1419,14 +1422,16 @@
       <div class="admin-card">
         <div class="card-header-flex">
           <div>
-            <h3 class="card-title"><i class="fa-solid fa-shield-halved"></i> AI Threat Detection &amp; Anti-Hacking Scan</h3>
-            <p class="card-sub">Heuristic analysis of payment traffic, login history and the audit trail. Every finding links to evidence — no hardcoded status text.</p>
+            <h3 class="card-title"><i class="fa-solid fa-shield-halved"></i> Security Centre &amp; Threat Monitoring</h3>
+            <p class="card-sub">Read-only server-side analysis of login, payment and administrative events. Heuristic alerts require human review and are not a penetration test.</p>
+            <p class="card-sub" style="margin-top:7px;"><a href="https://supabase.com/dashboard/project/uzwomzkzqrpiumtnniik/advisors/security" target="_blank" rel="noopener" style="color:var(--blue); font-weight:700;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Supabase Security Advisor</a> · Database policy and Auth configuration findings are maintained separately by Supabase.</p>
           </div>
           <div style="display:flex; gap:10px;">
             <button class="btn-secondary" onclick="exportThreatCSV()"><i class="fa-solid fa-file-csv"></i> Export Findings</button>
             <button class="btn-primary" onclick="runThreatScan()"><i class="fa-solid fa-radar"></i> Run Full Scan</button>
           </div>
         </div>
+        <div id="securityScanMeta" class="card-sub" aria-live="polite" style="margin:12px 0;">No server-side security scan has been run in this session.</div>
         <div id="threatSummary" style="display:flex; gap:12px; flex-wrap:wrap; margin:16px 0;"></div>
         <div id="threatFindings"><div style="padding:24px; text-align:center; color:var(--text-muted);">Press <strong>Run Full Scan</strong> to analyse platform activity.</div></div>
       </div>
@@ -1484,6 +1489,45 @@
               </tr>
             </thead>
             <tbody id="clientsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-view" id="tab-success">
+      <div class="admin-card">
+        <div class="card-header-flex">
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-heart-circle-check"></i> Customer Success Queue</h3>
+            <p class="card-sub">Prioritise onboarding, declining activity, payment friction and renewals using recent platform signals. Scores are operational heuristics, not financial ratings.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-secondary" type="button" onclick="exportCustomerSuccessCsv()"><i class="fa-solid fa-file-csv"></i> Export queue</button>
+            <button class="btn-primary" type="button" onclick="loadCustomerSuccessOverview(true)"><i class="fa-solid fa-rotate"></i> Refresh queue</button>
+          </div>
+        </div>
+        <div id="customerSuccessStats" class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); margin:14px 0;"></div>
+        <div id="customerSuccessBanner" style="display:none; font-size:12.5px; margin:0 0 12px; padding:10px 12px; border-radius:10px; background:rgba(217,119,6,.12); border:1px solid rgba(217,119,6,.35);"></div>
+        <div class="search-filter-bar">
+          <input type="search" id="customerSuccessSearch" class="form-control" placeholder="Search business, owner, phone or email…" oninput="renderCustomerSuccess()">
+          <select id="customerSuccessFilter" class="form-control" onchange="renderCustomerSuccess()">
+            <option value="">All customers</option>
+            <option value="urgent">Urgent attention</option>
+            <option value="high">High priority</option>
+            <option value="at_risk">At risk / overdue</option>
+            <option value="onboarding">New onboarding</option>
+            <option value="renewal">Renewal due within 7 days</option>
+            <option value="contact">Contact overdue / never contacted</option>
+            <option value="healthy">Healthy</option>
+          </select>
+        </div>
+        <div id="customerSuccessMeta" class="card-sub" aria-live="polite">Open this tab to build the latest customer-success queue.</div>
+        <div class="table-responsive" style="margin-top:12px;">
+          <table>
+            <thead><tr>
+              <th>Business / Owner</th><th>Health</th><th>Sales (30d)</th><th>Last activity</th><th>Renewal</th><th>Recommended next action</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="customerSuccessBody"><tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">Customer-success data has not been loaded.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -2460,6 +2504,8 @@ function switchAdminTab(tabId, btn) {
   if (window.matchMedia('(max-width: 900px)').matches) closeAdminSidebar();
   if (tabId === 'graphs') setTimeout(renderAllCharts, 100);
   if (tabId === 'search') setTimeout(() => document.getElementById('globalSearchInput')?.focus(), 50);
+  if (tabId === 'threats') setTimeout(() => runThreatScan({ silent: true }), 100);
+  if (tabId === 'success') setTimeout(() => loadCustomerSuccessOverview(false), 100);
   if (tabId === 'payouts') setTimeout(() => loadFinancialReconciliation(), 100);
 }
 
@@ -4355,107 +4401,67 @@ function _tAdd(level, title, detail, evidence) {
   _threatFindings.push({ level: level, title: title, detail: detail, evidence: evidence || [] });
 }
 
+let threatScanLastAt = 0;
+let threatScanInFlight = false;
+
 async function runThreatScan(opts) {
   opts = opts || {};
+  if (threatScanInFlight) return _threatFindings;
+  if (opts.silent && threatScanLastAt && Date.now() - threatScanLastAt < 60 * 1000) return _threatFindings;
+
   const box = document.getElementById('threatFindings');
+  const meta = document.getElementById('securityScanMeta');
   _threatFindings = [];
-  if (!opts.silent) showToast('AI threat scan running — analysing payments, logins and audit trail...');
-  if (box) box.innerHTML = '<div style="padding:24px; text-align:center; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Analysing platform activity...</div>';
-
-  const stats = { payments: 0, logins: 0, audit: 0, skipped: [] };
-
-  try {
-    const { data: pays, error } = await sb.from('payment_requests').select('*').order('created_at', { ascending: false }).limit(400);
-    if (error) throw error;
-    stats.payments = (pays || []).length;
-    analysePayments(pays || []);
-  } catch (e) { stats.skipped.push('payment_requests not readable (' + (e.message || 'RLS') + ') — payment heuristics skipped'); }
+  threatScanInFlight = true;
+  if (!opts.silent) showToast('Running read-only server-side security checks…');
+  if (box) box.innerHTML = '<div style="padding:24px; text-align:center; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Analysing login, payment and audit events…</div>';
+  if (meta) meta.textContent = 'Security scan in progress…';
 
   try {
-    const { data: logins, error } = await sb.from('login_history').select('*').order('created_at', { ascending: false }).limit(300);
-    if (error) throw error;
-    stats.logins = (logins || []).length;
-    analyseLogins(logins || []);
-  } catch (e) { stats.skipped.push('login_history not readable — login heuristics skipped'); }
-
-  try {
-    const audit = await callPlatformFn('audit_log', {});
-    if (audit && audit.error) throw new Error(audit.error);
-    stats.audit = (audit || []).length;
-    analyseAudit(audit || []);
-  } catch (e) { stats.skipped.push('audit_log not readable — audit heuristics skipped'); }
-
-  stats.skipped.forEach(s => _tAdd('low', 'Data source skipped', s, []));
-  renderThreatFindings(!opts.silent);
-  const badge = document.getElementById('navThreatCount');
-  if (badge) {
-    const hot = _threatFindings.filter(f => f.level === 'critical' || f.level === 'high').length;
-    badge.style.display = hot ? 'inline-block' : 'none';
-    badge.textContent = String(hot);
-  }
-  return _threatFindings;
-}
-
-function analysePayments(pays) {
-  const now = Date.now();
-  const byPhone = {};
-  pays.forEach(p => {
-    const phone = p.phone || (p.metadata && p.metadata.phone) || 'unknown';
-    (byPhone[phone] = byPhone[phone] || []).push(p);
-  });
-  Object.keys(byPhone).forEach(phone => {
-    const recent = byPhone[phone].filter(p => now - new Date(p.created_at).getTime() < 10 * 60 * 1000);
-    const troubled = recent.filter(p => ['pending', 'failed', 'cancelled'].indexOf(p.status) !== -1);
-    if (troubled.length >= 4) {
-      _tAdd('high', 'Payment request burst (possible STK harassment / API probing)',
-        phone + ': ' + troubled.length + ' non-success requests in 10 minutes. Could be a customer retrying — or someone spamming STK pushes / probing the payment API.',
-        troubled.slice(0, 5).map(p => p.created_at + ' — ' + p.gateway + ' — ' + p.status));
+    const result = await callPlatformFn('security_scan', {});
+    if (result.error) {
+      if (box) box.innerHTML = '<div class="business-360-warning"><strong>Security scan unavailable.</strong> ' + escapeHtml(result.error) + '</div>';
+      if (meta) meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+      if (!opts.silent) showToast('Security scan failed: ' + result.error);
+      return _threatFindings;
     }
-  });
-  pays.filter(p => p.status === 'success' && p.amount_paid !== null && p.amount_paid !== undefined && (Number(p.amount_paid) + 0.01) < Number(p.amount))
-    .forEach(p => _tAdd('critical', 'Successful payment paid less than billed',
-      'Request ' + (p.id || '') + ' marked SUCCESS with paid KES ' + p.amount_paid + ' < billed KES ' + p.amount + '. Impossible after the verification fixes — treat as tampering or a bug.',
-      [p.created_at + ' — ' + p.gateway + ' — ref ' + (p.receipt_reference || '')]));
-  const byReceipt = {};
-  pays.forEach(p => { if (p.receipt_reference) (byReceipt[p.receipt_reference] = byReceipt[p.receipt_reference] || []).push(p); });
-  Object.keys(byReceipt).forEach(r => {
-    if (byReceipt[r].length > 1) _tAdd('critical', 'Duplicate payment receipt across requests',
-      'Receipt ' + r + ' appears on ' + byReceipt[r].length + ' different payment requests — classic replay/forgery signature.',
-      byReceipt[r].map(p => p.created_at + ' — ' + p.gateway + ' — ' + p.status));
-  });
-  const stale = pays.filter(p => p.status === 'pending' && now - new Date(p.created_at).getTime() > 30 * 60 * 1000);
-  if (stale.length) _tAdd('low', stale.length + ' payment requests stuck pending >30 min',
-    'Usually abandoned checkouts. Clean periodically so the ledger stays readable.',
-    stale.slice(0, 5).map(p => p.created_at + ' — ' + p.gateway + ' — ' + (p.phone || '')));
-  pays.filter(p => !(Number(p.amount) > 0))
-    .forEach(p => _tAdd('critical', 'Payment request with zero/invalid amount', 'Request ' + (p.id || ''), [p.created_at + ' — ' + p.gateway]));
-}
 
-function analyseLogins(logins) {
-  if (!logins.length) return;
-  const fieldFor = r => r.created_at || r.login_at || r.timestamp || r.time;
-  const odd = logins.filter(r => {
-    const t = new Date(fieldFor(r) || 0);
-    const h = isNaN(t.getTime()) ? -1 : t.getHours();
-    return h >= 0 && h < 5;
-  });
-  if (odd.length) _tAdd('medium', odd.length + ' logins between 00:00–05:00',
-    'Off-hours access is not always bad (late-night shops), but review who and from where.',
-    odd.slice(0, 6).map(r => JSON.stringify(r).substring(0, 140)));
-  const perHour = {};
-  logins.forEach(r => { const k = (fieldFor(r) || '').toString().substring(0, 13); perHour[k] = (perHour[k] || 0) + 1; });
-  Object.keys(perHour).forEach(k => {
-    if (perHour[k] >= 25) _tAdd('high', 'Login spike: ' + perHour[k] + ' events in hour ' + k,
-      'Possible credential-stuffing or bot activity against the login endpoint.', []);
-  });
-}
-
-function analyseAudit(audit) {
-  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-  const priv = audit.filter(a => /promote|demote|role|platform[_-]?admin|suspend|reactivate|delete/i.test(a.action || '') && new Date(a.created_at).getTime() > weekAgo);
-  if (priv.length) _tAdd('medium', priv.length + ' privilege/lifecycle changes in the last 7 days',
-    'Promotions, demotions, suspensions or deletions. Confirm each one was you.',
-    priv.slice(0, 8).map(a => a.created_at + ' — ' + a.action + ' — ' + (a.actor_role || '')));
+    (result.findings || []).forEach(function(finding) {
+      _tAdd(finding.level || 'low', finding.title || 'Security finding', finding.detail || '', finding.evidence || []);
+    });
+    const sources = result.sources || [];
+    const available = sources.filter(function(source) { return source.status === 'available'; }).length;
+    const warnings = result.warnings || [];
+    const summary = result.summary || {};
+    if (meta) {
+      meta.textContent = 'Checked ' + new Date(result.generated_at || Date.now()).toLocaleString() +
+        ' · ' + available + '/' + sources.length + ' data sources available · ' +
+        Number(result.total_findings || 0) + ' finding(s)' +
+        (result.status === 'partial' ? ' · PARTIAL COVERAGE — ' + warnings.length + ' source warning(s)' : ' · scan completed') +
+        ' · Last 24 hours for event signals';
+    }
+    if (warnings.length && box) {
+      box.insertAdjacentHTML('afterbegin', '<div class="business-360-warning"><strong>Coverage warnings:</strong> ' +
+        escapeHtml(warnings.join(' · ')) + '</div>');
+    }
+    threatScanLastAt = Date.now();
+    renderThreatFindings(!opts.silent);
+    const badge = document.getElementById('navThreatCount');
+    if (badge) {
+      const hot = Number(summary.critical || 0) + Number(summary.high || 0);
+      badge.style.display = hot ? 'inline-block' : 'none';
+      badge.textContent = String(hot);
+    }
+    if (!opts.silent && result.status === 'partial') showToast('Security scan completed with incomplete source coverage.');
+    return _threatFindings;
+  } catch (error) {
+    if (box) box.innerHTML = '<div class="business-360-warning"><strong>Security scan failed.</strong> ' + escapeHtml(error.message || String(error)) + '</div>';
+    if (meta) meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+    if (!opts.silent) showToast('Security scan failed.');
+    return _threatFindings;
+  } finally {
+    threatScanInFlight = false;
+  }
 }
 
 function renderThreatFindings(flushToast) {
@@ -4476,7 +4482,7 @@ function renderThreatFindings(flushToast) {
   }
   if (!box) return;
   if (!_threatFindings.length) {
-    box.innerHTML = '<div style="padding:24px; text-align:center; color:#15803d;"><i class="fa-solid fa-circle-check"></i> Nothing to report.</div>';
+    box.innerHTML = '<div style="padding:24px; text-align:center; color:#15803d;"><i class="fa-solid fa-circle-check"></i> No heuristic alerts were triggered in the available records. This is not proof that the platform is free of security issues.</div>';
     return;
   }
   box.innerHTML = _threatFindings.map(f =>
@@ -4768,6 +4774,134 @@ async function loadFinancialReconciliation(force) {
   } finally {
     financialReconLoading = false;
   }
+}
+
+
+// Customer Success intelligence. Read-only data; contact updates remain in the existing audited contact workflow.
+let customerSuccessCache = [];
+let customerSuccessLastLoadedAt = 0;
+let customerSuccessLoading = false;
+
+function renderCustomerSuccess() {
+  const body = document.getElementById('customerSuccessBody');
+  if (!body) return;
+  const search = (document.getElementById('customerSuccessSearch')?.value || '').trim().toLowerCase();
+  const filter = document.getElementById('customerSuccessFilter')?.value || '';
+  let rows = customerSuccessCache.filter(function(row) {
+    const haystack = [row.name, row.owner_name, row.owner_phone, row.owner_email, row.location, row.business_type].join(' ').toLowerCase();
+    if (search && !haystack.includes(search)) return false;
+    if (filter === 'urgent' && row.priority !== 'urgent') return false;
+    if (filter === 'high' && row.priority !== 'high') return false;
+    if (filter === 'at_risk' && !['at_risk', 'renewal_overdue'].includes(row.segment)) return false;
+    if (filter === 'onboarding' && row.segment !== 'onboarding') return false;
+    if (filter === 'renewal' && !(row.days_to_renewal !== null && row.days_to_renewal >= 0 && row.days_to_renewal <= 7)) return false;
+    if (filter === 'contact' && !(row.days_since_contact === null || row.days_since_contact > 30)) return false;
+    if (filter === 'healthy' && row.segment !== 'healthy') return false;
+    return true;
+  });
+
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">No customers match this queue filter.</td></tr>';
+    return;
+  }
+  const badge = function(text, bg, color) {
+    return '<span class="tag" style="background:' + bg + '; color:' + color + ';">' + escapeHtml(text) + '</span>';
+  };
+  body.innerHTML = rows.map(function(row) {
+    const score = Number(row.health_score || 0);
+    const scoreColor = score >= 75 ? '#15803d' : score >= 55 ? '#b45309' : '#dc2626';
+    const priorityTag = row.priority === 'urgent' ? badge('URGENT', 'rgba(220,38,38,.14)', '#b91c1c') :
+      row.priority === 'high' ? badge('HIGH', 'rgba(217,119,6,.16)', '#92400e') : badge('NORMAL', 'rgba(100,116,139,.13)', '#475569');
+    const segmentLabel = String(row.segment || 'healthy').replace(/_/g, ' ');
+    const lastSale = row.last_sale_at ? b360Date(row.last_sale_at) : 'No sales recorded';
+    const lastSeen = row.last_seen_at ? b360Date(row.last_seen_at) : 'No team activity';
+    const renewal = row.days_to_renewal === null ? 'Not set' :
+      row.days_to_renewal < 0 ? 'Overdue ' + Math.abs(row.days_to_renewal) + 'd' :
+      row.days_to_renewal === 0 ? 'Due today' : 'In ' + row.days_to_renewal + 'd';
+    const salesText = 'KES ' + Number(row.sales_30d_value || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    return '<tr>' +
+      '<td><strong>' + escapeHtml(row.name || 'Unnamed business') + '</strong><div style="font-size:11.5px;color:var(--text-muted);">' +
+        escapeHtml(row.owner_name || 'Owner not recorded') + ' · ' + escapeHtml(row.plan || 'Free') + '</div>' +
+        '<div style="font-size:11px;color:var(--text-muted);">' + escapeHtml(row.owner_phone || row.owner_email || 'No contact details') + '</div></td>' +
+      '<td><strong style="font-size:18px;color:' + scoreColor + ';">' + score + '/100</strong><div>' + priorityTag + '</div>' +
+        '<small style="color:var(--text-muted);">' + escapeHtml(segmentLabel) + '</small></td>' +
+      '<td><strong>' + escapeHtml(salesText) + '</strong><div style="font-size:11px;color:var(--text-muted);">' +
+        Number(row.sales_30d_count || 0) + ' sales · 30d</div></td>' +
+      '<td><div><strong>Sale:</strong> ' + escapeHtml(lastSale) + '</div><div style="font-size:11.5px;color:var(--text-muted);"><strong>Team:</strong> ' + escapeHtml(lastSeen) + '</div></td>' +
+      '<td>' + escapeHtml(renewal) + '<div style="font-size:11px;color:var(--text-muted);">' + escapeHtml(row.subscription_status || '—') + '</div></td>' +
+      '<td><strong>' + escapeHtml(row.next_action || 'Monitor') + '</strong>' +
+        (Number(row.failed_payment_count_7d || 0) ? '<div style="font-size:11px;color:#b45309;">' + Number(row.failed_payment_count_7d) + ' failed payment(s) · 7d</div>' : '') +
+        (Number(row.subscription_review_count_30d || 0) ? '<div style="font-size:11px;color:#b45309;">' + Number(row.subscription_review_count_30d) + ' subscription review(s)</div>' : '') + '</td>' +
+      '<td style="white-space:nowrap;"><button class="btn-plan" type="button" onclick="openContactModal(\'' + escapeHtml(row.id) + '\')"><i class="fa-solid fa-comment-dots"></i> Contact</button> ' +
+        '<button class="btn-view" type="button" onclick="viewBusiness(\'' + escapeHtml(row.id) + '\')"><i class="fa-solid fa-eye"></i></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+async function loadCustomerSuccessOverview(force) {
+  if (customerSuccessLoading) return;
+  if (!force && customerSuccessLastLoadedAt && Date.now() - customerSuccessLastLoadedAt < 60 * 1000) return;
+  const body = document.getElementById('customerSuccessBody');
+  const meta = document.getElementById('customerSuccessMeta');
+  const banner = document.getElementById('customerSuccessBanner');
+  if (!body || !meta) return;
+
+  customerSuccessLoading = true;
+  body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px;"><i class="fa-solid fa-spinner fa-spin"></i> Building customer-success queue…</td></tr>';
+  try {
+    const data = await callPlatformFn('customer_success_overview', {});
+    if (data.error) {
+      body.innerHTML = '<tr><td colspan="7" style="padding:18px;"><div class="business-360-warning"><strong>Customer-success data unavailable.</strong> ' + escapeHtml(data.error) + '</div></td></tr>';
+      meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+      return;
+    }
+    customerSuccessCache = Array.isArray(data.businesses) ? data.businesses : [];
+    customerSuccessLastLoadedAt = Date.now();
+    const summary = data.summary || {};
+    const tiles = [
+      ['Customers', summary.total || 0],
+      ['Urgent', summary.urgent || 0],
+      ['High priority', summary.high_priority || 0],
+      ['At risk', summary.at_risk || 0],
+      ['Onboarding', summary.onboarding || 0],
+      ['Renewals ≤7d', summary.renewals_due_7d || 0]
+    ];
+    const stats = document.getElementById('customerSuccessStats');
+    if (stats) stats.innerHTML = tiles.map(function(item) {
+      return '<div class="stat-card"><div class="num">' + escapeHtml(String(item[1])) + '</div><div class="label">' + escapeHtml(item[0]) + '</div></div>';
+    }).join('');
+    const badge = document.getElementById('navCustomerSuccessCount');
+    if (badge) badge.textContent = String(Number(summary.urgent || 0) + Number(summary.high_priority || 0));
+    const sources = data.sources || [];
+    const available = sources.filter(function(source) { return source.status === 'available'; }).length;
+    meta.textContent = 'Updated ' + new Date(data.generated_at || Date.now()).toLocaleString() +
+      ' · ' + available + '/' + sources.length + ' data sources available' +
+      (data.status === 'partial' ? ' · Partial coverage' : '');
+    if (banner) {
+      banner.style.display = data.warnings && data.warnings.length ? 'block' : 'none';
+      banner.textContent = data.warnings && data.warnings.length
+        ? 'Some customer signals could not be loaded: ' + data.warnings.join(' · ')
+        : '';
+    }
+    renderCustomerSuccess();
+  } catch (error) {
+    body.innerHTML = '<tr><td colspan="7" style="padding:18px;"><div class="business-360-warning"><strong>Customer-success queue failed.</strong> ' + escapeHtml(error.message || String(error)) + '</div></td></tr>';
+    meta.textContent = 'Last attempt: ' + new Date().toLocaleString();
+  } finally {
+    customerSuccessLoading = false;
+  }
+}
+
+function exportCustomerSuccessCsv() {
+  if (!customerSuccessCache.length) return showToast('Load the customer-success queue first.');
+  const quote = function(value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; };
+  const headers = ['Business','Owner','Phone','Email','Plan','Health score','Priority','Segment','Next action','Sales 30d KES','Sales count 30d','Last sale','Last seen','Renewal','Last contacted'];
+  const rows = customerSuccessCache.map(function(row) {
+    return [row.name,row.owner_name,row.owner_phone,row.owner_email,row.plan,row.health_score,row.priority,row.segment,row.next_action,
+      row.sales_30d_value,row.sales_30d_count,row.last_sale_at,row.last_seen_at,row.renewal_at,row.last_contacted_at].map(quote).join(',');
+  });
+  downloadFile([headers.map(quote).join(','), ...rows].join('\n'), 'dogopos_customer_success_' + Date.now() + '.csv', 'text/csv');
+  showToast('Downloaded customer-success queue CSV.');
 }
 
 
