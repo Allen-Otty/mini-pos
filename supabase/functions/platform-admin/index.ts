@@ -175,7 +175,7 @@ Deno.serve(async (req: Request) => {
         adminClient.from("businesses").select(
           "id,name,business_type,location,kra_pin,owner_email,owner_phone,active,suspended_reason,suspended_at,created_at,subscription_plan,subscription_status,subscription_started_at,subscription_renews_at,extra_tellers,extra_branches,extra_products,feature_overrides,receipt_phone"
         ).eq("id", businessId).maybeSingle(),
-        adminClient.from("profiles").select("id,full_name,role,active,created_at,last_seen_at,last_seen_platform")
+        adminClient.from("profiles").select("id,full_name,role,active,created_at,last_seen_at,last_seen_platform", { count: "exact" })
           .eq("business_id", businessId).order("created_at", { ascending: false }).limit(25),
         adminClient.from("products").select("id", { count: "exact", head: true }).eq("business_id", businessId),
         adminClient.from("sales").select("id,receipt_no,total,payment_method,mpesa_receipt_no,created_at", { count: "exact" })
