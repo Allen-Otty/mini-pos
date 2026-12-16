@@ -57,3 +57,33 @@ test('diagnostics no longer claim a fabricated 99 percent operational score', ()
   assert.doesNotMatch(adminHtml, /if \(overall\) overall\.textContent = '99% Operational'/);
   assert.match(adminHtml, /callPlatformFn\('platform_health'/);
 });
+
+
+test('financial reconciliation is authenticated, bounded and strictly read-only', () => {
+  const start = platformAdmin.indexOf('if (action === "financial_reconciliation")');
+  const end = platformAdmin.indexOf('if (action === "suspend_business")');
+  const block = platformAdmin.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(block, /sampleLimit = 500/);
+  assert.match(block, /pending_payment_over_15_minutes/);
+  assert.match(block, /successful_payment_unlinked/);
+  assert.match(block, /linked_sale_amount_mismatch/);
+  assert.match(block, /\.from\("payment_ledger"\)/);
+  assert.match(block, /\.from\("sales"\)/);
+  assert.doesNotMatch(block, /\.insert\(|\.update\(|\.delete\(/);
+});
+
+test('Super Admin exposes reconciliation as a read-only payout tool', () => {
+  assert.match(adminHtml, /id="financialReconciliationCard"/);
+  assert.match(adminHtml, /Financial Reconciliation/);
+  assert.match(adminHtml, /callPlatformFn\('financial_reconciliation'/);
+  assert.match(adminHtml, /loadFinancialReconciliation\(true\)/);
+  assert.match(adminHtml, /if \(tabId === 'payouts'\).*loadFinancialReconciliation/s);
+});
+
+test('automatic platform health checks refresh silently and prevent overlapping requests', () => {
+  assert.match(adminHtml, /function startDiagnosticsAutoRefresh\(\)/);
+  assert.match(adminHtml, /setInterval\(function\(\)[\s\S]*?5 \* 60 \* 1000/);
+  assert.match(adminHtml, /if \(diagnosticsInFlight\) return/);
+  assert.match(adminHtml, /runDiagnostics\(\{ silent: true \}\)/);
+});
