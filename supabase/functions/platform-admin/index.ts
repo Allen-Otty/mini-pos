@@ -378,6 +378,397 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (action === "security_scan") {
+      // Read-only, server-side security heuristics. Sensitive identifiers are masked before returning evidence.
+      const now = Date.now();
+      const since24h = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+      const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const [loginRes, profileRes, requestRes, ledgerRes, auditRes, adminsRes] = await Promise.all([
+        adminClient.from("login_history").select("id,user_id,business_id,ip_address,is_new_device,success,created_at")
+          .gte("created_at", since24h).order("created_at", { ascending: false }).limit(1000),
+        adminClient.from("profiles").select("id,business_id,failed_login_attempts,locked_until")
+          .limit(1000),
+        adminClient.from("payment_requests").select("id,business_id,phone,amount,status,mpesa_receipt,created_at")
+          .gte("created_at", since24h).order("created_at", { ascending: false }).limit(1000),
+        adminClient.from("payment_ledger").select("id,business_id,gateway,amount,currency,status,provider_reference,sale_id,created_at")
+          .gte("created_at", since7d).order("created_at", { ascending: false }).limit(1000),
+        adminClient.from("audit_log").select("id,business_id,actor_id,actor_role,action,created_at")
+          .gte("created_at", since7d).order("created_at", { ascending: false }).limit(1000),
+        adminClient.from("platform_admins").select("user_id,is_primary_owner,created_at").limit(100),
+      ]);
+
+      const sourceStatus: any[] = [];
+      const warnings: string[] = [];
+      const takeRows = (key: string, result: any, limit: number) => {
+        const rows = result?.data || [];
+        sourceStatus.push({
+          source: key,
+          status: result?.error ? "unavailable" : "available",
+          records: rows.length,
+          limit,
+          possibly_truncated: rows.length >= limit,
+        });
+        if (result?.error) warnings.push(key + ": " + String(result.error.message || "read failed"));
+        return rows;
+      };
+      const logins = takeRows("login_history", loginRes, 1000);
+      const profiles = takeRows("profiles", profileRes, 1000);
+      const paymentRequests = takeRows("payment_requests", requestRes, 1000);
+      const ledger = takeRows("payment_ledger", ledgerRes, 1000);
+      const audit = takeRows("audit_log", auditRes, 1000);
+      const admins = takeRows("platform_admins", adminsRes, 100);
+
+      const maskIp = (value: any) => {
+        const ip = String(value || "").trim();
+        if (!ip) return "IP unavailable";
+        if (ip.includes(".")) return ip.split(".").slice(0, 2).join(".") + ".x.x";
+        if (ip.includes(":")) return ip.split(":").slice(0, 2).join(":") + ":…";
+        return "IP redacted";
+      };
+      const maskPhone = (value: any) => {
+        const digits = String(value || "").replace(/\D/g, "");
+        if (digits.length < 5) return "phone redacted";
+        return digits.slice(0, 3) + "•••" + digits.slice(-2);
+      };
+      const maskReference = (value: any) => {
+        const ref = String(value || "");
+        return ref.length < 5 ? "reference redacted" : ref.slice(0, 2) + "…" + ref.slice(-2);
+      };
+      const shortId = (value: any) => String(value || "").slice(0, 8);
+      const findings: any[] = [];
+      const addFinding = (level: string, title: string, detail: string, evidence: string[] = []) => {
+        findings.push({ level, title, detail, evidence: evidence.slice(0, 8) });
+      };
+
+      const failedLogins = logins.filter((row: any) => row.success === false);
+      const failedByIp = new Map<string, any[]>();
+      for (const row of failedLogins) {
+        const key = String(row.ip_address || "unknown:" + (row.user_id || "user"));
+        const group = failedByIp.get(key) || [];
+        group.push(row);
+        failedByIp.set(key, group);
+      }
+      let loginBursts = 0;
+      const loginEvidence: string[] = [];
+      for (const [ip, rows] of failedByIp.entries()) {
+        const sorted = rows.slice().sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        let start = 0;
+        for (let end = 0; end < sorted.length; end++) {
+          while (start < end && new Date(sorted[end].created_at).getTime() - new Date(sorted[start].created_at).getTime() > 15 * 60 * 1000) start++;
+          if (end - start + 1 >= 5) {
+            loginBursts++;
+            if (loginEvidence.length < 8) loginEvidence.push(maskIp(ip) + " · " + (end - start + 1) + " failed attempts · " + sorted[end].created_at);
+            break;
+          }
+        }
+      }
+      if (loginBursts) addFinding("high", "Repeated failed-login bursts",
+        loginBursts + " source group(s) recorded at least five failed logins within a 15-minute window. This may indicate credential guessing; verify the affected accounts and source activity.",
+        loginEvidence);
+
+      const newDeviceLogins = logins.filter((row: any) => row.success === true && row.is_new_device === true);
+      if (newDeviceLogins.length) addFinding("medium", "Successful logins from new devices",
+        newDeviceLogins.length + " successful new-device login event(s) were recorded in the last 24 hours. Confirm they are expected.",
+        newDeviceLogins.slice(0, 8).map((row: any) => shortId(row.user_id) + " · " + maskIp(row.ip_address) + " · " + row.created_at));
+
+      const lockedProfiles = profiles.filter((row: any) =>
+        Number(row.failed_login_attempts || 0) >= 5 ||
+        (row.locked_until && new Date(row.locked_until).getTime() > now));
+      if (lockedProfiles.length) addFinding("medium", "Accounts with lockout indicators",
+        lockedProfiles.length + " profile(s) have at least five failed-login attempts or an active lockout timestamp.",
+        lockedProfiles.slice(0, 8).map((row: any) => shortId(row.id) + " · business " + shortId(row.business_id) +
+          " · failures " + Number(row.failed_login_attempts || 0) + " · locked until " + (row.locked_until || "—")));
+
+      const paymentBursts = new Map<string, any[]>();
+      for (const row of paymentRequests) {
+        const status = String(row.status || "").toLowerCase();
+        if (!["pending", "failed", "cancelled"].includes(status)) continue;
+        const key = String(row.business_id || "unknown") + "|" + String(row.phone || "unknown");
+        const group = paymentBursts.get(key) || [];
+        group.push(row);
+        paymentBursts.set(key, group);
+      }
+      let paymentBurstCount = 0;
+      const paymentBurstEvidence: string[] = [];
+      for (const rows of paymentBursts.values()) {
+        const sorted = rows.slice().sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        let start = 0;
+        for (let end = 0; end < sorted.length; end++) {
+          while (start < end && new Date(sorted[end].created_at).getTime() - new Date(sorted[start].created_at).getTime() > 10 * 60 * 1000) start++;
+          if (end - start + 1 >= 4) {
+            paymentBurstCount++;
+            if (paymentBurstEvidence.length < 8) paymentBurstEvidence.push("business " + shortId(sorted[end].business_id) +
+              " · " + maskPhone(sorted[end].phone) + " · " + (end - start + 1) + " requests");
+            break;
+          }
+        }
+      }
+      if (paymentBurstCount) addFinding("medium", "Unusual payment-request bursts",
+        paymentBurstCount + " business/phone group(s) recorded at least four pending, failed or cancelled payment requests within ten minutes. This can also result from repeated customer retries.",
+        paymentBurstEvidence);
+
+      const receiptGroups = new Map<string, any[]>();
+      for (const row of paymentRequests) {
+        const receipt = String(row.mpesa_receipt || "").trim().toUpperCase();
+        if (!receipt) continue;
+        const group = receiptGroups.get(receipt) || [];
+        group.push(row);
+        receiptGroups.set(receipt, group);
+      }
+      const duplicateReceipts = [...receiptGroups.entries()].filter(([, rows]) => rows.length > 1);
+      if (duplicateReceipts.length) addFinding("high", "Duplicate M-Pesa receipt references",
+        duplicateReceipts.length + " receipt reference(s) appear on multiple payment-request records. Check provider callbacks and reconciliation before taking action.",
+        duplicateReceipts.slice(0, 8).map(([receipt, rows]) => maskReference(receipt) + " · " + rows.length + " records"));
+
+      const invalidRequests = paymentRequests.filter((row: any) => !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0);
+      if (invalidRequests.length) addFinding("critical", "Invalid payment-request amounts",
+        invalidRequests.length + " payment request(s) have a zero, negative or non-numeric amount.",
+        invalidRequests.slice(0, 8).map((row: any) => shortId(row.id) + " · business " + shortId(row.business_id) + " · " + row.amount));
+
+      const successfulUnlinked = ledger.filter((row: any) => String(row.status).toLowerCase() === "success" && !row.sale_id);
+      if (successfulUnlinked.length) addFinding("medium", "Confirmed payments not linked to sales",
+        successfulUnlinked.length + " successful ledger payment(s) have no linked sale. These may be incomplete checkouts and should be reconciled.",
+        successfulUnlinked.slice(0, 8).map((row: any) => shortId(row.id) + " · " + row.gateway + " · " + row.currency + " " + row.amount));
+      const successfulMissingRef = ledger.filter((row: any) => String(row.status).toLowerCase() === "success" && !row.provider_reference);
+      if (successfulMissingRef.length) addFinding("high", "Successful ledger entries missing provider references",
+        successfulMissingRef.length + " successful payment(s) have no provider reference recorded.",
+        successfulMissingRef.slice(0, 8).map((row: any) => shortId(row.id) + " · business " + shortId(row.business_id)));
+      const invalidLedger = ledger.filter((row: any) => !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0);
+      if (invalidLedger.length) addFinding("critical", "Invalid payment-ledger amounts",
+        invalidLedger.length + " payment-ledger record(s) have a zero, negative or non-numeric amount.",
+        invalidLedger.slice(0, 8).map((row: any) => shortId(row.id) + " · business " + shortId(row.business_id) + " · " + row.amount));
+
+      const sensitiveAudit = audit.filter((row: any) =>
+        /promote|demote|platform[_-]?admin|role|suspend|reactivate|delete|refund|payout|gateway|credential/i.test(String(row.action || "")));
+      if (sensitiveAudit.length) addFinding("medium", "Sensitive administrative changes",
+        sensitiveAudit.length + " security-sensitive or account-lifecycle audit event(s) were recorded in the last seven days. Verify each action was authorised.",
+        sensitiveAudit.slice(0, 8).map((row: any) => row.created_at + " · " + row.action + " · " + (row.actor_role || "system") + " · actor " + shortId(row.actor_id)));
+
+      const primaryOwners = admins.filter((row: any) => row.is_primary_owner === true).length;
+      if (adminsRes?.error) {
+        // Coverage warning is reported below; do not infer owner integrity from an unavailable source.
+      } else if (primaryOwners !== 1) {
+        addFinding("high", "Primary platform-owner configuration needs review",
+          "Expected exactly one primary platform owner but found " + primaryOwners + ". Verify the authorised owner roster.");
+      }
+
+      const severityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+      findings.sort((a, b) => severityOrder[a.level] - severityOrder[b.level]);
+      const summary = { critical: 0, high: 0, medium: 0, low: 0 };
+      findings.forEach((finding) => { summary[finding.level] = (summary[finding.level] || 0) + 1; });
+
+      return ok({
+        generated_at: new Date(now).toISOString(),
+        window_hours: 24,
+        status: warnings.length ? "partial" : "complete",
+        sources: sourceStatus,
+        warnings,
+        summary,
+        total_findings: findings.length,
+        findings: findings.slice(0, 100),
+      });
+    }
+
+    if (action === "customer_success_overview") {
+      // Read-only customer-success queue built from business activity, team usage, renewals and support history.
+      const now = Date.now();
+      const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const [businessRes, profileRes, salesRes, notesRes, paymentRes, subscriptionRes] = await Promise.all([
+        adminClient.from("businesses").select("id,name,business_type,location,owner_id,owner_email,owner_phone,active,subscription_plan,subscription_status,subscription_renews_at,created_at")
+          .order("created_at", { ascending: false }).limit(500),
+        adminClient.from("profiles").select("id,business_id,full_name,active,last_seen_at").limit(2000),
+        adminClient.from("sales").select("business_id,total,created_at")
+          .order("created_at", { ascending: false }).limit(5000),
+        adminClient.from("business_admin_notes").select("business_id,last_contacted_at,updated_at").limit(500),
+        adminClient.from("payment_requests").select("business_id,status,created_at")
+          .gte("created_at", since7d).order("created_at", { ascending: false }).limit(2000),
+        adminClient.from("subscription_payments").select("business_id,status,needs_review,created_at")
+          .gte("created_at", since30d).order("created_at", { ascending: false }).limit(2000),
+      ]);
+
+      const sourceStatus: any[] = [];
+      const warnings: string[] = [];
+      const takeRows = (key: string, result: any, limit: number) => {
+        const rows = result?.data || [];
+        sourceStatus.push({
+          source: key,
+          status: result?.error ? "unavailable" : "available",
+          records: rows.length,
+          limit,
+          possibly_truncated: rows.length >= limit,
+        });
+        if (result?.error) warnings.push(key + ": " + String(result.error.message || "read failed"));
+        return rows;
+      };
+      const businesses = takeRows("businesses", businessRes, 500);
+      const profiles = takeRows("profiles", profileRes, 2000);
+      const sales = takeRows("sales", salesRes, 5000);
+      const notes = takeRows("business_admin_notes", notesRes, 500);
+      const payments = takeRows("payment_requests", paymentRes, 2000);
+      const subscriptions = takeRows("subscription_payments", subscriptionRes, 2000);
+
+      const profileById = new Map<string, any>();
+      const profilesByBusiness = new Map<string, any[]>();
+      for (const profile of profiles) {
+        profileById.set(profile.id, profile);
+        const group = profilesByBusiness.get(profile.business_id) || [];
+        group.push(profile);
+        profilesByBusiness.set(profile.business_id, group);
+      }
+      const salesByBusiness = new Map<string, any[]>();
+      for (const sale of sales) {
+        const group = salesByBusiness.get(sale.business_id) || [];
+        group.push(sale);
+        salesByBusiness.set(sale.business_id, group);
+      }
+      const notesByBusiness = new Map<string, any>();
+      notes.forEach((note: any) => notesByBusiness.set(note.business_id, note));
+      const paymentCounts = new Map<string, number>();
+      payments.forEach((payment: any) => {
+        if (["failed", "cancelled", "expired"].includes(String(payment.status || "").toLowerCase())) {
+          paymentCounts.set(payment.business_id, (paymentCounts.get(payment.business_id) || 0) + 1);
+        }
+      });
+      const reviewCounts = new Map<string, number>();
+      subscriptions.forEach((payment: any) => {
+        if (payment.needs_review === true || String(payment.status || "").toLowerCase() === "needs_review") {
+          reviewCounts.set(payment.business_id, (reviewCounts.get(payment.business_id) || 0) + 1);
+        }
+      });
+
+      const dayMs = 24 * 60 * 60 * 1000;
+      const daysSince = (value: any) => {
+        if (!value) return null;
+        const timestamp = new Date(value).getTime();
+        return Number.isFinite(timestamp) ? Math.max(0, Math.floor((now - timestamp) / dayMs)) : null;
+      };
+      const customerRows = businesses.map((business: any) => {
+        const businessProfiles = profilesByBusiness.get(business.id) || [];
+        const owner = profileById.get(business.owner_id);
+        const activity = businessProfiles.map((profile: any) => profile.last_seen_at).filter(Boolean)
+          .sort((a: string, b: string) => new Date(b).getTime() - new Date(a).getTime());
+        const lastSeenAt = activity[0] || null;
+        const businessSales = (salesByBusiness.get(business.id) || []).slice()
+          .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        const lastSaleAt = businessSales[0]?.created_at || null;
+        const sales30 = businessSales.filter((sale: any) => new Date(sale.created_at).getTime() >= now - 30 * dayMs);
+        const sales90 = businessSales.filter((sale: any) => new Date(sale.created_at).getTime() >= now - 90 * dayMs);
+        const sales30Value = sales30.reduce((sum: number, sale: any) => sum + Number(sale.total || 0), 0);
+        const note = notesByBusiness.get(business.id) || {};
+        const lastContactedAt = note.last_contacted_at || null;
+        const renewalAt = business.subscription_renews_at || null;
+        const daysToRenewal = renewalAt ? Math.floor((new Date(renewalAt).getTime() - now) / dayMs) : null;
+        const daysSinceLastSale = daysSince(lastSaleAt);
+        const daysSinceLastSeen = daysSince(lastSeenAt);
+        const daysSinceContact = daysSince(lastContactedAt);
+        const daysSinceJoined = daysSince(business.created_at) ?? 0;
+        const failedPaymentCount = paymentCounts.get(business.id) || 0;
+        const subscriptionReviewCount = reviewCounts.get(business.id) || 0;
+        const activeStaff = businessProfiles.filter((profile: any) => profile.active !== false).length;
+
+        let score = 100;
+        if (business.active === false) {
+          score = 0;
+        } else {
+          if (sales30.length === 0) score -= daysSinceJoined > 14 ? 35 : daysSinceJoined > 7 ? 18 : 5;
+          else if (daysSinceLastSale !== null && daysSinceLastSale > 30) score -= 30;
+          else if (daysSinceLastSale !== null && daysSinceLastSale > 14) score -= 20;
+          else if (daysSinceLastSale !== null && daysSinceLastSale > 7) score -= 10;
+
+          if (daysSinceLastSeen === null) score -= daysSinceJoined > 14 ? 15 : 5;
+          else if (daysSinceLastSeen > 30) score -= 25;
+          else if (daysSinceLastSeen > 14) score -= 15;
+
+          if (daysToRenewal !== null && daysToRenewal < 0) score -= 25;
+          else if (daysToRenewal !== null && daysToRenewal <= 7) score -= 15;
+          else if (daysToRenewal !== null && daysToRenewal <= 14) score -= 8;
+
+          if (failedPaymentCount >= 3) score -= 12;
+          else if (failedPaymentCount > 0) score -= 5;
+          if (subscriptionReviewCount > 0) score -= 10;
+          if (daysSinceContact === null || daysSinceContact > 30) score -= 5;
+          if (!business.owner_phone && !business.owner_email) score -= 5;
+        }
+        score = Math.max(0, Math.min(100, score));
+
+        let segment = "healthy";
+        if (business.active === false) segment = "suspended";
+        else if (daysToRenewal !== null && daysToRenewal < 0) segment = "renewal_overdue";
+        else if (daysSinceJoined <= 14 && sales30.length === 0) segment = "onboarding";
+        else if (score < 55) segment = "at_risk";
+        else if (score < 75) segment = "watch";
+
+        let nextAction = "Monitor — no immediate action needed";
+        if (business.active === false) nextAction = "Review suspended account status";
+        else if (subscriptionReviewCount > 0) nextAction = "Review subscription payment";
+        else if (daysToRenewal !== null && daysToRenewal < 0) nextAction = "Contact about overdue renewal";
+        else if (daysToRenewal !== null && daysToRenewal <= 7) nextAction = "Send renewal reminder";
+        else if (failedPaymentCount >= 3) nextAction = "Investigate repeated payment failures";
+        else if (sales30.length === 0 && daysSinceJoined > 7) nextAction = "Offer first-sale onboarding";
+        else if (daysSinceLastSale !== null && daysSinceLastSale > 14) nextAction = "Re-engage on sales activity";
+        else if (daysSinceLastSeen !== null && daysSinceLastSeen > 14) nextAction = "Check in with inactive team";
+        else if (daysSinceContact === null || daysSinceContact > 30) nextAction = "Schedule proactive customer check-in";
+
+        const priority = segment === "suspended" || segment === "renewal_overdue" || score < 40
+          ? "urgent" : score < 65 || (daysToRenewal !== null && daysToRenewal <= 7) || subscriptionReviewCount > 0
+            ? "high" : "normal";
+
+        return {
+          id: business.id,
+          name: business.name,
+          business_type: business.business_type,
+          location: business.location,
+          owner_name: owner?.full_name || null,
+          owner_email: business.owner_email,
+          owner_phone: business.owner_phone,
+          active: business.active !== false,
+          plan: business.subscription_plan || "Free",
+          subscription_status: business.subscription_status,
+          joined_at: business.created_at,
+          renewal_at: renewalAt,
+          days_to_renewal: daysToRenewal,
+          health_score: score,
+          segment,
+          priority,
+          next_action: nextAction,
+          sales_30d_count: sales30.length,
+          sales_30d_value: Math.round(sales30Value * 100) / 100,
+          sales_90d_count: sales90.length,
+          last_sale_at: lastSaleAt,
+          days_since_last_sale: daysSinceLastSale,
+          active_staff: activeStaff,
+          last_seen_at: lastSeenAt,
+          days_since_last_seen: daysSinceLastSeen,
+          last_contacted_at: lastContactedAt,
+          days_since_contact: daysSinceContact,
+          failed_payment_count_7d: failedPaymentCount,
+          subscription_review_count_30d: subscriptionReviewCount,
+        };
+      });
+
+      const priorityOrder: Record<string, number> = { urgent: 0, high: 1, normal: 2 };
+      customerRows.sort((a: any, b: any) => priorityOrder[a.priority] - priorityOrder[b.priority] ||
+        a.health_score - b.health_score || String(a.name || "").localeCompare(String(b.name || "")));
+      const summary = {
+        total: customerRows.length,
+        urgent: customerRows.filter((row: any) => row.priority === "urgent").length,
+        high_priority: customerRows.filter((row: any) => row.priority === "high").length,
+        at_risk: customerRows.filter((row: any) => row.segment === "at_risk" || row.segment === "renewal_overdue").length,
+        onboarding: customerRows.filter((row: any) => row.segment === "onboarding").length,
+        renewals_due_7d: customerRows.filter((row: any) => row.days_to_renewal !== null && row.days_to_renewal >= 0 && row.days_to_renewal <= 7).length,
+        contact_overdue: customerRows.filter((row: any) => row.days_since_contact === null || row.days_since_contact > 30).length,
+      };
+      return ok({
+        generated_at: new Date(now).toISOString(),
+        status: warnings.length ? "partial" : "complete",
+        summary,
+        sources: sourceStatus,
+        warnings,
+        businesses: customerRows,
+      });
+    }
+
     if (action === "suspend_business") {
       const { business_id, reason } = payload;
       const { error } = await adminClient.from("businesses").update({
