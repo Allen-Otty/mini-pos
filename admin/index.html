@@ -4556,20 +4556,28 @@ async function setGatewayMode(gateway, mode) {
 }
 
 
-async function runDiagnostics() {
+let diagnosticsInFlight = false;
+let diagnosticsLastRunAt = 0;
+let diagnosticsTimer = null;
+
+async function runDiagnostics(options) {
+  options = options || {};
+  if (diagnosticsInFlight) return;
+  diagnosticsInFlight = true;
   const overall = document.getElementById('diagOverallScore');
   const header = document.getElementById('headerHealthText');
   const lastChecked = document.getElementById('diagLastChecked');
   if (overall) overall.textContent = 'Running live checks…';
   if (header) header.textContent = 'Checking…';
-  showToast('Running live platform data checks…');
+  if (!options.silent) showToast('Running live platform data checks…');
 
+  try {
   const result = await callPlatformFn('platform_health', {});
   if (result.error) {
     if (overall) overall.textContent = 'Health check unavailable';
     if (header) header.textContent = 'Check failed';
     if (lastChecked) lastChecked.textContent = 'Last attempt: ' + new Date().toLocaleString();
-    showToast('Platform health check failed: ' + result.error);
+    if (!options.silent) showToast('Platform health check failed: ' + result.error);
     return;
   }
 
@@ -4629,9 +4637,31 @@ async function runDiagnostics() {
     overall.style.color = degraded === 0 ? '#15803d' : '#b45309';
   }
   if (header) header.textContent = degraded === 0 ? 'Systems operational' : degraded + ' check(s) need attention';
-  if (lastChecked) lastChecked.textContent = 'Last checked: ' + new Date(result.checked_at || Date.now()).toLocaleString();
-  showToast(degraded === 0 ? 'Live platform checks completed successfully.' : degraded + ' platform check(s) need attention.');
+  diagnosticsLastRunAt = Date.now();
+  if (lastChecked) lastChecked.textContent = 'Last checked: ' + new Date(result.checked_at || diagnosticsLastRunAt).toLocaleString() + (options.silent ? ' · Auto-refresh' : '');
+  if (!options.silent) showToast(degraded === 0 ? 'Live platform checks completed successfully.' : degraded + ' platform check(s) need attention.');
+  } catch (error) {
+    if (overall) overall.textContent = 'Health check failed';
+    if (header) header.textContent = 'Check failed';
+    if (lastChecked) lastChecked.textContent = 'Last attempt: ' + new Date().toLocaleString();
+    if (!options.silent) showToast('Platform health check failed: ' + (error.message || error));
+  } finally {
+    diagnosticsInFlight = false;
+  }
 }
+
+function startDiagnosticsAutoRefresh() {
+  if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+  if (!diagnosticsLastRunAt) runDiagnostics({ silent: true });
+  diagnosticsTimer = setInterval(function() {
+    if (!document.hidden) runDiagnostics({ silent: true });
+  }, 5 * 60 * 1000);
+}
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && diagnosticsLastRunAt && Date.now() - diagnosticsLastRunAt > 5 * 60 * 1000) {
+    runDiagnostics({ silent: true });
+  }
+});
 
 
 // 6. Data Backup & CSV Export Functions
@@ -4915,6 +4945,7 @@ async function demoteAdmin(userId) {
       document.getElementById('loginBox').style.display = 'none';
       document.getElementById('dashboardWrap').style.display = 'block';
       loadDashboard();
+      startDiagnosticsAutoRefresh();
     }
   }
 })();
