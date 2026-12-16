@@ -748,6 +748,27 @@
   .btn-suspend, .btn-reactivate { color: #fff !important; }
   .toast { background: #0d2b2c !important; color: #fff !important; }
   .modal-overlay { background: rgba(13,43,44,.45) !important; }
+  .admin-global-search{position:relative;display:flex;align-items:center;gap:8px;width:min(390px,32vw);min-width:180px;height:38px;padding:0 10px;background:#f6f9f6;border:1px solid #e0e9e3;border-radius:10px;color:#688074}
+  .admin-global-search>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;flex:0 0 auto}
+  .admin-global-search input{width:100%;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:500 11px inherit;color:#17392e!important;min-height:0!important}
+  .admin-global-search kbd{font:600 9px inherit;color:#789083;border:1px solid #dce6df;border-radius:5px;padding:3px 5px;white-space:nowrap}
+  .admin-search-results{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:300;background:#fff;border:1px solid #dfe9e2;border-radius:12px;box-shadow:0 16px 38px rgba(18,60,46,.16);padding:6px;max-height:360px;overflow:auto}
+  .admin-search-result{display:flex;width:100%;flex-direction:column;gap:3px;padding:10px;border:0;border-radius:8px;background:#fff;text-align:left;cursor:pointer;color:#17392e}
+  .admin-search-result:hover,.admin-search-result:focus{background:#f2f8f3;outline:none}
+  .admin-search-result strong{font-size:12px}.admin-search-result small{font-size:10px;color:#718378}
+  .admin-search-empty{padding:14px 10px;color:#718378;font-size:11px}
+  .admin-command-alerts{margin:0 0 20px;padding:20px;background:#fff;border:1px solid #e3ebe5;border-radius:15px;box-shadow:0 5px 18px rgba(18,60,46,.045)}
+  .command-alerts-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+  .command-alerts-head h3{margin:3px 0;font-size:16px;color:#17392e}.command-alerts-head p{margin:0;color:#718378;font-size:11px}
+  .command-alert-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .command-alert{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid #e7eee8;border-radius:10px;background:#fbfdfb}
+  .command-alert-icon{width:30px;height:30px;display:grid;place-items:center;flex:0 0 auto;border-radius:9px;background:#edf5e9;color:#397b50}
+  .command-alert-icon.warning{background:#fff5df;color:#a66a08}.command-alert-icon.critical{background:#fff0ee;color:#bd433b}
+  .command-alert strong{display:block;font-size:12px;color:#244536}.command-alert small{display:block;margin-top:4px;font-size:10px;line-height:1.5;color:#718378}
+  .command-alert button{margin-top:8px;padding:0;border:0;background:none;color:#28744a;font-size:10px;font-weight:800;cursor:pointer}
+  .command-alert-empty{padding:15px;border:1px dashed #dce7df;border-radius:10px;color:#718378;font-size:11px}
+  @media(max-width:900px){.admin-global-search{width:min(330px,38vw)}.admin-command-alerts{padding:15px}.command-alert-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:560px){.admin-global-search{width:36px;min-width:36px;padding:0 9px}.admin-global-search input,.admin-global-search kbd{display:none}.admin-global-search:focus-within{position:absolute;left:58px;right:10px;top:14px;width:auto;z-index:150;background:#fff}.admin-global-search:focus-within input{display:block}.command-alert-grid{grid-template-columns:1fr}.command-alerts-head{align-items:flex-start;flex-direction:column}}
 </style>
 <style id="admin-console-redesign">
   :root {
@@ -897,6 +918,12 @@
       <span class="logo-badge"><img src="../images/dogo-mark-sm.png" alt="" style="height:22px; width:auto; display:block;"> Dogo POS</span>
       <div class="admin-heading"><h1>Super Admin</h1><span>Platform Console</span></div>
     </div>
+    <div class="admin-global-search" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+      <input id="adminGlobalSearch" type="search" placeholder="Search businesses, owners, email, phone…" autocomplete="off" aria-label="Search businesses and owners" oninput="runAdminGlobalSearch(this.value)" onkeydown="adminGlobalSearchKeydown(event)">
+      <kbd>Ctrl K</kbd>
+      <div id="adminGlobalSearchResults" class="admin-search-results" hidden></div>
+    </div>
     <div class="top-right">
       <div class="system-health-pill" onclick="switchAdminTab('health', document.getElementById('navHealthBtn'))">
         <span class="dot"></span> <span id="headerHealthText">99% Operational</span>
@@ -986,6 +1013,13 @@
     <!-- TAB 1: OVERVIEW -->
     <div class="tab-view active" id="tab-overview">
       <div class="stat-grid" id="statGrid"></div>
+      <section class="admin-command-alerts" aria-labelledby="commandAlertsTitle">
+        <div class="command-alerts-head">
+          <div><span class="sidebar-eyebrow">LIVE OPERATIONS</span><h3 id="commandAlertsTitle">Command Centre Alerts</h3><p>Actionable signals based on the latest platform data loaded in this session.</p></div>
+          <button class="btn-secondary" type="button" onclick="renderCommandCentreAlerts()">Refresh signals</button>
+        </div>
+        <div id="commandAlertGrid" class="command-alert-grid"><div class="command-alert-empty">Loading platform signals…</div></div>
+      </section>
 
       <!-- App pages & features (links) -->
       <div class="admin-card" id="appLinksCard">
@@ -2389,6 +2423,7 @@ async function loadDashboard() {
     renderBusinessesTable(allBusinessesCache);
     populatePlanBizDropdown(allBusinessesCache);
     await renderSubscriptionsViews(allBusinessesCache);
+    renderCommandCentreAlerts();
   }
 
   loadAiConfig();
@@ -2430,6 +2465,77 @@ async function loadDashboard() {
 
   // Live gateway status (Express payment server) for the Payouts tab
   refreshExpressGatewayStatus();
+}
+
+
+// Global command search: searches only the platform business/contact data already
+// returned to this authenticated Super Admin session. It does not query arbitrary tables.
+function runAdminGlobalSearch(raw) {
+  const box = document.getElementById('adminGlobalSearchResults');
+  if (!box) return;
+  const q = String(raw || '').trim().toLowerCase();
+  if (q.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  const matches = allBusinessesCache.map(b => {
+    const c = contactsById[b.id] || {};
+    const fields = [b.name, b.id, b.business_type, c.owner_name, c.owner_email, c.owner_phone, c.location];
+    return { business: b, contact: c, score: fields.some(v => String(v || '').toLowerCase() === q) ? 2 : 1,
+      haystack: fields.join(' ').toLowerCase() };
+  }).filter(x => x.haystack.includes(q)).sort((a,b) => b.score-a.score || String(a.business.name).localeCompare(String(b.business.name))).slice(0,8);
+  box.innerHTML = matches.length ? matches.map(x => {
+    const b=x.business, c=x.contact;
+    return '<button type="button" class="admin-search-result" onclick="openGlobalSearchBusiness(\''+String(b.id).replace(/'/g,'')+'\')"><strong>'+escapeHtml(b.name)+'</strong><small>'+escapeHtml(c.owner_name || 'Owner not recorded')+' · '+escapeHtml(c.owner_email || c.owner_phone || b.business_type || 'Business')+' · '+(b.active ? 'Active' : 'Suspended')+'</small></button>';
+  }).join('') : '<div class="admin-search-empty">No matching businesses. Search uses loaded business and contact records.</div>';
+  box.hidden = false;
+}
+function openGlobalSearchBusiness(id) {
+  const box=document.getElementById('adminGlobalSearchResults');
+  if(box) box.hidden=true;
+  const input=document.getElementById('adminGlobalSearch');
+  if(input) input.value='';
+  switchAdminTab('businesses', document.querySelector('.admin-nav-btn[data-tab="businesses"]'));
+  viewBusiness(id);
+}
+function adminGlobalSearchKeydown(event) {
+  if(event.key==='Escape') { const box=document.getElementById('adminGlobalSearchResults'); if(box) box.hidden=true; event.target.blur(); }
+  if(event.key==='Enter') { const first=document.querySelector('#adminGlobalSearchResults .admin-search-result'); if(first) first.click(); }
+}
+document.addEventListener('keydown',event=>{
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+    const input=document.getElementById('adminGlobalSearch');
+    if(input){event.preventDefault();input.focus();input.select();}
+  }
+  if(event.key==='Escape'){const box=document.getElementById('adminGlobalSearchResults');if(box)box.hidden=true;}
+});
+document.addEventListener('click',event=>{
+  const wrap=document.querySelector('.admin-global-search');
+  const box=document.getElementById('adminGlobalSearchResults');
+  if(wrap&&box&&!wrap.contains(event.target)) box.hidden=true;
+});
+
+// Signals are derived from current platform/contact data; no fabricated uptime,
+// payment state, churn score, or transaction values are shown.
+function renderCommandCentreAlerts() {
+  const grid=document.getElementById('commandAlertGrid');
+  if(!grid)return;
+  const businesses=Array.isArray(allBusinessesCache)?allBusinessesCache:[];
+  const now=Date.now(), week=7*864e5;
+  const suspended=businesses.filter(b=>b.active===false);
+  const newBusinesses=businesses.filter(b=>b.created_at && now-new Date(b.created_at).getTime()<week);
+  const missingContacts=businesses.filter(b=>{
+    const c=contactsById[b.id]||{};
+    return !c.owner_email&&!c.owner_phone;
+  });
+  const staleContact=businesses.filter(b=>{
+    const c=contactsById[b.id]||{};
+    return c.last_contacted_at && now-new Date(c.last_contacted_at).getTime()>30*864e5;
+  });
+  const signals=[
+    {title:suspended.length+' suspended businesses',detail:'Accounts currently marked inactive on the platform.',tone:suspended.length?'critical':'good',icon:'fa-ban',tab:'businesses',action:'Review businesses'},
+    {title:newBusinesses.length+' new businesses this week',detail:'Recently registered businesses that may need onboarding support.',tone:newBusinesses.length?'warning':'good',icon:'fa-user-plus',tab:'clients',action:'Open customer list'},
+    {title:missingContacts.length+' businesses missing owner contact',detail:'No owner email or phone is available in the loaded contact records.',tone:missingContacts.length?'warning':'good',icon:'fa-address-card',tab:'clients',action:'Review contact records'},
+    {title:staleContact.length+' clients not contacted in 30+ days',detail:'Based on the last-contacted timestamp recorded in customer contacts.',tone:staleContact.length?'warning':'good',icon:'fa-clock',tab:'clients',action:'Review follow-ups'}
+  ];
+  grid.innerHTML=signals.map(s=>'<article class="command-alert"><span class="command-alert-icon '+(s.tone==='good'?'':s.tone)+'"><i class="fa-solid '+s.icon+'"></i></span><div><strong>'+escapeHtml(s.title)+'</strong><small>'+escapeHtml(s.detail)+'</small><button type="button" onclick="switchAdminTab(\''+s.tab+'\',document.querySelector(\'.admin-nav-btn[data-tab=\\"'+s.tab+'\\"]\'))">'+s.action+' →</button></div></article>').join('');
 }
 
 function escapeHtml(s) {
