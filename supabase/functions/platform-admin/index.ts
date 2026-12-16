@@ -267,6 +267,117 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (action === "financial_reconciliation") {
+      // Read-only reconciliation snapshot. Never mutates payment or sales records.
+      const sampleLimit = 500;
+      const stalePendingMs = 15 * 60 * 1000;
+      const { data: ledgerRows, count, error: ledgerError } = await adminClient
+        .from("payment_ledger")
+        .select("id,business_id,gateway,amount,currency,status,provider_reference,sale_id,created_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .limit(sampleLimit);
+      if (ledgerError) throw ledgerError;
+
+      const rows = ledgerRows || [];
+      const saleIds = [...new Set(rows.map((row: any) => row.sale_id).filter(Boolean))];
+      let salesById = new Map<string, any>();
+      if (saleIds.length) {
+        const { data: sales, error: salesError } = await adminClient
+          .from("sales")
+          .select("id,business_id,total")
+          .in("id", saleIds)
+          .limit(sampleLimit);
+        if (salesError) throw salesError;
+        salesById = new Map((sales || []).map((sale: any) => [sale.id, sale]));
+      }
+
+      const now = Date.now();
+      const statusCounts: Record<string, number> = {};
+      const issueCounts: Record<string, number> = {
+        successful_payment_unlinked: 0,
+        successful_payment_missing_reference: 0,
+        linked_sale_missing: 0,
+        linked_sale_business_mismatch: 0,
+        linked_sale_amount_mismatch: 0,
+        non_success_payment_linked: 0,
+        pending_payment_over_15_minutes: 0,
+      };
+      const issues: any[] = [];
+      const addIssue = (row: any, code: string, detail: string) => {
+        issueCounts[code] = (issueCounts[code] || 0) + 1;
+        if (issues.length < 100) {
+          issues.push({
+            id: row.id,
+            business_id: row.business_id,
+            gateway: row.gateway,
+            amount: row.amount,
+            currency: row.currency,
+            status: row.status,
+            provider_reference: row.provider_reference,
+            sale_id: row.sale_id,
+            created_at: row.created_at,
+            issue: code,
+            detail,
+          });
+        }
+      };
+
+      for (const row of rows) {
+        const status = String(row.status || "unknown").toLowerCase();
+        statusCounts[status] = (statusCounts[status] || 0) + 1;
+
+        if (status === "success") {
+          if (!row.provider_reference) {
+            addIssue(row, "successful_payment_missing_reference", "Marked successful but no provider reference is recorded.");
+          }
+          if (!row.sale_id) {
+            addIssue(row, "successful_payment_unlinked", "Confirmed payment has not been linked to a sale. Review before any manual correction.");
+          }
+        }
+
+        if (row.sale_id) {
+          if (status !== "success") {
+            addIssue(row, "non_success_payment_linked", "A non-successful payment is linked to a sale. Verify the payment and sale records.");
+          }
+          const sale = salesById.get(row.sale_id);
+          if (!sale) {
+            addIssue(row, "linked_sale_missing", "The linked sale could not be found in the same database.");
+          } else {
+            if (sale.business_id !== row.business_id) {
+              addIssue(row, "linked_sale_business_mismatch", "Payment and linked sale belong to different businesses.");
+            }
+            const paymentAmount = Number(row.amount);
+            const saleAmount = Number(sale.total);
+            if (!Number.isFinite(paymentAmount) || !Number.isFinite(saleAmount) ||
+                Math.round(paymentAmount * 100) !== Math.round(saleAmount * 100)) {
+              addIssue(row, "linked_sale_amount_mismatch", "Payment amount does not match the linked sale total.");
+            }
+          }
+        }
+
+        if (status === "pending" && row.created_at) {
+          const createdAt = new Date(row.created_at).getTime();
+          if (Number.isFinite(createdAt) && now - createdAt > stalePendingMs) {
+            addIssue(row, "pending_payment_over_15_minutes", "Payment has remained pending for more than 15 minutes.");
+          }
+        }
+      }
+
+      return ok({
+        generated_at: new Date(now).toISOString(),
+        total_records: count ?? rows.length,
+        scanned_records: rows.length,
+        sample_limit: sampleLimit,
+        truncated: (count ?? rows.length) > rows.length,
+        stale_pending_threshold_minutes: 15,
+        status_counts: statusCounts,
+        issue_counts: issueCounts,
+        total_issues: Object.values(issueCounts).reduce((sum, value) => sum + value, 0),
+        issues,
+        issues_sample_truncated: Object.values(issueCounts).reduce((sum, value) => sum + value, 0) > issues.length,
+      });
+    }
+
     if (action === "suspend_business") {
       const { business_id, reason } = payload;
       const { error } = await adminClient.from("businesses").update({
