@@ -881,6 +881,50 @@
     .graphs-grid { grid-template-columns:1fr; }
   }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+
+  .global-search-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; margin-top:8px; }
+  .global-search-form input { min-width:0; }
+  .global-search-results { display:grid; gap:14px; margin-top:18px; }
+  .global-search-section { overflow:hidden; border:1px solid var(--border); border-radius:13px; background:#fff; }
+  .global-search-section h4 { display:flex; justify-content:space-between; align-items:center; margin:0; padding:12px 15px; background:#f4f8f4; color:var(--text); font-size:12px; }
+  .global-search-section h4 span { border-radius:999px; background:#e5f1e6; padding:3px 8px; font-size:10px; }
+  .global-search-result { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 15px; border-top:1px solid #edf2ed; }
+  .global-search-result-main { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .global-search-result-main strong { color:var(--text); font-size:12px; overflow-wrap:anywhere; }
+  .global-search-result-main small { color:var(--text-muted); font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
+  .global-search-result-main code { color:#718378; font-size:10px; overflow-wrap:anywhere; }
+  .global-search-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:150px; padding:24px; color:var(--text-muted); text-align:center; border:1px dashed #d4e1d7; border-radius:13px; }
+  .global-search-empty i { font-size:22px; color:#7c9a85; }
+  .global-search-empty strong { color:var(--text); font-size:13px; }
+  .global-search-empty span { font-size:11px; }
+  .business-360-wrap { display:grid; gap:14px; }
+  .business-360-identity { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:16px; border:1px solid var(--border); border-radius:13px; background:#f8fbf8; }
+  .business-360-identity h3 { margin:0 0 4px; color:var(--text); font-size:18px; }
+  .business-360-identity p { margin:0; color:var(--text-muted); font-size:12px; }
+  .business-360-identity > div:last-child { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+  .business-360-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:9px; }
+  .business-360-stat { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--border); border-radius:11px; background:#fff; }
+  .business-360-stat span { color:var(--text-muted); font-size:10px; font-weight:700; }
+  .business-360-stat strong { color:#277446; font-size:20px; }
+  .business-360-section { min-width:0; padding:14px; border:1px solid var(--border); border-radius:13px; background:#fff; }
+  .business-360-section h4 { margin:0 0 10px; color:var(--text); font-size:13px; }
+  .business-360-section p { color:var(--text-muted); font-size:12px; white-space:pre-wrap; }
+  .business-360-profile-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .business-360-profile-grid > div { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .business-360-profile-grid small { color:var(--text-muted); font-size:10px; font-weight:700; }
+  .business-360-profile-grid span,.business-360-profile-grid code { color:var(--text); font-size:12px; overflow-wrap:anywhere; }
+  .business-360-warning { padding:10px 12px; border:1px solid #f0d5a5; border-radius:10px; background:#fff8e9; color:#80551b; font-size:11px; }
+  #detailModal .modal-box { width:min(1080px,96vw); max-width:1080px; max-height:88vh; overflow:auto; }
+  .diag-warn { color:#946200; background:#fff6dd; border:1px solid #f3dfa8; }
+  .diag-fail { color:#a52828; background:#fff0f0; border:1px solid #f0caca; }
+  @media (max-width:650px) {
+    .global-search-form { grid-template-columns:1fr; }
+    .global-search-result { align-items:flex-start; flex-direction:column; }
+    .business-360-identity { flex-direction:column; }
+    .business-360-identity > div:last-child { justify-content:flex-start; }
+    #detailModal .modal-box { width:96vw; max-height:90vh; padding:16px; }
+  }
+
 </style>
 </head>
 <body>
@@ -926,7 +970,7 @@
     </div>
     <div class="top-right">
       <div class="system-health-pill" onclick="switchAdminTab('health', document.getElementById('navHealthBtn'))">
-        <span class="dot"></span> <span id="headerHealthText">99% Operational</span>
+        <span class="dot"></span> <span id="headerHealthText">Check required</span>
       </div>
       <span class="admin-indicator" id="currentAdminBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3z"/><path d="m9 12 2 2 4-4"/></svg> Super Admin</span>
       <button class="btn-logout" onclick="platformLogout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg> Log out</button>
@@ -945,6 +989,9 @@
         <span class="admin-nav-label">COMMAND CENTER</span>
         <button class="admin-nav-btn active" data-tab="overview" title="Overview" aria-current="page" onclick="switchAdminTab('overview', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg><span class="nav-label">Overview</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="search" title="Global Search" onclick="switchAdminTab('search', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M8 10.8h5.5M10.8 8v5.5"/></svg><span class="nav-label">Global Search</span>
         </button>
         <button class="admin-nav-btn" data-tab="ai" title="AI Copilot" onclick="switchAdminTab('ai', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6M2 12h2M20 12h2"/></svg><span class="nav-label">AI Copilot</span>
@@ -1062,6 +1109,27 @@
             <i class="fa-solid fa-file-export" style="color:#7c3aed;"></i> Export Data
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- GLOBAL SEARCH: businesses, people, receipts and payment references -->
+    <div class="tab-view" id="tab-search">
+      <div class="admin-card">
+        <div class="card-header-flex">
+          <div>
+            <h3 class="card-title"><i class="fa-solid fa-magnifying-glass"></i> Global Command Search</h3>
+            <p class="card-sub">Search businesses, owners, team members, sales receipts, M-Pesa references and payment records across DogoPOS.</p>
+          </div>
+          <span class="tag tag-plan-control">Super Admin</span>
+        </div>
+        <div class="global-search-form">
+          <input id="globalSearchInput" class="form-control" type="search" autocomplete="off" maxlength="80"
+            placeholder="Business, owner email, phone, staff name, receipt or payment reference…"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();runGlobalSearch();}">
+          <button id="globalSearchBtn" class="btn-primary" onclick="runGlobalSearch()"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
+        </div>
+        <p id="globalSearchHint" class="card-sub" style="margin:10px 0 0;">Enter at least two characters. Results are limited and read-only.</p>
+        <div id="globalSearchResults" class="global-search-results" aria-live="polite"></div>
       </div>
     </div>
 
@@ -1254,12 +1322,12 @@
         <div style="background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px 22px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
           <div>
             <div style="font-size:12px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Overall System Health</div>
-            <div style="font-size:24px; font-weight:900; color:#15803d;" id="diagOverallScore">99% Operational</div>
-            <div style="font-size:12.5px; color:var(--text-muted);" id="diagLastChecked">Last checked: Just now</div>
+            <div style="font-size:24px; font-weight:900; color:#15803d;" id="diagOverallScore">Not checked</div>
+            <div style="font-size:12.5px; color:var(--text-muted);" id="diagLastChecked">No live check has been run in this session</div>
           </div>
           <div style="display:flex; gap:10px;">
-            <span class="tag tag-active" style="padding:6px 14px; font-size:12px;"><i class="fa-solid fa-lock"></i> Grade A+ Security</span>
-            <span class="tag tag-plan-control" style="padding:6px 14px; font-size:12px;"><i class="fa-solid fa-server"></i> Low Latency</span>
+            <span class="tag tag-active" style="padding:6px 14px; font-size:12px;"><i class="fa-solid fa-lock"></i> Security review required</span>
+            <span class="tag tag-plan-control" style="padding:6px 14px; font-size:12px;"><i class="fa-solid fa-server"></i> Live data checks</span>
           </div>
         </div>
 
@@ -1268,64 +1336,79 @@
         <div class="diagnostics-grid">
           <div class="diag-item">
             <div class="diag-info">
-              <h5>Database API Latency</h5>
-              <p id="diagDbLatency">Supabase EU Cluster &middot; 24ms</p>
+              <h5>Database API Read Probe</h5>
+              <p id="diagDbLatency">Waiting for live database probe</p>
             </div>
-            <span class="diag-status diag-pass" id="statusDbLatency">Passing</span>
+            <span class="diag-status diag-pass" id="statusDbLatency">Not checked</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
-              <h5>M-Pesa Gateway Mode</h5>
-              <p id="diagMpesaMode">Direct Till / Daraja Active</p>
+              <h5>Payment Ledger Availability</h5>
+              <p id="diagMpesaMode">Payment ledger has not been checked</p>
             </div>
-            <span class="diag-status diag-pass" id="statusMpesaMode">Ready</span>
+            <span class="diag-status diag-pass" id="statusMpesaMode">Not checked</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
-              <h5>Paystack Kenya Connectivity</h5>
-              <p id="diagPaystack">M-Pesa &amp; Cards Gateway</p>
+              <h5>Subscription Records Availability</h5>
+              <p id="diagPaystack">Subscription records have not been checked</p>
             </div>
-            <span class="diag-status diag-pass" id="statusPaystack">Passing</span>
+            <span class="diag-status diag-pass" id="statusPaystack">Not checked</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
-              <h5>Static CDN &amp; Assets</h5>
-              <p>GitHub Pages &amp; Cloudflare CDN</p>
+              <h5>Sales Records Availability</h5>
+              <p id="diagSalesData">Sales records have not been checked</p>
             </div>
-            <span class="diag-status diag-pass">200 OK</span>
+            <span class="diag-status diag-warn" id="statusSalesData">Not checked</span>
+          </div>
+          <div class="diag-item">
+            <div class="diag-info">
+              <h5>Team Profiles Availability</h5>
+              <p id="diagProfilesData">Team profiles have not been checked</p>
+            </div>
+            <span class="diag-status diag-warn" id="statusProfilesData">Not checked</span>
+          </div>
+          <div class="diag-item">
+            <div class="diag-info">
+              <h5>Public App Asset</h5>
+              <p id="diagStaticAsset">Asset request has not been checked</p>
+            </div>
+            <span class="diag-status diag-warn" id="statusStaticAsset">Not checked</span>
           </div>
         </div>
 
         <!-- Security Audit Matrix -->
-        <h4 style="color:var(--blue); font-size:14px; margin:24px 0 12px;"><i class="fa-solid fa-shield-halved"></i> Platform Security &amp; Access Audit</h4>
+        <h4 style="color:var(--blue); font-size:14px; margin:24px 0 12px;"><i class="fa-solid fa-shield-halved"></i> Security Control Inventory</h4>
+        <p class="card-sub" style="margin:-4px 0 12px;">These are configuration areas, not live verification results or a penetration test. Review the platform security findings before treating controls as verified.</p>
         <div class="diagnostics-grid">
           <div class="diag-item">
             <div class="diag-info">
               <h5>Client Secret Isolation</h5>
               <p>Service Role secret hidden from browser</p>
             </div>
-            <span class="diag-status diag-pass">Protected</span>
+            <span class="diag-status diag-warn">Not independently verified</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
               <h5>Super Admin MFA &amp; JWT</h5>
               <p>Active session token authenticated</p>
             </div>
-            <span class="diag-status diag-pass">Enforced</span>
+            <span class="diag-status diag-warn">Not independently verified</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
               <h5>Suspended Store Isolation</h5>
               <p>Blocked stores cannot process sales</p>
             </div>
-            <span class="diag-status diag-pass">Enforced</span>
+            <span class="diag-status diag-warn">Not independently verified</span>
           </div>
           <div class="diag-item">
             <div class="diag-info">
               <h5>Role Separation (RBAC)</h5>
               <p>Admin vs Teller permissions checked</p>
             </div>
-            <span class="diag-status diag-pass">Passing</span>
+            <span class="diag-status diag-warn">Not independently verified</span>
           </div>
         </div>
       </div>
@@ -2255,6 +2338,90 @@ window.addEventListener('resize', () => {
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAdminSidebar(); });
 syncAdminSidebarToggle();
 
+
+function globalSearchMoney(value, currency) {
+  return (currency || "KES") + " " + Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+function globalSearchDate(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+function globalSearchOpenButton(id) {
+  const value = String(id || "");
+  if (!/^[0-9a-f-]{36}$/i.test(value)) return '<span class="card-sub">No business link</span>';
+  return '<button class="btn-secondary" type="button" onclick="viewBusiness(\'' + value + '\')">Open Business 360 <i class="fa-solid fa-arrow-up-right-from-square"></i></button>';
+}
+function globalSearchSection(title, rows) {
+  if (!rows || !rows.length) return "";
+  return '<section class="global-search-section"><h4>' + escapeHtml(title) + ' <span>' + rows.length + '</span></h4>' +
+    rows.join('') + '</section>';
+}
+function renderGlobalSearchResults(data) {
+  const host = document.getElementById('globalSearchResults');
+  if (!host) return;
+  const businesses = data.businesses || [];
+  const team = data.team || [];
+  const sales = data.sales || [];
+  const payments = data.payments || [];
+  const businessRows = businesses.map(function(x) {
+    const meta = [x.business_type, x.location, x.owner_email, x.owner_phone, x.subscription_plan, x.active ? "Active" : "Suspended"].filter(Boolean).join(" · ");
+    return '<div class="global-search-result"><div class="global-search-result-main"><strong>' + escapeHtml(x.name || "Business") +
+      '</strong><small>' + escapeHtml(meta) + '</small><code>' + escapeHtml(x.id || "") + '</code></div>' + globalSearchOpenButton(x.id) + '</div>';
+  });
+  const teamRows = team.map(function(x) {
+    const meta = [x.role, x.business_name, x.last_seen_at ? "Last active " + globalSearchDate(x.last_seen_at) : "Activity not recorded"].filter(Boolean).join(" · ");
+    return '<div class="global-search-result"><div class="global-search-result-main"><strong>' + escapeHtml(x.full_name || "Unnamed team member") +
+      '</strong><small>' + escapeHtml(meta) + '</small></div>' + globalSearchOpenButton(x.business_id) + '</div>';
+  });
+  const salesRows = sales.map(function(x) {
+    const title = x.receipt_no || x.mpesa_receipt_no || "Sale receipt";
+    const meta = [x.business_name, x.payment_method, globalSearchMoney(x.total), globalSearchDate(x.created_at)].filter(Boolean).join(" · ");
+    return '<div class="global-search-result"><div class="global-search-result-main"><strong>' + escapeHtml(title) +
+      '</strong><small>' + escapeHtml(meta) + '</small><code>' + escapeHtml(x.mpesa_receipt_no || x.id || "") + '</code></div>' + globalSearchOpenButton(x.business_id) + '</div>';
+  });
+  const paymentRows = payments.map(function(x) {
+    const title = x.reference || x.kind || "Payment record";
+    const meta = [x.kind, x.business_name, x.gateway, globalSearchMoney(x.amount, x.currency), x.status, globalSearchDate(x.created_at)].filter(Boolean).join(" · ");
+    return '<div class="global-search-result"><div class="global-search-result-main"><strong>' + escapeHtml(title) +
+      '</strong><small>' + escapeHtml(meta) + '</small></div>' + globalSearchOpenButton(x.business_id) + '</div>';
+  });
+  const total = businesses.length + team.length + sales.length + payments.length;
+  const warnings = (data.warnings || []).length
+    ? '<p class="business-360-warning">Some sources could not be searched: ' + escapeHtml(data.warnings.join(", ")) + '.</p>'
+    : "";
+  if (!total) {
+    host.innerHTML = warnings + '<div class="global-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>No matching records</strong><span>Try a business name, owner email, phone number, staff name, receipt or M-Pesa reference.</span></div>';
+    return;
+  }
+  host.innerHTML = '<p class="card-sub">' + total + ' matching records returned. Select a business to open its read-only profile.</p>' +
+    globalSearchSection("Businesses", businessRows) +
+    globalSearchSection("Team members", teamRows) +
+    globalSearchSection("Sales receipts", salesRows) +
+    globalSearchSection("Payments & subscriptions", paymentRows) + warnings;
+}
+async function runGlobalSearch() {
+  const input = document.getElementById('globalSearchInput');
+  const button = document.getElementById('globalSearchBtn');
+  const hint = document.getElementById('globalSearchHint');
+  const host = document.getElementById('globalSearchResults');
+  const query = (input?.value || "").trim();
+  if (query.length < 2) {
+    if (hint) hint.textContent = "Enter at least two characters to search.";
+    if (input) input.focus();
+    return;
+  }
+  if (button) { button.disabled = true; button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Searching'; }
+  if (host) host.innerHTML = '<div class="global-search-empty"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching authorised platform records…</span></div>';
+  if (hint) hint.textContent = "Searching businesses, team members, sales and payment references.";
+  const result = await callPlatformFn('global_search', { query: query });
+  if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Search'; }
+  if (result.error) {
+    if (hint) hint.textContent = "Search could not be completed.";
+    if (host) host.innerHTML = '<div class="business-360-warning">' + escapeHtml(result.error) + '</div>';
+    return;
+  }
+  if (hint) hint.textContent = 'Search complete for "' + query.replace(/[<>]/g, "") + '".';
+  renderGlobalSearchResults(result);
+}
 function switchAdminTab(tabId, btn) {
   document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.admin-nav-btn').forEach(b => {
@@ -2272,6 +2439,7 @@ function switchAdminTab(tabId, btn) {
   }
   if (window.matchMedia('(max-width: 900px)').matches) closeAdminSidebar();
   if (tabId === 'graphs') setTimeout(renderAllCharts, 100);
+  if (tabId === 'search') setTimeout(() => document.getElementById('globalSearchInput')?.focus(), 50);
 }
 
 // ---- Password recovery (Super Admin) ----
@@ -3321,7 +3489,7 @@ async function processTelegramCommand(cmd, fromChatId, token) {
       `   • Core POS: ${paidCore}\n` +
       `   • Control POS: ${paidCtrl}\n` +
       `💰 <b>MRR:</b> KES ${mrr.toLocaleString()} / mo\n` +
-      `⚡ <b>Platform Health:</b> 99% Operational\n` +
+      `⚡ <b>Platform Health:</b> Live diagnostics not yet run\n` +
       `🛡️ <b>Security Grade:</b> A+ Enforced`;
   } else if (c === '/mrr') {
     reply = `💰 <b>MRR & Subscription Breakdown</b>\n\n` +
@@ -3914,7 +4082,7 @@ Offer closes at midnight tonight! ⏰
 
   return `
     🤖 <strong>Dogo AI Analysis for "${escapeHtml(query)}":</strong><br><br>
-    Your platform currently hosts <strong>${totalBiz} businesses</strong> across Kenya. Overall health is <strong>99% Operational</strong> with <strong>KES ${mrr.toLocaleString()}</strong> in active MRR.<br><br>
+    Your platform currently hosts <strong>${totalBiz} businesses</strong> across Kenya. live health status must be confirmed in the Diagnostics panel; current active MRR is <strong>KES ${mrr.toLocaleString()}</strong> in active MRR.<br><br>
     Try asking me to <em>"Scan platform for hacks"</em>, <em>"WhatsApp marketing blasts"</em>, <em>"Analyze growth"</em>, or <em>"Detect churn"</em>!
   `;
 }
@@ -4364,24 +4532,84 @@ async function setGatewayMode(gateway, mode) {
   refreshExpressGatewayStatus();
 }
 
-function runDiagnostics() {
-  showToast('Running comprehensive platform diagnostics...');
-  const overall = document.getElementById('diagOverallScore');
-  if (overall) overall.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing latency & security...';
 
-  const tStart = performance.now();
-  sb.from('businesses').select('count', { count: 'exact', head: true }).then(() => {
-    const lat = Math.round(performance.now() - tStart);
-    const latEl = document.getElementById('diagDbLatency');
-    if (latEl) latEl.textContent = `Supabase Cluster &middot; ${lat}ms (Optimal)`;
-    if (overall) overall.textContent = '99% Operational';
-    document.getElementById('diagLastChecked').textContent = 'Last checked: ' + new Date().toLocaleTimeString();
-    showToast('Platform diagnostics complete: All systems healthy!');
-  }).catch(() => {
-    if (overall) overall.textContent = '96% Operational';
-    showToast('Diagnostics completed.');
-  });
+async function runDiagnostics() {
+  const overall = document.getElementById('diagOverallScore');
+  const header = document.getElementById('headerHealthText');
+  const lastChecked = document.getElementById('diagLastChecked');
+  if (overall) overall.textContent = 'Running live checks…';
+  if (header) header.textContent = 'Checking…';
+  showToast('Running live platform data checks…');
+
+  const result = await callPlatformFn('platform_health', {});
+  if (result.error) {
+    if (overall) overall.textContent = 'Health check unavailable';
+    if (header) header.textContent = 'Check failed';
+    if (lastChecked) lastChecked.textContent = 'Last attempt: ' + new Date().toLocaleString();
+    showToast('Platform health check failed: ' + result.error);
+    return;
+  }
+
+  const checks = new Map((result.checks || []).map(function(x){ return [x.key, x]; }));
+  const setProbe = function(key, textId, statusId) {
+    const check = checks.get(key);
+    const textEl = document.getElementById(textId);
+    const statusEl = document.getElementById(statusId);
+    if (!check) {
+      if (textEl) textEl.textContent = 'Probe result unavailable';
+      if (statusEl) { statusEl.className = 'diag-status diag-warn'; statusEl.textContent = 'Unavailable'; }
+      return null;
+    }
+    if (textEl) {
+      textEl.textContent = check.status === 'operational'
+        ? check.latency_ms + ' ms · ' + Number(check.record_count || 0).toLocaleString() + ' records'
+        : 'Database read probe failed';
+    }
+    if (statusEl) {
+      statusEl.className = 'diag-status ' + (check.status === 'operational' ? 'diag-pass' : 'diag-fail');
+      statusEl.textContent = check.status === 'operational' ? 'Passing' : 'Degraded';
+    }
+    return check;
+  };
+
+  setProbe('businesses', 'diagDbLatency', 'statusDbLatency');
+  setProbe('payment_ledger', 'diagMpesaMode', 'statusMpesaMode');
+  setProbe('subscription_payments', 'diagPaystack', 'statusPaystack');
+  setProbe('sales', 'diagSalesData', 'statusSalesData');
+  setProbe('profiles', 'diagProfilesData', 'statusProfilesData');
+
+  let assetOk = false;
+  let assetMessage = 'Asset request failed';
+  try {
+    const assetUrl = new URL('../assets/css/brand.css', window.location.href);
+    const response = await fetch(assetUrl.toString(), { method: 'HEAD', cache: 'no-store' });
+    assetOk = response.ok;
+    assetMessage = 'HTTP ' + response.status + ' · ' + assetUrl.pathname;
+  } catch (e) {
+    assetMessage = 'Asset request failed';
+  }
+  const assetText = document.getElementById('diagStaticAsset');
+  const assetStatus = document.getElementById('statusStaticAsset');
+  if (assetText) assetText.textContent = assetMessage;
+  if (assetStatus) {
+    assetStatus.className = 'diag-status ' + (assetOk ? 'diag-pass' : 'diag-fail');
+    assetStatus.textContent = assetOk ? 'Passing' : 'Degraded';
+  }
+
+  const databaseChecks = result.checks || [];
+  const healthy = databaseChecks.filter(function(x){ return x.status === 'operational'; }).length + (assetOk ? 1 : 0);
+  const total = databaseChecks.length + 1;
+  const degraded = total - healthy;
+  const summaryText = healthy + '/' + total + ' checks operational';
+  if (overall) {
+    overall.textContent = degraded === 0 ? summaryText : summaryText + ' · Attention required';
+    overall.style.color = degraded === 0 ? '#15803d' : '#b45309';
+  }
+  if (header) header.textContent = degraded === 0 ? 'Systems operational' : degraded + ' check(s) need attention';
+  if (lastChecked) lastChecked.textContent = 'Last checked: ' + new Date(result.checked_at || Date.now()).toLocaleString();
+  showToast(degraded === 0 ? 'Live platform checks completed successfully.' : degraded + ' platform check(s) need attention.');
 }
+
 
 // 6. Data Backup & CSV Export Functions
 function exportBusinessesCSV() {
@@ -4527,22 +4755,113 @@ async function deleteBiz(id, name) {
   loadDashboard();
 }
 
+
+function b360Date(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+function b360Money(value, currency) {
+  const amount = Number(value || 0);
+  return (currency || "KES") + " " + amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function b360Table(headers, rows, emptyText) {
+  return '<div class="table-responsive"><table><thead><tr>' +
+    headers.map(function(h) { return '<th>' + escapeHtml(h) + '</th>'; }).join('') +
+    '</tr></thead><tbody>' +
+    (rows || []).join('') +
+    (rows && rows.length ? '' : '<tr><td colspan="' + headers.length + '" style="text-align:center;color:var(--text-muted);padding:18px;">' + escapeHtml(emptyText || "No records available.") + '</td></tr>') +
+    '</tbody></table></div>';
+}
+function renderBusiness360(data) {
+  const b = data.business || {};
+  const c = data.counts || {};
+  const stat = function(label, value) {
+    const display = value === null || value === undefined ? "Unavailable" : Number(value).toLocaleString();
+    return '<div class="business-360-stat"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(display) + '</strong></div>';
+  };
+  const teamRows = (data.team || []).map(function(x) {
+    return '<tr><td><strong>' + escapeHtml(x.full_name || "Unnamed team member") + '</strong></td>' +
+      '<td>' + escapeHtml(x.role || "—") + '</td>' +
+      '<td>' + (x.active === true ? '<span class="tag tag-active">Active</span>' : x.active === false ? '<span class="tag tag-suspended">Inactive</span>' : '—') + '</td>' +
+      '<td>' + escapeHtml(b360Date(x.last_seen_at)) + '</td>' +
+      '<td>' + escapeHtml(x.last_seen_platform || "—") + '</td></tr>';
+  });
+  const salesRows = (data.recent_sales || []).map(function(x) {
+    return '<tr><td>' + escapeHtml(x.receipt_no || x.id) + '</td><td><strong>' + escapeHtml(b360Money(x.total)) + '</strong></td>' +
+      '<td>' + escapeHtml(x.payment_method || "—") + '</td><td>' + escapeHtml(x.mpesa_receipt_no || "—") + '</td>' +
+      '<td>' + escapeHtml(b360Date(x.created_at)) + '</td></tr>';
+  });
+  const paymentRows = (data.recent_payments || []).map(function(x) {
+    return '<tr><td>' + escapeHtml(x.gateway || "—") + '</td><td>' + escapeHtml(x.provider_reference || "—") + '</td>' +
+      '<td><strong>' + escapeHtml(b360Money(x.amount, x.currency || "KES")) + '</strong></td>' +
+      '<td>' + escapeHtml(x.status || "—") + '</td><td>' + escapeHtml(b360Date(x.created_at)) + '</td></tr>';
+  });
+  const subscriptionRows = (data.recent_subscriptions || []).map(function(x) {
+    const amount = x.amount_paid === null || x.amount_paid === undefined ? x.amount_expected : x.amount_paid;
+    return '<tr><td>' + escapeHtml(x.plan || "—") + '</td><td>' + escapeHtml(x.billing || "—") + '</td>' +
+      '<td>' + escapeHtml(b360Money(amount)) + '</td><td>' + escapeHtml(x.status || "—") + '</td>' +
+      '<td>' + escapeHtml(x.mpesa_receipt || "—") + '</td><td>' + escapeHtml(b360Date(x.created_at)) + '</td></tr>';
+  });
+  const expenseRows = (data.recent_expenses || []).map(function(x) {
+    return '<tr><td>' + escapeHtml(x.category || "—") + '</td><td>' + escapeHtml(x.description || "—") + '</td>' +
+      '<td>' + escapeHtml(b360Money(x.amount)) + '</td><td>' + escapeHtml(b360Date(x.created_at)) + '</td></tr>';
+  });
+  const activityRows = (data.recent_activity || []).map(function(x) {
+    return '<tr><td>' + escapeHtml(x.action || "—") + '</td><td>' + escapeHtml(x.actor_role || "—") + '</td>' +
+      '<td>' + escapeHtml(x.target_table || "—") + '</td><td>' + escapeHtml(b360Date(x.created_at)) + '</td></tr>';
+  });
+  const status = b.active ? '<span class="tag tag-active">Active</span>' : '<span class="tag tag-suspended">Suspended</span>';
+  const notes = data.admin_notes && data.admin_notes.notes
+    ? '<div class="business-360-section"><h4>Internal admin notes</h4><p>' + escapeHtml(data.admin_notes.notes) + '</p><small class="card-sub">Last contacted: ' + escapeHtml(b360Date(data.admin_notes.last_contacted_at)) + '</small></div>'
+    : '';
+  const warnings = (data.warnings || []).length
+    ? '<div class="business-360-warning"><strong>Some information could not be loaded:</strong> ' + escapeHtml(data.warnings.join(", ")) + '</div>'
+    : '';
+
+  return '<div class="business-360-wrap">' +
+    '<div class="business-360-identity"><div><h3>' + escapeHtml(b.name || "Business") + '</h3><p>' +
+      escapeHtml(b.business_type || "Business") + ' · ' + escapeHtml(b.location || "Location not set") + '</p></div><div>' + status +
+      '<span class="tag tag-plan-control">' + escapeHtml(b.subscription_plan || "Free") + '</span></div></div>' +
+    '<div class="business-360-stats">' +
+      stat("Team members", c.staff) + stat("Products", c.products) + stat("Sales", c.sales) +
+      stat("Branches", c.branches) + stat("Customers", c.customers) + stat("Expenses", c.expenses) +
+      stat("Payment records", c.payment_ledger) + stat("Subscription payments", c.subscription_payments) +
+    '</div>' +
+    '<div class="business-360-section"><h4>Business profile</h4><div class="business-360-profile-grid">' +
+      '<div><small>Business ID</small><code>' + escapeHtml(b.id || "—") + '</code></div>' +
+      '<div><small>Owner email</small><span>' + escapeHtml(b.owner_email || "—") + '</span></div>' +
+      '<div><small>Owner phone</small><span>' + escapeHtml(b.owner_phone || "—") + '</span></div>' +
+      '<div><small>KRA PIN</small><span>' + escapeHtml(b.kra_pin || "—") + '</span></div>' +
+      '<div><small>Joined</small><span>' + escapeHtml(b360Date(b.created_at)) + '</span></div>' +
+      '<div><small>Subscription renewal</small><span>' + escapeHtml(b360Date(b.subscription_renews_at)) + '</span></div>' +
+      '<div><small>Subscription status</small><span>' + escapeHtml(b.subscription_status || "—") + '</span></div>' +
+      '<div><small>Receipt phone</small><span>' + escapeHtml(b.receipt_phone || "—") + '</span></div>' +
+    '</div>' + (b.suspended_reason ? '<p class="business-360-warning"><strong>Suspension reason:</strong> ' + escapeHtml(b.suspended_reason) + '</p>' : '') +
+    '</div>' +
+    '<div class="business-360-section"><h4>Team &amp; access</h4>' +
+      b360Table(["Name","Role","Status","Last active","Platform"], teamRows, "No team members found.") + '</div>' +
+    '<div class="business-360-section"><h4>Recent sales</h4>' +
+      b360Table(["Receipt","Total","Method","M-Pesa reference","Date"], salesRows, "No sales recorded.") + '</div>' +
+    '<div class="business-360-section"><h4>Recent payment ledger</h4>' +
+      b360Table(["Gateway","Provider reference","Amount","Status","Date"], paymentRows, "No payment ledger records.") + '</div>' +
+    '<div class="business-360-section"><h4>Subscription payments</h4>' +
+      b360Table(["Plan","Billing","Amount","Status","M-Pesa receipt","Date"], subscriptionRows, "No subscription payments recorded.") + '</div>' +
+    '<div class="business-360-section"><h4>Recent expenses</h4>' +
+      b360Table(["Category","Description","Amount","Date"], expenseRows, "No expenses recorded.") + '</div>' +
+    '<div class="business-360-section"><h4>Recent platform activity</h4>' +
+      b360Table(["Action","Actor role","Target","Date"], activityRows, "No business-specific audit activity.") + '</div>' +
+    notes + warnings +
+    '<p class="card-sub" style="margin:14px 0 0;">Read-only business snapshot. Use the existing plan and account controls to make authorised changes; every sensitive action should remain auditable.</p>' +
+  '</div>';
+}
 async function viewBusiness(id) {
-  const resp = await callPlatformFn('business_detail', { business_id: id });
-  if (resp.error) { showToast('Error: ' + resp.error); return; }
-  document.getElementById('detailTitle').textContent = resp.business.name;
-  document.getElementById('detailContent').innerHTML = `
-    <div style="background:var(--card); padding:16px; border-radius:12px; margin-bottom:14px;">
-      <p style="margin:0 0 6px;"><b>Business ID:</b> <code style="color:#3f6b10;">${resp.business.id}</code></p>
-      <p style="margin:0 0 6px;"><b>Type:</b> ${escapeHtml(resp.business.business_type)} &middot; <b>Status:</b> ${resp.business.active ? '<span style="color:#15803d;">Active</span>' : '<span style="color:#dc2626;">Suspended</span>'}</p>
-      <p style="margin:0;"><b>Created At:</b> ${new Date(resp.business.created_at).toLocaleString()}</p>
-    </div>
-    <p><b>Staff Members:</b> ${resp.profiles.length} (${resp.profiles.filter(p=>p.role==='admin').length} admin, ${resp.profiles.filter(p=>p.role==='teller').length} teller)</p>
-    <p><b>Products Catalogued:</b> ${resp.products.length} &middot; <b>Sales Completed:</b> ${resp.sales.length} &middot; <b>Expenses:</b> ${resp.expenses.length}</p>
-    <p><b>Total Recent Sales:</b> KES ${resp.sales.reduce((s,x)=>s+Number(x.total),0).toLocaleString(undefined,{maximumFractionDigits:2})}</p>
-  `;
+  const resp = await callPlatformFn('business_360', { business_id: id });
+  if (resp.error) { showToast('Unable to load Business 360: ' + resp.error); return; }
+  if (!resp.business) { showToast('Business record not found.'); return; }
+  document.getElementById('detailTitle').textContent = 'Business 360 · ' + (resp.business.name || 'Business');
+  document.getElementById('detailContent').innerHTML = renderBusiness360(resp);
   document.getElementById('detailModal').classList.add('show');
 }
+
 
 function closeDetail() { document.getElementById('detailModal').classList.remove('show'); }
 
