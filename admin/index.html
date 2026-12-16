@@ -4440,12 +4440,12 @@ async function runThreatScan(opts) {
         (result.status === 'partial' ? ' · PARTIAL COVERAGE — ' + warnings.length + ' source warning(s)' : ' · scan completed') +
         ' · Last 24 hours for event signals';
     }
+    threatScanLastAt = Date.now();
+    renderThreatFindings(!opts.silent);
     if (warnings.length && box) {
       box.insertAdjacentHTML('afterbegin', '<div class="business-360-warning"><strong>Coverage warnings:</strong> ' +
         escapeHtml(warnings.join(' · ')) + '</div>');
     }
-    threatScanLastAt = Date.now();
-    renderThreatFindings(!opts.silent);
     const badge = document.getElementById('navThreatCount');
     if (badge) {
       const hot = Number(summary.critical || 0) + Number(summary.high || 0);
