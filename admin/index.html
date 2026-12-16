@@ -2680,8 +2680,8 @@ document.addEventListener('click',event=>{
   if(wrap&&box&&!wrap.contains(event.target)) box.hidden=true;
 });
 
-// Signals are derived from current platform/contact data; no fabricated uptime,
-// payment state, churn score, or transaction values are shown.
+// Signals are derived from current platform/contact data and recorded renewal dates.
+// Do not infer churn or mark a business healthy without verified activity evidence.
 function renderCommandCentreAlerts() {
   const grid=document.getElementById('commandAlertGrid');
   if(!grid)return;
@@ -2697,8 +2697,19 @@ function renderCommandCentreAlerts() {
     const c=contactsById[b.id]||{};
     return c.last_contacted_at && now-new Date(c.last_contacted_at).getTime()>30*864e5;
   });
+  const subscriptionDate=b=>b.subscription_renews_at?new Date(b.subscription_renews_at).getTime():NaN;
+  const expiredSubscriptions=businesses.filter(b=>{
+    const expiry=subscriptionDate(b);
+    return b.active!==false && Number.isFinite(expiry) && expiry<now;
+  });
+  const renewalsDue=businesses.filter(b=>{
+    const expiry=subscriptionDate(b);
+    return b.active!==false && Number.isFinite(expiry) && expiry>=now && expiry<=now+week;
+  });
   const signals=[
     {title:suspended.length+' suspended businesses',detail:'Accounts currently marked inactive on the platform.',tone:suspended.length?'critical':'good',icon:'fa-ban',tab:'businesses',action:'Review businesses'},
+    {title:expiredSubscriptions.length+' subscriptions past renewal date',detail:'Active businesses whose recorded subscription renewal date has passed. Verify payment status before taking action.',tone:expiredSubscriptions.length?'critical':'good',icon:'fa-calendar-xmark',tab:'subscriptions',action:'Review subscriptions'},
+    {title:renewalsDue.length+' subscriptions due within 7 days',detail:'Based on the renewal dates stored on each business record.',tone:renewalsDue.length?'warning':'good',icon:'fa-calendar-check',tab:'subscriptions',action:'Review upcoming renewals'},
     {title:newBusinesses.length+' new businesses this week',detail:'Recently registered businesses that may need onboarding support.',tone:newBusinesses.length?'warning':'good',icon:'fa-user-plus',tab:'clients',action:'Open customer list'},
     {title:missingContacts.length+' businesses missing owner contact',detail:'No owner email or phone is available in the loaded contact records.',tone:missingContacts.length?'warning':'good',icon:'fa-address-card',tab:'clients',action:'Review contact records'},
     {title:staleContact.length+' clients not contacted in 30+ days',detail:'Based on the last-contacted timestamp recorded in customer contacts.',tone:staleContact.length?'warning':'good',icon:'fa-clock',tab:'clients',action:'Review follow-ups'}
@@ -2726,7 +2737,10 @@ function renderBusinessesTable(list) {
   tbody.innerHTML = list.map((b, idx) => {
     const planInfo = b.subscription_plan ? { plan: b.subscription_plan, status: b.subscription_status || 'active' } : (plansMap[b.id] || { plan: 'Free', status: 'Active' });
     const planTagClass = planInfo.plan === 'Control' ? 'tag-plan-control' : (planInfo.plan === 'Core' ? 'tag-plan-core' : 'tag-plan-free');
-    const isAtRisk = (idx % 4 === 1 && !b.active); // heuristic churn indicator
+    const renewalTime = b.subscription_renews_at ? new Date(b.subscription_renews_at).getTime() : NaN;
+    const renewalLabel = Number.isFinite(renewalTime)
+      ? (renewalTime < Date.now() ? 'Renewal overdue' : (renewalTime <= Date.now() + 7 * 864e5 ? 'Renewal due soon' : ''))
+      : '';
 
     return `
       <tr>
@@ -2735,7 +2749,7 @@ function renderBusinessesTable(list) {
         <td><span class="tag" style="background:rgba(13,43,44,0.07); color:#3f5754;">${escapeHtml(b.business_type || 'Retail')}</span></td>
         <td><span class="tag ${b.active ? 'tag-active' : 'tag-suspended'}">${b.active ? 'Active' : 'Suspended'}</span></td>
         <td><span class="tag ${planTagClass}">${escapeHtml(planInfo.plan)}</span></td>
-        <td>${seenLine(b.id)}${isAtRisk ? '<span class="tag tag-churn"><i class="fa-solid fa-triangle-exclamation"></i> At Risk</span>' : '<span style="color:#15803d; font-size:12px;"><i class="fa-solid fa-circle-check"></i> Healthy</span>'}</td>
+        <td>${seenLine(b.id)}${renewalLabel ? '<span class="tag tag-churn"><i class="fa-solid fa-calendar-exclamation"></i> '+escapeHtml(renewalLabel)+'</span>' : ''}</td>
         <td>${b.profiles?.[0]?.count ?? '—'}</td>
         <td class="actions">
           <button class="btn-support" onclick="supportImpersonateBiz('${b.id}', '${escapeHtml(b.name).replace(/'/g,"")}')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Till</button>
