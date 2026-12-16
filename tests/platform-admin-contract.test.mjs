@@ -87,3 +87,61 @@ test('automatic platform health checks refresh silently and prevent overlapping 
   assert.match(adminHtml, /if \(diagnosticsInFlight\) return/);
   assert.match(adminHtml, /runDiagnostics\(\{ silent: true \}\)/);
 });
+
+
+test('security scan runs on the authenticated server and only reads bounded event sources', () => {
+  const start = platformAdmin.indexOf('if (action === "security_scan")');
+  const end = platformAdmin.indexOf('if (action === "customer_success_overview")');
+  const block = platformAdmin.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  for (const table of ['login_history', 'profiles', 'payment_requests', 'payment_ledger', 'audit_log', 'platform_admins']) {
+    assert.ok(block.includes('.from("' + table + '")'), 'missing security source: ' + table);
+  }
+  assert.match(block, /limit\(1000\)/);
+  assert.match(block, /15 \* 60 \* 1000/);
+  assert.match(block, /maskIp/);
+  assert.match(block, /maskPhone/);
+  assert.doesNotMatch(block, /\.insert\(|\.update\(|\.delete\(/);
+  assert.doesNotMatch(block, /ip_address:\s*row\.ip_address/);
+});
+
+test('browser threat scan uses the protected platform-admin action, not direct table reads', () => {
+  const start = adminHtml.indexOf('async function runThreatScan');
+  const end = adminHtml.indexOf('function renderThreatFindings', start);
+  const block = adminHtml.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(block, /callPlatformFn\('security_scan'/);
+  assert.doesNotMatch(block, /sb\.from\(/);
+  assert.match(adminHtml, /Security Centre &amp; Threat Monitoring/);
+  assert.match(adminHtml, /advisors\/security/);
+});
+
+test('customer success overview is read-only, bounded and calculates operational health signals', () => {
+  const start = platformAdmin.indexOf('if (action === "customer_success_overview")');
+  const end = platformAdmin.indexOf('if (action === "suspend_business")');
+  const block = platformAdmin.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  for (const table of ['businesses', 'profiles', 'sales', 'business_admin_notes', 'payment_requests', 'subscription_payments']) {
+    assert.ok(block.includes('.from("' + table + '")'), 'missing customer-success source: ' + table);
+  }
+  assert.match(block, /health_score/);
+  assert.match(block, /next_action/);
+  assert.match(block, /limit\(5000\)/);
+  assert.doesNotMatch(block, /\.insert\(|\.update\(|\.delete\(/);
+});
+
+test('Customer Success queue exposes safe contact and Business 360 actions', () => {
+  assert.match(adminHtml, /data-tab="success"/);
+  assert.match(adminHtml, /id="tab-success"/);
+  assert.match(adminHtml, /callPlatformFn\('customer_success_overview'/);
+  assert.match(adminHtml, /openContactModal/);
+  assert.match(adminHtml, /viewBusiness/);
+  assert.match(adminHtml, /function exportCustomerSuccessCsv\(\)/);
+});
+
+test('security and customer success views load lazily and suppress overlapping scans', () => {
+  assert.match(adminHtml, /if \(tabId === 'threats'\).*runThreatScan/s);
+  assert.match(adminHtml, /if \(tabId === 'success'\).*loadCustomerSuccessOverview/s);
+  assert.match(adminHtml, /if \(threatScanInFlight\) return/);
+  assert.match(adminHtml, /if \(customerSuccessLoading\) return/);
+});
