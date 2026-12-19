@@ -1,5 +1,7 @@
 # Dogo Market — Phase 1 (draft)
  
+> Updated: in-app checkout and Pesapal collection are now included in the review branch. See [checkout release gates](marketplace-checkout.md). The Phase 1 WhatsApp pathway is retained as an optional enquiry.
+
 ## Release goal
 Turn existing DogoPOS merchant catalogues into opt-in public storefronts and a shared product/shop discovery hub. Buyers do not need a DogoPOS account. Each merchant handles its own WhatsApp orders; there is no payment, order creation, stock reservation, POS ledger entry or delivery guarantee in this phase.
 
