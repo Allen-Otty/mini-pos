@@ -17,7 +17,7 @@ const PRIVATE_PATHS = [
   "/dashboard.html", "/sell.html", "/catalog.html", "/customers.html",
   "/expenses.html", "/inventory.html", "/purchases.html", "/reports.html",
   "/settings.html", "/tables.html", "/team.html", "/equity.html",
-  "/loans.html", "/fixedassets.html", "/payment-complete.html"
+  "/loans.html", "/fixedassets.html", "/payment-complete.html", "/marketplace-admin.html", "/marketplace-order.html", "/marketplace-orders.html"
 ];
 
 function addSecurityHeaders(response) {

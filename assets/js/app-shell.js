@@ -59,7 +59,8 @@
     loans: true,
     equity: true,
     settings: true,
-    team: true
+    team: true,
+    marketplace: true
   };
   // NOTE: 'Legacy Modules' link is added to the nav panel below
   const LEGACY = 'index.html?legacy=1';
@@ -108,6 +109,7 @@
       { id: 'equity', label: 'Equity', href: 'equity.html', icon: 'equity', not: ['kiosk'] }
     ]},
     { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' },
+    { id: 'marketplace', label: 'Dogo Market', href: 'marketplace-admin.html', icon: 'products', admin: true },
     { label: 'Staff & Access', icon: 'staff', admin: true, children: [
       { id: 'team', label: 'Staff Members', href: 'team.html', icon: 'users' },
       { id: 'branches', label: 'Branches', href: 'settings.html#tab-team', icon: 'tables' }
