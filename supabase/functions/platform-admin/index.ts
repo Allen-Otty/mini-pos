@@ -858,6 +858,66 @@ Deno.serve(async (req: Request) => {
       return ok(data || []);
     }
 
+
+    if (action === "modules_overview") {
+      // Read-only snapshot of the newer platform modules. A missing table (migration not applied yet)
+      // is reported as "not_applied" instead of failing the whole request.
+      const count = async (table: string, since?: string) => {
+        let q = adminClient.from(table).select("*", { count: "exact", head: true });
+        if (since) q = q.gte("created_at", since);
+        const { count: n, error } = await q;
+        return { value: error ? null : (n ?? 0), state: error ? (["42P01","PGRST205"].includes(error.code) ? "not_applied" : "unavailable") : "installed" };
+      };
+      const sevenDays = new Date(Date.now() - 7 * 86400000).toISOString();
+      const defs: Array<{ key: string; label: string; tab?: string; metrics: Array<[string, string, string?]> }> = [
+        { key: "b2b", label: "Dogo Wholesale", metrics: [["Suppliers","b2b_sellers"],["Orders","b2b_orders"],["Reported payments","b2b_payments"]] },
+        { key: "payments", label: "Payments ledger", tab: "payouts", metrics: [["Ledger entries", "payment_ledger"], ["Quotes", "payment_quotes"], ["Initiation claims", "payment_initiation_claims"], ["Refunds", "payment_refunds"], ["Subscription payments", "subscription_payments"]] },
+        { key: "offline", label: "Offline sales", metrics: [["Pricing grants", "offline_pricing_grants"], ["Offline submissions", "offline_sale_submissions"]] },
+        { key: "pricing", label: "Price history", metrics: [["Price versions", "product_price_versions"]] },
+        { key: "purchasing", label: "Purchasing & stock", metrics: [["Purchase orders", "purchase_orders"], ["Suppliers", "suppliers"], ["Stock movements", "stock_movements"], ["Stock counts", "stock_counts"]] },
+        { key: "cms", label: "Website CMS", tab: "website-cms", metrics: [["Pages", "cms_pages"], ["Revisions", "cms_page_revisions"]] },
+        { key: "telegram", label: "Telegram admin bot", metrics: [["Linked admins", "admin_bot_links"]] },
+        { key: "etims", label: "KRA eTIMS", metrics: [["Submissions", "etims_submissions"]] },
+        { key: "signins", label: "Sign-in security", tab: "health", metrics: [["Sign-ins (all time)", "login_history"], ["Sign-ins (7 days)", "login_history", sevenDays]] },
+      ];
+      const modules = await Promise.all(defs.map(async (d) => {
+        const metrics = await Promise.all(d.metrics.map(async ([label, table, since]) => ({ label, ...await count(table, since) })));
+        const installed = metrics.every((m) => m.state === "installed");
+        const status = installed ? "installed" : metrics.some(m=>m.state==="unavailable") ? "unavailable" : metrics.some(m=>m.state==="installed") ? "partial" : "not_applied";
+        return { key: d.key, label: d.label, tab: d.tab || null, status, metrics };
+      }));
+
+      const {data: marketplace,error: marketError}=await callerClient.rpc("marketplace_admin_overview",{
+        p_search:String(payload.search||"").slice(0,100),p_filter:String(payload.filter||""),
+        p_page:Math.max(0,Math.min(100000,Math.floor(Number(payload.page)||0))),p_size:25
+      });
+      return ok({generated_at:new Date().toISOString(),modules,marketplace:marketError?
+        {available:false,error:"Marketplace admin migration or database connection unavailable",stores:[],totals:{}}:marketplace});
+    }
+    if (action === "marketplace_set_approval") {
+      const {business_id,approved,reason}=payload;
+      if(typeof business_id!=="string"||!UUID_RE.test(business_id))return fail("Invalid business id");
+      if(typeof approved!=="boolean"||typeof reason!=="string"||reason.trim().length<8||reason.length>300)return fail("Approval and review reason required");
+      const {error}=await callerClient.rpc("marketplace_admin_review",{p_business:business_id,p_approved:approved,p_reason:reason.trim()});
+      if(error)throw error;
+      return ok({success:true});
+    }
+    if (action === "marketplace_authorize_operator") {
+      if(!platformAdmin.is_primary_owner)return fail("Platform owner only",403);
+      const {business_id,email,enable,reason}=payload;
+      if(typeof business_id!=="string"||!UUID_RE.test(business_id)||typeof email!=="string"||email.length>254||typeof enable!=="boolean"||typeof reason!=="string")return fail("Verification details required");
+      const {error}=await callerClient.rpc("marketplace_admin_authorize",{p_business:business_id,p_email:email,p_enable:enable,p_reason:reason});
+      if(error)throw error;
+      return ok({success:true});
+    }
+    if (action === "marketplace_create_draft") {
+      const {business_id,slug,name,town,phone,reason}=payload;
+      if(typeof business_id!=="string"||!UUID_RE.test(business_id)||[slug,name,town,phone,reason].some(x=>typeof x!=="string"))return fail("Draft details required");
+      const {error}=await callerClient.rpc("marketplace_admin_draft",{p_business:business_id,p_slug:slug,p_name:name,p_town:town,p_phone:phone,p_reason:reason});
+      if(error)throw error;
+      return ok({success:true});
+    }
+
     return fail("Unknown action", 400);
   } catch (e) {
     return new Response(JSON.stringify({ success: false, error: String(e) }), {
