@@ -7,7 +7,7 @@
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Dogo POS — Super Admin Console & AI Co-Pilot</title>
+<title>DogoPOS — Owner Command Centre</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
@@ -993,8 +993,8 @@
         <button class="admin-nav-btn" data-tab="search" title="Global Search" onclick="switchAdminTab('search', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M8 10.8h5.5M10.8 8v5.5"/></svg><span class="nav-label">Global Search</span>
         </button>
-        <button class="admin-nav-btn" data-tab="ai" title="AI Copilot" onclick="switchAdminTab('ai', this)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6M2 12h2M20 12h2"/></svg><span class="nav-label">AI Copilot</span>
+        <button class="admin-nav-btn" data-tab="ai" id="ownerIntelligenceNav" style="display:none" title="Dogo Intelligence" onclick="switchAdminTab('ai', this)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6M2 12h2M20 12h2"/></svg><span class="nav-label">Intelligence</span>
         </button>
         <button class="admin-nav-btn nav-growth" data-tab="graphs" id="navGrowthBtn" title="Growth" onclick="switchAdminTab('graphs', this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 3 8-9"/><path d="M15 5h6v6"/></svg><span class="nav-label">Growth</span>
@@ -1105,8 +1105,8 @@
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button class="btn-primary" onclick="switchAdminTab('ai')">
-            <i class="fa-solid fa-robot"></i> AI Copilot
+          <button class="btn-primary" id="ownerIntelligenceShortcut" style="display:none" onclick="switchAdminTab('ai')">
+            <i class="fa-solid fa-brain"></i> Dogo Intelligence
           </button>
           <button class="btn-secondary" onclick="switchAdminTab('graphs')">
             <i class="fa-solid fa-arrow-trend-up" style="color:#3f6b10;"></i> Growth Trends
@@ -1150,12 +1150,23 @@
       <div class="admin-card">
         <div class="card-header-flex">
           <div>
-            <h3 class="card-title"><i class="fa-solid fa-robot"></i> Dogo AI Platform Assistant</h3>
-            <p class="card-sub">System-aware AI with real-time insight into your stores, revenue, MRR, churn, and security</p>
+            <h3 class="card-title"><i class="fa-solid fa-robot"></i> Dogo Intelligence · Owner command centre</h3>
+            <p class="card-sub">Private intelligence across DogoPOS, Market, B2B, Finance, Global and Delivery</p>
           </div>
           <button class="btn-secondary" onclick="clearAiChat()"><i class="fa-solid fa-broom"></i> Clear Chat</button>
         </div>
 
+        <section aria-label="Owner intelligence briefing" style="margin-bottom:18px">
+          <div style="background:#102f2b;color:#fff;padding:20px;border-radius:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+            <div style="flex:1;min-width:180px"><strong style="font-size:22px">Your platform at a glance</strong><p id="intelligenceFreshness" style="margin:6px 0 0;color:#d2e9db">Loading verified data…</p></div>
+            <button class="btn-primary" onclick="refreshOwnerIntelligence()"><i class="fa-solid fa-rotate"></i> Refresh briefing</button>
+          </div>
+          <div id="intelligenceMetrics" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0"></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px">
+            <div class="admin-card" style="margin:0"><h3>Priority actions</h3><div id="intelligenceActions" aria-live="polite"></div></div>
+            <div class="admin-card" style="margin:0"><h3>Module data coverage</h3><div id="intelligenceModules"></div></div>
+          </div>
+        </section>
         <details id="aiSettings" class="ai-settings" style="margin:0 0 14px; border:1px solid var(--border); border-radius:12px; padding:12px 14px;">
           <summary style="cursor:pointer; font-weight:800; font-size:13px;">
             <i class="fa-solid fa-sliders"></i> AI settings
@@ -1188,7 +1199,7 @@
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:14px; margin:12px 0; font-size:12.5px;">
             <label><input type="checkbox" id="aiOn"> <strong>AI switched on</strong></label>
-            <label><input type="checkbox" id="aiOnAdmin" checked> Admin Copilot</label>
+            <label><input type="checkbox" id="aiOnAdmin" checked> Owner Intelligence</label>
             <label><input type="checkbox" id="aiOnBiz" checked> Assistant inside shops</label>
             <label><input type="checkbox" id="aiOnHelp" checked> Help bot (website &amp; app)</label>
           </div>
@@ -1208,11 +1219,11 @@
           <div class="ai-sidebar">
             <div>
               <span style="font-size:11px; font-weight:800; color:#3f6b10; text-transform:uppercase; letter-spacing:0.05em;">Live Knowledge Engine</span>
-              <p style="font-size:12px; color:var(--text-muted); margin:4px 0 0;">Every question is answered by a real AI using a fresh read of your live platform data (stores, sales, subscriptions, security signals). It is read-only.</p>
+              <p style="font-size:12px; color:var(--text-muted); margin:4px 0 0;">Uses verified read-only platform aggregates. Rule-based briefings work without an AI key; connect a provider for deeper analysis.</p>
             </div>
 
             <div class="ai-chip-list">
-              <span style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Quick Analytical Prompts</span>
+              <span style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Quick Analytical Prompts</span><button class="ai-prompt-chip" onclick="sendAiPrompt('Give me a platform overview and priority actions.')">Owner briefing</button><button class="ai-prompt-chip" onclick="sendAiPrompt('Review Dogo Market, B2B and finance partner readiness.')">Trade &amp; Finance</button><button class="ai-prompt-chip" onclick="sendAiPrompt('Review Dogo Delivery and logistics readiness.')">Delivery &amp; Logistics</button>
               <button class="ai-prompt-chip" onclick="sendAiPrompt('Who signed up recently and needs a follow-up call or WhatsApp today? Give me a prioritised list.')">
                 <i class="fa-solid fa-address-book" style="color:#3f6b10;"></i> Who should I contact today?
               </button>
@@ -1228,8 +1239,8 @@
               <button class="ai-prompt-chip" onclick="sendAiPrompt('Give me a 30-day strategy to onboard 200 retail and supermarket stores in Kenya.')">
                 <i class="fa-solid fa-lightbulb" style="color:#a855f7;"></i> 30-Day Growth Strategy
               </button>
-              <button class="ai-prompt-chip" onclick="sendAiPrompt('Run deep security audit and scan platform for hacking vulnerabilities')">
-                <i class="fa-solid fa-shield-halved" style="color:#ef4444;"></i> 🛡️ Scan Platform for Hacks &amp; Vulnerabilities
+              <button class="ai-prompt-chip" onclick="sendAiPrompt('Summarize available risk indicators; clearly identify missing security telemetry')">
+                <i class="fa-solid fa-shield-halved" style="color:#ef4444;"></i> Review risk indicators
               </button>
               <button class="ai-prompt-chip" onclick="sendAiPrompt('Generate high-converting WhatsApp marketing campaign templates and promo blasts')">
                 <i class="fa-brands fa-whatsapp" style="color:#22c55e;"></i> 📢 WhatsApp Marketing Blasts
@@ -1245,21 +1256,21 @@
             <div class="ai-chat-header">
               <div style="display:flex; align-items:center; gap:8px;">
                 <span class="system-health-pill"><span class="dot"></span> Online</span>
-                <span style="font-size:13px; font-weight:700;">Dogo Copilot</span>
+                <span style="font-size:13px; font-weight:700;">Dogo Intelligence</span>
                 <select id="aiPersona" class="form-control" style="padding:3px 8px; font-size:12px; width:auto;" title="Which hat the AI wears">
                   <option value="auto">Auto</option>
                   <option value="sentinel">🛡️ Security Sentinel</option>
                   <option value="manager">📋 Manager</option>
-                  <option value="growth">📈 Growth &amp; Support</option>
+                  <option value="growth">Growth &amp; Support</option><option value="trade">Trade &amp; Finance</option><option value="logistics">Delivery &amp; Logistics</option>
                 </select>
               </div>
-              <span style="font-size:11.5px; color:var(--text-muted);" id="aiContextIndicator">Context: Live Platform Data</span>
+              <span style="font-size:11.5px; color:var(--text-muted);" id="aiContextIndicator">Context: verified aggregates</span>
             </div>
 
             <div class="ai-chat-body" id="aiChatBody">
               <div class="ai-bubble bot">
-                👋 Hi! I'm your Dogo Copilot — your <strong>security sentinel</strong>, <strong>platform manager</strong> and <strong>growth &amp; support</strong> partner.<br>
-                Ask me anything in plain language (English, Swahili or Sheng): "who signed up this week?", "anything suspicious today?", "draft a WhatsApp to the stores with no sales yet".
+                Welcome to your private Dogo Intelligence Engine. Ask about platform growth, marketplace, wholesale, finance partners or delivery.<br>
+                Ask me anything in plain language (English, Swahili or Sheng): ""what is my platform overview?", "what modules are connected?", "what should I review?".
               </div>
             </div>
 
@@ -2547,6 +2558,8 @@ async function runGlobalSearch() {
   renderGlobalSearchResults(result);
 }
 function switchAdminTab(tabId, btn) {
+  if(tabId==="ai" && currentIsPrimary !== true) return;
+  if(tabId==="ai") refreshOwnerIntelligence();
   document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.admin-nav-btn').forEach(b => {
     b.classList.remove('active');
@@ -2633,6 +2646,7 @@ async function platformLogin() {
 }
 
 async function platformLogout() {
+  currentIsPrimary=false; currentAdminId=null; setIntelligenceVisibility(false); clearOwnerIntelligence();
   await sb.auth.signOut({ scope: 'local' });
   document.getElementById('dashboardWrap').style.display = 'none';
   document.getElementById('loginBox').style.display = 'block';
@@ -2722,9 +2736,8 @@ async function loadDashboard() {
     renderCommandCentreAlerts();
   }
 
-  loadAiConfig();
-
   // 3. Super Admins
+  currentIsPrimary=false; setIntelligenceVisibility(false);
   const admins = await callPlatformFn('list_platform_admins', {});
   if (!admins.error) {
     const { data: { user } } = await sb.auth.getUser();
@@ -2743,6 +2756,8 @@ async function loadDashboard() {
     }).join('') || '<tr><td colspan="3" style="text-align:center; color:#6b7f7b;">No super admins found.</td></tr>';
   }
 
+  setIntelligenceVisibility(currentIsPrimary === true);
+  if(currentIsPrimary===true)loadAiConfig();
   // 4. Audit Log
   const audit = await callPlatformFn('audit_log', {});
   if (!audit.error) {
@@ -3684,6 +3699,7 @@ function sendAiPrompt(text) {
 }
 
 function clearAiChat() {
+  aiHistory=[];
   const body = document.getElementById('aiChatBody');
   if (body) {
     body.innerHTML = `
@@ -3694,7 +3710,43 @@ function clearAiChat() {
   }
 }
 
-// ───────────── Real AI Copilot (server-side provider; see supabase/functions/ai-assistant) ─────────────
+
+function setIntelligenceVisibility(allowed){
+  ["ownerIntelligenceNav","ownerIntelligenceShortcut"].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=allowed?"":"none";});
+  if(!allowed && document.getElementById("tab-ai")?.classList.contains("active"))switchAdminTab("overview");
+}
+let intelligenceEpoch=0;
+function clearOwnerIntelligence(){
+  intelligenceEpoch++;
+  ["intelligenceMetrics","intelligenceActions","intelligenceModules"].forEach(id=>document.getElementById(id)?.replaceChildren());
+  const label=document.getElementById("intelligenceFreshness");if(label)label.textContent="Sign in to load verified data.";
+  clearAiChat();
+}
+async function refreshOwnerIntelligence(){
+  if(currentIsPrimary!==true)return;
+  const epoch=++intelligenceEpoch;
+  const label=document.getElementById("intelligenceFreshness");
+  label.textContent="Refreshing verified data…";
+  try{
+    const {data:{session}}=await sb.auth.getSession();if(!session)throw Error("Sign in again.");
+    const {data,error}=await sb.functions.invoke("ai-assistant",{body:{mode:"admin",operation:"briefing"},headers:{Authorization:"Bearer "+session.access_token}});
+    if(epoch!==intelligenceEpoch||currentIsPrimary!==true)return;
+    if(error||!data?.brief)throw Error("Briefing unavailable. Verify the Intelligence function deployment.");
+    const b=data.brief;
+    label.textContent="Updated "+new Date(b.as_of).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})+" EAT · "+(data.ai?.configured?"AI configured":"Rule-based mode · AI provider not connected");
+    const add=(parent,title,detail)=>{const row=document.createElement("div");row.style.cssText="padding:9px 0;border-bottom:1px solid var(--border)";const strong=document.createElement("strong");strong.textContent=title;const p=document.createElement("p");p.className="card-sub";p.textContent=detail;row.append(strong,p);parent.append(row);};
+    const fmt=v=>v==null?"Unavailable":Number(v).toLocaleString("en-KE");
+    const metrics=document.getElementById("intelligenceMetrics");metrics.replaceChildren();
+    for(const [name,key] of [["Registered businesses","total_businesses"],["Active businesses","active_businesses"],["Recorded sales","total_sales_count"],["Platform GMV (KES)","total_sales_value"]]){
+      const card=document.createElement("div");card.className="stat-card";const num=document.createElement("div");num.className="num";num.textContent=fmt(b.metrics[key]);const l=document.createElement("div");l.className="label";l.textContent=name;card.append(num,l);metrics.append(card);
+    }
+    const actions=document.getElementById("intelligenceActions");actions.replaceChildren();for(const a of b.actions)add(actions,a.title,a.detail);
+    if(!b.actions.length)add(actions,"No flagged items in these checks","Not a comprehensive security or financial audit.");
+    const modules=document.getElementById("intelligenceModules");modules.replaceChildren();for(const m of b.modules)add(modules,m.name,m.value==null?"Source unavailable · verify deployment":m.metric+": "+fmt(m.value));
+  }catch(e){if(epoch===intelligenceEpoch){label.textContent=e.message;["intelligenceMetrics","intelligenceActions","intelligenceModules"].forEach(id=>document.getElementById(id)?.replaceChildren());}}
+}
+
+// Owner Intelligence uses the existing server-side provider.
 let aiHistory = [];
 let aiConfigured = null; // null unknown, true/false
 
@@ -3708,6 +3760,7 @@ function aiMd(t) {
 }
 
 async function aiCall(messages, persona) {
+  if(currentIsPrimary !== true)return {error:"Primary owner only."};
   const { data: { session } } = await sb.auth.getSession();
   const { data, error } = await sb.functions.invoke('ai-assistant', {
     body: { mode: 'admin', persona: persona || 'auto', messages, page: 'admin' },
@@ -3722,6 +3775,8 @@ async function aiCall(messages, persona) {
 }
 
 function submitAiMessage() {
+  if(currentIsPrimary !== true)return;
+  const requestOwner=currentAdminId;
   const input = document.getElementById('aiUserInput');
   const text = (input?.value || '').trim();
   if (!text) return;
@@ -3743,16 +3798,13 @@ function submitAiMessage() {
   aiHistory.push({ role: 'user', content: text });
   const persona = document.getElementById('aiPersona')?.value || 'auto';
   aiCall(aiHistory, persona).then(res => {
+    if(currentIsPrimary !== true || currentAdminId !== requestOwner || !botDiv.isConnected) return;
     if (res && res.reply) {
       aiHistory.push({ role: 'assistant', content: res.reply });
-      botDiv.innerHTML = aiMd(res.reply);
+      botDiv.textContent = res.reply; botDiv.style.whiteSpace="pre-wrap";
     } else {
       aiHistory.pop();
-      const notSet = res && (res.code === 'ai_not_configured' || res.code === 'ai_disabled');
-      const offline = generateAiSystemResponse(text);
-      botDiv.innerHTML = (notSet
-        ? '<div style="font-size:12px; color:#3f6b10; margin-bottom:8px;"><i class="fa-solid fa-circle-info"></i> No AI is connected yet, so this is the built-in offline fallback (fixed answers). Open <strong>AI settings</strong> above, paste a free key and switch AI on for real conversations.</div>'
-        : '<div style="font-size:12px; color:#dc2626; margin-bottom:8px;"><i class="fa-solid fa-triangle-exclamation"></i> The AI could not answer: ' + escapeHtml((res && res.error) || 'unknown error') + '. Showing the built-in offline fallback.</div>') + offline;
+      botDiv.textContent = "Intelligence could not answer: " + ((res && res.error) || "unavailable") + ". Refresh the briefing or check AI settings.";
     }
     body.scrollTop = body.scrollHeight;
   });

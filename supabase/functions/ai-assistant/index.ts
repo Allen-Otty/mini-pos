@@ -5,6 +5,7 @@
 // The provider key lives in public.ai_config (server only). Read-only: the AI never changes data.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { primaryOwner, intelligenceBrief, localIntelligenceReply } from "./intelligence.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (o: unknown, status = 200) =>
-  new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 const DEFAULT_MODEL: Record<string, string> = {
   gemini: "gemini-2.0-flash",
@@ -55,10 +56,12 @@ STK harassment bursts, zero-amount or duplicate M-Pesa receipts, admin/role chan
 normal vs worrying, and give concrete next steps. Never say "all clear" unless the numbers show it.`,
       manager: `Focus as the PLATFORM MANAGER: run the business of Dogo POS - signups, activation (stores with no sales), churn risk (no sales in 7+ days),
 upgrades, pending payment claims, renewals due, follow-ups owed. Produce prioritised to-do lists with business names.`,
+      logistics: `Focus on delivery and fulfilment; never invent GPS or routes.`,
+      trade: `Focus on marketplace, B2B, international sourcing and finance partnerships. Distinguish proposals from connected services.`,
       growth: `Focus as GROWTH & SUPPORT: help win and keep clients - outreach copy, onboarding follow-ups, pricing, promos. When drafting a message for a
 specific client, address the owner by first name if known, keep WhatsApp drafts under 80 words, friendly and Kenyan in tone, with one clear call to action.`,
     };
-    role = `You are Dogo Copilot, the AI chief-of-staff for the owner of the Dogo POS platform. You have a live snapshot of the whole platform.
+    role = `You are Dogo Intelligence, owner-only chief-of-staff for DogoPOS, Market, B2B, Global, Finance and Delivery. Data is aggregate only; null means unavailable, not zero. Do not claim unconnected functions exist. Distinguish GMV from revenue. Never execute transactions or approve credit.
 ${personas[persona] || "Act as security sentinel, platform manager and growth/support lead as the question requires."}`;
   }
   return `${role}\n\nToday (Nairobi): ${today}\n${PRODUCT}\n${RULES}\n${knowledge ? `\nExtra knowledge from the owner:\n${knowledge}\n` : ""}
@@ -120,6 +123,24 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const mode: string = ["admin", "business", "help"].includes(body.mode) ? body.mode : "help";
     const persona: string = String(body.persona || "auto");
+    const isBrief = body.operation === "briefing";
+    if(isBrief && mode!=="admin")return json({error:"Primary owner only."},403);
+    let ownerId: string | null = null;
+    let brief: any = null;
+    if(mode==="admin"){
+      const auth=req.headers.get("Authorization")||"";
+      if(!auth.startsWith("Bearer "))return json({error:"Please sign in."},401);
+      const caller=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:auth}}});
+      const {data,error}=await caller.auth.getUser();
+      if(error||!data?.user)return json({error:"Invalid session."},401);
+      if(!await primaryOwner(svc,data.user.id))return json({error:"Primary owner only."},403);
+      ownerId=data.user.id;
+      brief=await intelligenceBrief(svc);
+      if(isBrief){
+        const {data:settings}=await svc.from("ai_config").select("enabled,admin_enabled,provider,api_key").eq("id",1).maybeSingle();
+        return json({brief,ai:{configured:!!(settings?.enabled&&settings?.admin_enabled&&settings?.api_key),provider:settings?.provider||null}});
+      }
+    }
     const page: string = String(body.page || "").slice(0, 120);
     const msgs: Msg[] = (Array.isArray(body.messages) ? body.messages : [])
       .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
@@ -127,6 +148,7 @@ Deno.serve(async (req: Request) => {
     if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ error: "Send a message first." }, 400);
 
     const { data: cfg } = await svc.from("ai_config").select("*").eq("id", 1).single();
+    if (mode==="admin" && (!cfg || !cfg.enabled || !cfg.admin_enabled || !cfg.api_key)) return json({reply:localIntelligenceReply(brief,msgs[msgs.length-1].content),provider:"rules",model:"owner-intelligence"});
     if (!cfg || !cfg.enabled || !cfg.api_key) {
       return json({ error: "ai_not_configured", message: "The AI is not switched on yet. Platform owner: Admin → AI Copilot → AI settings." }, 503);
     }
@@ -135,7 +157,8 @@ Deno.serve(async (req: Request) => {
 
     // Authenticated modes: the snapshot RPCs run AS THE USER, so the database itself enforces who may see what.
     let snapshot: unknown = null, businessId: string | null = null, userId: string | null = null;
-    if (mode !== "help") {
+    if(mode==="admin"){snapshot=brief;userId=ownerId;}
+    if (mode === "business") {
       const auth = req.headers.get("Authorization") || "";
       if (!auth.startsWith("Bearer ")) return json({ error: "Please sign in." }, 401);
       const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
@@ -154,6 +177,10 @@ Deno.serve(async (req: Request) => {
 
     // Rate limits (free tiers are small - protect them)
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    if(mode==="admin"){
+      const {count,error}=await svc.from("ai_usage").select("id",{count:"exact",head:true}).eq("user_id",ownerId).eq("mode","admin").gte("at",since);
+      if(error||(count||0)>=30)return json({error:"limit",message:"Owner AI limit reached or usage accounting unavailable."},429);
+    }
     if (mode === "business" && businessId) {
       const { count } = await svc.from("ai_usage").select("id", { count: "exact", head: true })
         .eq("business_id", businessId).eq("mode", "business").gte("at", since);
@@ -177,9 +204,9 @@ Deno.serve(async (req: Request) => {
       ok = false; note = String((e as Error).message || e).slice(0, 300);
     }
     await svc.from("ai_usage").insert({ mode, business_id: businessId, user_id: userId, provider: cfg.provider, ok, note });
-    if (!ok) return json({ error: "provider_error", message: note }, 502);
+    if (!ok) return json({error:"provider_error",message:"Configured AI provider could not answer."},502);
     return json({ reply, provider: cfg.provider, model: cfg.model || DEFAULT_MODEL[cfg.provider] });
   } catch (e) {
-    return json({ error: String(e) }, 500);
+    return json({error:"Intelligence service unavailable."},500);
   }
 });
