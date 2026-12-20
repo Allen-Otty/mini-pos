@@ -62,6 +62,7 @@ test('partner interest uses the signed-in identity without a role or approval fi
  let insert;
  const auth={getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'buyer',email_confirmed_at:'date'}}}),onAuthStateChange(){}};
  const {get,location}=await render('?path=delivery',{auth,from(table){
+  if(table==='dogo_application_drafts') return {select:()=>({eq:async()=>({data:[]})})};
   assert.equal(table,'dogo_applications');
   return {select:()=>({eq:async()=>({data:[]})}),insert:async row=>{insert=row;return {}}};
  }});
@@ -90,4 +91,22 @@ test('a buyer creates a tenant without supplying an ID, role, email or plan',asy
  assert.match(blocked.get('message').textContent,/inactive/);
  membership.active=true;
  assert.equal((await render('?path=business',sb)).location.target,'dashboard.html');
+});
+
+test('partner drafts resume for their owner and save without submitting',async()=>{
+ let saved;
+ const auth={getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'buyer',email_confirmed_at:'date'}}}),onAuthStateChange(){}};
+ const {get,location}=await render('?path=finance',{auth,from(table){
+   const draft=table==='dogo_application_drafts';
+   return {select:()=>({eq:async(_,uid)=>{
+     assert.equal(uid,'buyer');
+     return {data:draft?[{pathway:'finance',region:'Nairobi',organization:''}]:[]};
+   }}),upsert:async row=>{assert.ok(draft);saved=row;return {}}};
+ }});
+ assert.equal(get('region').value,'Nairobi');
+ get('region').value='Kisumu';
+ await get('saveDraft').onclick();
+ assert.equal(saved.region,'Kisumu');
+ assert.equal(saved.pathway,'finance');
+ assert.equal(location.target,'my-dogo.html');
 });

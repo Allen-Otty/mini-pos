@@ -78,25 +78,55 @@ async function start() {
   if(path==='business') return openBusiness(sb,user);
   if(next==='orders'||next==='market') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
   const applications=await sb.from('dogo_applications').select('pathway,status,organization').eq('applicant',user.id);
+  const drafts=await sb.from('dogo_application_drafts').select('pathway,organization,region').eq('applicant',user.id);
   if(path && path!=='buyer' && path!=='business' && !applications.error && !applications.data.some(row=>row.pathway===path)){
     show('partner');
     byId('partnerTitle').textContent=paths.get(path)[0];
-    byId('application').onsubmit=async event=>{
-      event.preventDefault();
-      const button=event.target.querySelector('button');
-      button.disabled=true;
+    const draft=drafts.data?.find(item=>item.pathway===path);
+    if(draft){
+      byId('organization').value=draft.organization;
+      byId('region').value=draft.region;
+      byId('removeDraft').hidden=false;
+    }
+    if(drafts.error) {
+      byId('saveDraft').hidden=true;
+      message('Could not load drafts. Reload to resume a saved application.');
+    }
+    async function persist(action){
+      const buttons=['saveDraft','removeDraft','sendApplication'].map(byId);
+      if(buttons.some(button=>button.disabled)) return;
+      const details={pathway:path,organization:byId('organization').value.trim(),region:byId('region').value.trim()};
+      if(action==='save' && !details.organization && !details.region) return message('Enter a name or location to save.');
+      if(action==='discard' && !confirm('Discard this private draft?')) return;
+      buttons.forEach(button=>button.disabled=true);
       try {
-        const {error}=await sb.from('dogo_applications').insert({pathway:path,organization:byId('organization').value.trim(),region:byId('region').value.trim()});
-        if(error && error.code!=='23505') return message('Unable to submit. Check your details and connection.');
+        let result;
+        if(action==='submit') result=await sb.from('dogo_applications').insert(details);
+        if(action==='save') result=await sb.from('dogo_application_drafts').upsert(details,{onConflict:'applicant,pathway'});
+        if(action==='discard') result=await sb.from('dogo_application_drafts').delete().eq('applicant',user.id).eq('pathway',path);
+        if(result.error && !(action==='submit' && result.error.code==='23505')) return message('Could not '+action+'. Check your details and retry.');
         location.replace('my-dogo.html');
-      } finally { button.disabled=false; }
-    };
+      } catch { message('Could not confirm the change. Check your connection and reload.'); }
+      finally { buttons.forEach(button=>button.disabled=false); }
+    }
+    byId('application').onsubmit=event=>{event.preventDefault();return persist('submit');};
+    byId('saveDraft').onclick=()=>persist('save');
+    byId('removeDraft').onclick=()=>persist('discard');
     return;
   }
   show('home');
   byId('account').textContent=user.email;
   const name=user.user_metadata?.full_name;
   if(typeof name==='string') byId('welcome').textContent='Welcome, '+name;
+  if(drafts.error) message('Private drafts are unavailable. Please retry later.');
+  for(const draft of drafts.data||[]){
+    const line=document.createElement('p');
+    const link=document.createElement('a');
+    link.href='?path='+draft.pathway;
+    link.textContent='Resume private draft · '+paths.get(draft.pathway)[0]+' →';
+    line.append(link);
+    byId('drafts').append(line);
+  }
   if(applications.error) message('Applications are unavailable. Please retry later.');
   else if(!applications.data.length) byId('applications').textContent='No applications yet.';
   else for(const row of applications.data){

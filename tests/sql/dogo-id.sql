@@ -57,3 +57,21 @@ do $$ begin
  if (select count(*) from public.dogo_application_events)<>2 or
     (select status from public.dogo_applications)<>'approved' then raise exception 'invalid audit'; end if;
 end $$;
+-- DRAFTS
+set role authenticated;
+insert into public.dogo_application_drafts(pathway,organization) values('market','Sample');
+insert into public.dogo_application_drafts(pathway,organization,region) values('market','Sample','Nairobi')
+ on conflict(applicant,pathway) do update set pathway=excluded.pathway,organization=excluded.organization,region=excluded.region;
+set test.uid='00000000-0000-0000-0000-000000000001';
+do $$ begin
+ if exists(select from public.dogo_application_drafts) then raise exception 'draft disclosed'; end if;
+end $$;
+set test.uid='00000000-0000-0000-0000-000000000002';
+do $$ begin
+ if (select region from public.dogo_application_drafts) is distinct from 'Nairobi' then raise exception 'lost draft'; end if;
+end $$;
+insert into public.dogo_applications(pathway,organization,region) values('market','Sample','Nairobi');
+do $$ begin
+ if exists(select from public.dogo_application_drafts) then raise exception 'uncleared draft'; end if;
+ begin insert into public.dogo_application_drafts(pathway) values('market'); raise exception 'already submitted'; exception when insufficient_privilege then null; end;
+end $$;

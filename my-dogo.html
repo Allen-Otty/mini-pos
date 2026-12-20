@@ -59,7 +59,7 @@
 <a href="dashboard.html" id="pos" hidden>Business dashboard<span>Open your POS workspace</span></a>
 <a href="?join=1">Add a workspace<span>See all seven options</span></a>
 </div>
-<h2>Partner applications</h2><div id="applications"></div>
+<div id="drafts"></div><h2>Partner applications</h2><div id="applications"></div>
 </section>
 <section id="partner" hidden>
 <a href="?join=1">← All options</a>
@@ -68,7 +68,9 @@
 <small>STEP 2 OF 2</small><p>Submit your details for review. This does not activate selling, delivery or financial permissions.</p>
 <label>Business or operator name<input id="organization" autocomplete="organization" required minlength="2" maxlength="120"></label>
 <label>City and country<input id="region" required minlength="2" maxlength="100"></label>
-<button>Submit application</button>
+<button id="sendApplication">Submit application</button>
+<button id="saveDraft" class="secondary" type="button">Save privately and finish later</button>
+<button id="removeDraft" class="secondary" type="button" hidden>Discard draft</button>
 </form></section>
 <p role="status" id="message"></p>
 </main></body></html>
