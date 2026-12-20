@@ -20,6 +20,7 @@
     <div class="dogo-breadcrumb">Dashboard <span>›</span> <span class="is-current" id="crumbCur">Analytics</span></div>
     <div class="dogo-page-title"><h1 id="pageTitle">Business Analytics &amp; Management</h1></div>
     <p class="dogo-page-subtitle" id="bizName">Loading…</p>
+    <div class="dogo-btn-row" id="ops-dashboard-link" hidden><a class="dogo-btn dogo-btn--outline" href="operations.html">Market, parcels &amp; support operations</a></div>
 
     <section class="dogo-stat-grid dogo-stat-grid--4" aria-label="Key figures">
       <div class="dogo-stat-card">
@@ -107,6 +108,7 @@
       DogoShell.render({ active: 'dashboard', businessName: business.name, onLogout: logout, showTables: isRest, businessType: business.business_type, userName: (profile && (profile.full_name || profile.name)) || business.name, roleLabel: (profile && profile.role === 'admin') ? 'Owner / Admin' : ((profile && profile.role) || 'Staff'), isAdmin: profile && profile.role === 'admin', themeColor: business.theme_color, logoUrl: business.logo_url, platform: ctx.platform, onSwitch: window.DogoData.platformSwitch, avatarUrl: profile && profile.avatar_url });
     }
     const isAdmin = profile && profile.role === 'admin';
+    if(isAdmin)document.getElementById('ops-dashboard-link').hidden=false;
 
     // Dates use the shop's own clock (not UTC), so "today" and "this month" roll over at local midnight.
     const pad = n => String(n).padStart(2, '0');

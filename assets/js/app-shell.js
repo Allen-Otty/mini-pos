@@ -61,6 +61,7 @@
     settings: true,
     team: true,
     marketplace: true,
+    operations: true,
     b2b: true
   };
   // NOTE: 'Legacy Modules' link is added to the nav panel below
@@ -111,6 +112,7 @@
     ]},
     { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' },
     { id: 'marketplace', label: 'Dogo Market', href: 'marketplace-admin.html', icon: 'products', admin: true },
+    { id: 'operations', label: 'Operations & Support', href: 'operations.html', icon: 'truck', admin: true },
     { label: 'Dogo B2B', icon: 'truck', admin: true, children: [
       { id: 'b2b', label: 'Wholesale Market', href: 'b2b.html', icon: 'products' },
       { id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
