@@ -60,7 +60,8 @@
     equity: true,
     settings: true,
     team: true,
-    marketplace: true
+    marketplace: true,
+    b2b: true
   };
   // NOTE: 'Legacy Modules' link is added to the nav panel below
   const LEGACY = 'index.html?legacy=1';
@@ -110,6 +111,14 @@
     ]},
     { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' },
     { id: 'marketplace', label: 'Dogo Market', href: 'marketplace-admin.html', icon: 'products', admin: true },
+    { label: 'Dogo B2B', icon: 'truck', admin: true, children: [
+      { id: 'b2b', label: 'Wholesale Market', href: 'b2b.html', icon: 'products' },
+      { id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
+      { id: 'b2bsell', label: 'Sell Wholesale', href: 'b2b-sell.html', icon: 'truck' },
+      { id: 'b2bintel', label: 'Dogo Intelligence', href: 'b2b-intelligence.html', icon: 'reports' },
+      { id: 'b2bfinance', label: 'Merchant Finance', href: 'b2b-finance.html', icon: 'wallet' },
+      { id: 'b2bglobal', label: 'Global Sourcing', href: 'b2b-global.html', icon: 'truck' }
+    ]},
     { label: 'Staff & Access', icon: 'staff', admin: true, children: [
       { id: 'team', label: 'Staff Members', href: 'team.html', icon: 'users' },
       { id: 'branches', label: 'Branches', href: 'settings.html#tab-team', icon: 'tables' }

@@ -1,7 +1,7 @@
 // Fixed upstream; never accept a destination from the caller.
 export async function proxyApi(request, env, send = fetch) {
   const url = new URL(request.url);
-  if (!/^\/api\/(?:payments(?:\/|$)|marketplace(?:\/|$)|scan-invoice$)/.test(url.pathname)) return new Response('Not found',{status:404});
+  if (!/^\/api\/(?:payments(?:\/|$)|marketplace(?:\/|$)|b2b(?:\/|$)|scan-invoice$)/.test(url.pathname)) return new Response('Not found',{status:404});
   const origin = request.headers.get('origin');
   const native = ['app://dogo','https://dogo-pos.app'].includes(origin);
   if (origin && origin !== url.origin && !native) return new Response('Forbidden',{status:403});

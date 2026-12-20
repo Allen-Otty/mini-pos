@@ -7,6 +7,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { paymentRouter } from './payments/index.js';
 import { marketplaceRouter } from './payments/marketplace-router.js';
+import { b2bRouter } from './payments/b2b-router.js';
 import { requireSession } from './payments/auth.js';
 import { scanInvoiceHandler } from './scan-invoice.js';
 
@@ -74,6 +75,7 @@ app.use(express.static(publicDir, { index: false, dotfiles: 'deny' }));
 // Payment modules API endpoints
 app.use('/api/payments', paymentRouter);
 app.use('/api/marketplace', marketplaceRouter);
+app.use('/api/b2b', b2bRouter);
 app.use('/api', (_req,res)=>res.status(404).json({error:'Not found'}));
 app.use((err,req,res,next)=>{if(res.headersSent)return next(err);res.status(err.status===413?413:err.status===400?400:500).json({error:'Request failed'});});
 

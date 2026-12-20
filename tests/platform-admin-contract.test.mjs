@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync as fsRead } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 const adminHtml = await readFile(new URL('../admin/index.html', import.meta.url), 'utf8');
@@ -144,4 +145,35 @@ test('security and customer success views load lazily and suppress overlapping s
   assert.match(adminHtml, /if \(tabId === 'success'\).*loadCustomerSuccessOverview/s);
   assert.match(adminHtml, /if \(threatScanInFlight\) return/);
   assert.match(adminHtml, /if \(customerSuccessLoading\) return/);
+});
+
+test('modules overview is read-only, tolerates missing tables and never trusts the client for approval', () => {
+  const start = platformAdmin.indexOf('if (action === "modules_overview")');
+  const end = platformAdmin.indexOf('if (action === "marketplace_set_approval")');
+  const block = platformAdmin.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(block, /error \? null/);
+  assert.doesNotMatch(block, /\.insert\(|\.update\(|\.upsert\(|\.delete\(/);
+});
+
+test('marketplace approval validates input and writes an audit entry', () => {
+  const start = platformAdmin.indexOf('if (action === "marketplace_set_approval")');
+  const block = platformAdmin.slice(start, platformAdmin.indexOf('return fail("Unknown action"'));
+  assert.match(block, /UUID_RE\.test\(business_id\)/);
+  assert.match(block, /typeof approved\s*!==\s*"boolean"/);
+  assert.match(block, /callerClient\.rpc\("marketplace_admin_review"/);
+  const migration = fsRead(new URL('../supabase/marketplace-admin-operations.sql', import.meta.url),'utf8');
+  assert.match(migration, /marketplace\.approve/);
+  assert.match(migration, /insert into public\.audit_log/);
+  assert.match(migration, /merchant_authorizations/);
+  assert.match(migration, /catalogue_fingerprint/);
+  assert.match(migration, /revoke insert,update on public\.marketplace_moderation from authenticated/);
+});
+
+test('admin console exposes Dogo Market and Platform Modules tabs wired to the edge function', () => {
+  assert.match(adminHtml, /id="tab-market"/);
+  assert.match(adminHtml, /id="tab-modules"/);
+  assert.match(adminHtml, /callPlatformFn\('modules_overview'/);
+  assert.match(adminHtml, /callPlatformFn\('marketplace_set_approval'/);
+  assert.match(adminHtml, /tabId === 'market' \|\| tabId === 'modules'/);
 });

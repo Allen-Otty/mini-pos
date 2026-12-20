@@ -17,7 +17,8 @@ const PRIVATE_PATHS = [
   "/dashboard.html", "/sell.html", "/catalog.html", "/customers.html",
   "/expenses.html", "/inventory.html", "/purchases.html", "/reports.html",
   "/settings.html", "/tables.html", "/team.html", "/equity.html",
-  "/loans.html", "/fixedassets.html", "/payment-complete.html", "/marketplace-admin.html", "/marketplace-order.html", "/marketplace-orders.html"
+  "/loans.html", "/fixedassets.html", "/payment-complete.html", "/marketplace-admin.html", "/marketplace-order.html", "/marketplace-orders.html",
+  "/b2b.html", "/b2b-orders.html", "/b2b-sell.html", "/b2b-admin.html", "/b2b-intelligence.html", "/b2b-finance.html", "/b2b-global.html"
 ];
 
 function addSecurityHeaders(response) {
@@ -86,7 +87,7 @@ export default {
     if (url.pathname.startsWith('/downloads/')) return addSecurityHeaders(await proxyDownload(request));
     let response = await env.ASSETS.fetch(request);
     const path = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
-    if (PRIVATE_PATHS.some((item) => url.pathname === item || url.pathname.startsWith(item + "/"))) {
+    if (PRIVATE_PATHS.some((item) => url.pathname === item || url.pathname === item.replace(/\.html$/, "") || url.pathname.startsWith(item + "/"))) {
       const headers = new Headers(response.headers);
       headers.set("X-Robots-Tag", "noindex, nofollow");
       response = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
