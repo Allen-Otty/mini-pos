@@ -109,3 +109,6 @@
  #authScreen .eco-card{min-height:0}
 }
 @media(prefers-reduced-motion:reduce){#authScreen .eco-wrap *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Maintain a consistent left reading edge despite the legacy auth-page centering. */
+#authScreen .eco-wrap,#authScreen .eco-copy h1,#authScreen .eco-copy .eco-intro,#authScreen .eco-promo-content,#authScreen .eco-section-head h2,#authScreen .eco-section-head p,#authScreen .eco-card h3,#authScreen .eco-card p,#authScreen .eco-operations p{text-align:left}
