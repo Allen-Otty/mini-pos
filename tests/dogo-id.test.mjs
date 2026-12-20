@@ -26,3 +26,49 @@ test('buyer identity comes from Auth and scopes tracking codes',async t=>{
  await run();assert.equal(status,200);assert.equal(req.buyerId,'buyer');
  assert.notEqual(buyerHash(req.buyerId,'a'.repeat(64)),buyerHash('other','a'.repeat(64)));
 });
+
+import vm from 'node:vm';
+import fs from 'node:fs';
+const page=fs.readFileSync(new URL('../assets/js/my-dogo.js',import.meta.url),'utf8');
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+async function render(search,sb) {
+ const make=()=>({children:[],append(child){this.children.push(child)}});
+ const elements=new Map();
+ const get=id=>{
+   if(!elements.has(id)) elements.set(id,make());
+   return elements.get(id);
+ };
+ const document={getElementById:get,createElement:make,querySelectorAll:()=>[]};
+ const location={search,origin:'https://example.test',pathname:'/my-dogo.html',replace(url){this.target=url}};
+ vm.runInNewContext(page,{window:{supabase:{createClient:()=>sb}},document,location,URLSearchParams});
+ await flush();
+ return {get,location};
+}
+test('buyer registration passes only credentials and retains the selected path',async()=>{
+ let request;
+ const {get}=await render('?path=buyer',{auth:{
+   getSession:async()=>({data:{session:null}}),
+   signUp:async input=>{request=input;return {data:{session:null}}}
+ }});
+ assert.equal(get('paths').children.length,7);
+ get('email').value='test@example.test';
+ get('password').value='isolated-test-password';
+ await get('login').onsubmit({preventDefault(){}});
+ assert.equal(request.options.emailRedirectTo,'https://example.test/my-dogo.html?path=buyer');
+ assert.deepEqual(Object.keys(request).sort(),['email','options','password']);
+ assert.match(get('message').textContent,/confirmation/);
+});
+test('partner interest uses the signed-in identity without a role or approval field',async()=>{
+ let insert;
+ const auth={getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'buyer',email_confirmed_at:'date'}}}),onAuthStateChange(){}};
+ const {get,location}=await render('?path=delivery',{auth,from(table){
+  assert.equal(table,'dogo_applications');
+  return {select:()=>({eq:async()=>({data:[]})}),insert:async row=>{insert=row;return {}}};
+ }});
+ get('organization').value='Test courier';
+ get('region').value='Nairobi';
+ await get('application').onsubmit({preventDefault(){},target:{querySelector:()=>({})}});
+ assert.deepEqual(Object.keys(insert).sort(),['organization','pathway','region']);
+ assert.equal(insert.pathway,'delivery');
+ assert.equal(location.target,'my-dogo.html');
+});
