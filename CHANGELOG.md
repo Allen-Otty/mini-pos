@@ -1,6 +1,11 @@
 # Dogo POS â€” Changelog
 
 ## Unreleased
+### 20 December 2026
+
+- Added Dogo ID pathways, My Dogo, personal market lists and MFA-backed partner review.
+- Restricted profile provisioning and bound marketplace tracking and payment to the authenticated buyer.
+- Retained catalogue pilot and existing POS registration. See DEPLOYMENT_STATUS.md.
 
 - **Password recovery + email verification.** Sign-in now has "Forgot password?" (emails a reset link; the link opens a "Choose a new password" screen with the strength rules; the same message is shown whether or not the email exists). The admin console has the same. Email verification is a switch in Admin > Team (default OFF so signup keeps working): when ON, new owners get a verification email, see a "Check your email" screen with Resend, and cannot sign in until they click it; unverified sign-ins show a clear message plus a Resend button. Both need custom SMTP in Supabase (the built-in mailer only emails your own team and is rate-limited). Tellers have no email, so their admin resets them from Team. `create-business` v4 reads the switch.
 
