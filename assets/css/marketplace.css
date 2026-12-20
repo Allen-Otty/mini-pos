@@ -102,3 +102,126 @@ dialog#cart::backdrop { background: var(--dogo-brand-forest-dark); background: c
   .cart-line { flex-wrap: wrap; }
   .cart-line span { flex-basis: 100%; }
 }
+
+/* Unified commerce, storefront discovery and low-friction quick order layout. */
+.market-header-inner { display: grid; grid-template-columns: auto minmax(180px,1fr) auto; align-items: center; }
+.market-search { display: flex; min-width: 0; gap: 8px; align-items: center; }
+.market-search .dogo-input { min-width: 0; min-height: 43px; font-size: 16px; }
+.market-search .dogo-btn { flex-shrink: 0; min-height: 43px; padding: 9px 16px; }
+.hero { display: grid; grid-template-columns: 1.35fr minmax(0,1fr); padding: 0; overflow: hidden; }
+.hero-inner { align-self: center; padding: clamp(22px,4vw,52px); }
+.hero .hero-kicker { color: var(--dogo-lime); font-size: 11px; font-weight: 800; letter-spacing: .075em; margin-bottom: 8px; }
+.hero-photo { width: 100%; height: 100%; max-height: 410px; min-height: 200px; object-fit: cover; object-position: center 35%; }
+.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
+.hero-link { color: var(--dogo-white); font-weight: 750; text-decoration: underline; text-underline-offset: 4px; }
+.market-discovery { margin-bottom: 20px; padding: 16px; background: var(--dogo-white-surface); border: 1px solid var(--dogo-border); border-radius: var(--dogo-radius-lg); box-shadow: var(--dogo-shadow-card); }
+.market-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.market-filter-row h2 { font-size: 19px; letter-spacing: -.025em; margin: 0; }
+.market-filter-row label { font-size: 13px; font-weight: 750; flex: none; }
+.market-filter-row .dogo-select { max-width: 340px; min-width: 0; }
+.category-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.category-chip { background: var(--dogo-white-surface); color: var(--dogo-text); border: 1px solid var(--dogo-border); border-radius: var(--dogo-radius-pill); padding: 8px 14px; min-height: 40px; font-weight: 700; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.category-chip[aria-pressed=true] { background: var(--dogo-side-bg); color: var(--dogo-white); }
+.market-view-control { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.market-view-control [aria-pressed=true], .product-actions [aria-pressed=true] { background: var(--dogo-panel-2); color: var(--dogo-ink); border: 1px solid var(--dogo-brand-forest-hover); }
+.store-card .store-mark { display: grid; place-items: center; width: 43px; height: 43px; background: var(--dogo-panel-2); color: var(--dogo-ink); border-radius: var(--dogo-radius-sm); font-weight: 800; letter-spacing: -.04em; }
+.stores .store-card { background: var(--dogo-white-surface); }
+.product-visual { min-width: 0; }
+.product-card .product-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.product-actions button { font-size: 12px; padding: 7px; white-space: normal; }
+.catalogue-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; align-items: start; }
+.quick-layout { grid-template-columns: minmax(0,1fr) minmax(250px, .42fr); }
+.quick-layout .products { grid-template-columns: minmax(0,1fr); }
+.quick-layout .product-card { display: grid; grid-template-columns: 88px minmax(0,1fr) auto; grid-template-rows: auto auto auto auto; align-items: center; gap: 6px 12px; }
+.quick-layout .product-visual { grid-column: 1; grid-row: 1 / span 4; }
+.quick-layout .product-card h3, .quick-layout .product-card > a, .quick-layout .product-card > p { grid-column: 2; }
+.quick-layout .product-card > .price { margin: 0; }
+.quick-layout .product-actions { grid-column: 3; grid-row: 1 / span 2; }
+.quick-layout .product-card > button { grid-column: 3; grid-row: 3 / span 2; }
+.quick-layout .product-card img, .quick-layout .product-placeholder { aspect-ratio: 1; }
+.quick-basket { position: sticky; top: 100px; padding: 20px; }
+.quick-basket h3 { margin-top: 0; }
+.quick-item { border-bottom: 1px solid var(--dogo-border); padding-bottom: 8px; overflow-wrap: anywhere; }
+#quick-total, .cart-summary { padding: 10px 12px; background: var(--dogo-panel); border-radius: var(--dogo-radius-sm); font-weight: 700; overflow-wrap: anywhere; }
+.cart-summary p { margin: 4px 0; }
+.more-row { display: flex; justify-content: center; margin-top: 18px; }
+.market-feedback { color: var(--dogo-text-muted); font-size: 13px; }
+.market-mobile-nav { display: none; }
+dialog#collection-dialog, dialog#product-dialog { width: min(94vw,700px); max-height: 88vh; max-height: 88dvh; overflow: auto; color: var(--dogo-text); }
+dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background: var(--dogo-brand-forest-dark); background: color-mix(in srgb,var(--dogo-brand-forest-dark) 65%,transparent); }
+.collection-items { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-block: 12px; }
+.collection-items .dogo-card { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; padding: 12px; }
+#details-body { margin-top: 18px; }
+#details-body img, #details-body .product-placeholder { width: 100%; max-height: 320px; object-fit: contain; background: var(--dogo-panel); border-radius: var(--dogo-radius); }
+#details-body .product-placeholder { min-height: 120px; }
+#details-body .price { font-size: 19px; font-weight: 800; }
+.order-status-head { background: var(--dogo-panel); padding: 18px; border-radius: var(--dogo-radius); }
+.order-status-head h2 { margin: 0 0 8px; }
+.order-status-head #order-note { background: var(--dogo-panel-2); color: var(--dogo-ink); border: 0; font-weight: 800; margin: 8px 0; }
+.order-status-head p { margin: 4px 0; }
+.order-progress > li { border: 0; padding: 12px 12px 12px 35px; }
+.order-progress > li::before { z-index: 1; width: 12px; height: 12px; top: 17px; left: 10px; }
+.order-progress > li:not(:last-child)::after { content: ""; position: absolute; top: 23px; left: 15px; bottom: -18px; width: 2px; background: var(--dogo-border); }
+.order-progress > li.reached::before { background: var(--dogo-brand-forest-hover); }
+.order-progress > li.reached::after { background: var(--dogo-brand-forest-hover); }
+.order-progress > li.current::before { box-shadow: 0 0 0 4px var(--dogo-lime); }
+.order-progress > li small, .order-history li small { display: block; margin-top: 3px; font-size: 12px; color: var(--dogo-text-muted); }
+.order-progress > li.upcoming { color: var(--dogo-text-muted); }
+.order-progress > li.exception { border: 1px solid var(--dogo-border); margin-top: 8px; }
+.order-history { background: var(--dogo-panel); border-radius: var(--dogo-radius); padding: 12px; }
+.order-history summary { cursor: pointer; font-weight: 800; }
+.order-history li { padding: 8px 0; border-bottom: 1px solid var(--dogo-border); }
+.order-totals { padding: 16px; background: var(--dogo-panel); border-radius: var(--dogo-radius); }
+.order-totals p { margin: 8px 0; }
+.order-totals h3 { padding-top: 12px; border-top: 1px solid var(--dogo-border); }
+@media(max-width: 850px) {
+  .market-header-inner { grid-template-columns: 1fr auto; }
+  .market-search { grid-column: 1/-1; grid-row: 2; }
+  .market-nav { width: auto; flex-wrap: nowrap; gap: 8px; }
+  .quick-layout { grid-template-columns: 1fr; }
+  .quick-basket { position: static; }
+}
+@media(max-width: 600px) {
+  .dogo-market-shell { padding-bottom: calc(60px + env(safe-area-inset-bottom,0px)); }
+  .dogo-market-shell .market-header { padding: 9px 12px; }
+  .market-header-inner { gap: 8px; }
+  .market-header-inner .dogo-header__brand { font-size: 16px; gap: 6px; }
+  .market-header-inner .dogo-header__logo { width: 34px; height: 34px; }
+  .market-nav a, .market-nav #saved-toggle { display: none; }
+  .market-search .dogo-btn { padding: 9px 13px; }
+  .hero { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); }
+  .hero-inner { padding: 18px 14px; }
+  .hero h1 { font-size: clamp(25px,6.2vw,38px); margin-bottom: 10px; }
+  .hero .hero-kicker { font-size: 10px; }
+  .hero p { font-size: 13px; }
+  .hero-photo { min-height: 100%; max-height: none; }
+  .hero-actions { gap: 8px; margin-top: 13px; }
+  .hero-actions .dogo-btn { min-height: 40px; font-size: 12px; padding: 9px 12px; }
+  .hero-link { font-size: 12px; }
+  .market-discovery { padding: 12px; }
+  .market-filter-row h2 { font-size: 16px; }
+  .market-filter-row .dogo-btn { padding-inline: 9px; font-size: 11px; }
+  .market-filter-row .dogo-select { width: auto; flex: 1; }
+  .section-title { flex-wrap: wrap; }
+  .market-view-control { justify-content: flex-start; }
+  .market-mobile-nav { display: flex; justify-content: space-around; position: fixed; bottom: 0; inset-inline: 0; z-index: 35; padding: 5px 4px calc(5px + env(safe-area-inset-bottom,0px)); background: var(--dogo-white-surface); border-top: 1px solid var(--dogo-border); box-shadow: var(--dogo-shadow-float); }
+  .market-mobile-nav :is(a,button) { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 8px; font: 700 12px var(--dogo-font); color: var(--dogo-text); border: 0; border-radius: var(--dogo-radius-pill); background: transparent; white-space: nowrap; }
+  .market-mobile-nav #mobile-cart-toggle { background: var(--dogo-lime); }
+  .quick-layout .product-card { grid-template-columns: 70px minmax(0,1fr); grid-template-rows: auto auto auto auto auto; padding: 12px; }
+  .quick-layout .product-visual { grid-row: 1 / span 4; }
+  .quick-layout .product-actions { grid-column: 1/-1; grid-row: 5; }
+  .quick-layout .product-card > button { grid-column: 1/-1; grid-row: 6; }
+  .collection-items { gap: 8px; }
+  .collection-items .dogo-card { padding: 9px; }
+  .collection-items .product-card h3 { font-size: 13px; }
+  .collection-items .product-actions { grid-template-columns: 1fr; }
+}
+@media(max-width:350px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero-photo { height: 135px; min-height: 0; }
+  .market-mobile-nav :is(a,button) { padding-inline: 5px; font-size: 11px; }
+  .collection-items { grid-template-columns: 1fr; }
+}
+/* Order tracking doesn't have a marketplace search or bottom navigation. */
+.market-header-inner:has(> nav):not(:has(.market-search)) { grid-template-columns: 1fr auto; }
+.market-header-inner:not(:has(.market-search)) .market-nav a { display: flex; }
