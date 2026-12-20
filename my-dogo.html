@@ -31,12 +31,31 @@
 </form>
 </section>
 <section id="review" hidden><a href="admin/">← Command Centre</a><h1>Partner applications</h1><p>Reviewing an application does not grant operating permissions.</p><form id="mfa" hidden><label>Authenticator code<input id="code" required pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button>Verify and continue</button></form><div id="queue" class="cards"></div></section>
+<section id="business" hidden>
+<a href="?join=1">← All options</a>
+<h1>Open your business</h1>
+<form id="startBusiness">
+<small>STEP 2 OF 2</small>
+<p id="ownerEmail"></p>
+<label>Business name<input id="businessName" autocomplete="organization" required maxlength="160"></label>
+<label>Business type<select id="businessType">
+<option>Retail</option><option>Wholesale</option><option>Supermarket</option><option>SME</option>
+<option>Hotel</option><option>Hardware</option><option>Kiosk</option><option>Restaurant</option>
+<option>Pharmacy</option><option>Service</option><option>Agrovet</option><option>Boutique</option><option>Wines &amp; Spirits</option>
+</select></label>
+<label>Contact name<input id="ownerName" autocomplete="name" required maxlength="160"></label>
+<label>WhatsApp number<input id="ownerPhone" type="tel" autocomplete="tel" required maxlength="24" placeholder="07… or +254…"></label>
+<p>You’ll own a new business on the Free plan. You can still shop with this Dogo ID.</p>
+<button id="createBusiness">Create free business</button>
+</form>
+</section>
 <section id="home" hidden>
 <small>MY DOGO</small><h1 id="welcome">Welcome</h1>
 <p id="account"></p>
 <div class="cards">
 <a href="marketplace.html">Shop on Dogo<span>Search products and shops</span></a>
 <a href="marketplace-order.html">Track an order<span>Use your personal tracking code</span></a>
+<a href="?path=business" id="newPos" hidden>Start a business<span>Use your existing Dogo ID</span></a>
 <a href="dashboard.html" id="pos" hidden>Business dashboard<span>Open your POS workspace</span></a>
 <a href="?join=1">Add a workspace<span>See all seven options</span></a>
 </div>

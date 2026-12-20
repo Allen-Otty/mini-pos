@@ -72,3 +72,22 @@ test('partner interest uses the signed-in identity without a role or approval fi
  assert.equal(insert.pathway,'delivery');
  assert.equal(location.target,'my-dogo.html');
 });
+
+test('a buyer creates a tenant without supplying an ID, role, email or plan',async()=>{
+ const auth={getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'buyer',email:'buyer@example.test',email_confirmed_at:'date'}}}),onAuthStateChange(){}};
+ let membership=null,request;
+ const sb={auth,from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:membership})})})}),
+ rpc:async(name,args)=>{request={name,args};return {data:'new-tenant'}}};
+ const {get,location}=await render('?path=business',sb);
+ for(const [id,value] of Object.entries({businessName:'Shop',businessType:'Retail',ownerName:'Buyer',ownerPhone:'0712345678'})) get(id).value=value;
+ await get('startBusiness').onsubmit({preventDefault(){}});
+ assert.equal(request.name,'dogo_start_business');
+ assert.deepEqual(Object.keys(request.args).sort(),['p_contact','p_name','p_phone','p_type']);
+ assert.equal(location.target,'dashboard.html');
+ membership={active:false};
+ const blocked=await render('?path=business',sb);
+ assert.equal(blocked.get('startBusiness').onsubmit,undefined);
+ assert.match(blocked.get('message').textContent,/inactive/);
+ membership.active=true;
+ assert.equal((await render('?path=business',sb)).location.target,'dashboard.html');
+});

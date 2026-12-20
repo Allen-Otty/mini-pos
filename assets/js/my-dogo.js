@@ -19,6 +19,7 @@ function show(id) {
 }
 for (const [key,[title,description]] of paths) {
   const link=document.createElement('a');
+  if(key==='business') link.id='businessChoice';
   link.href=key==='business'?'index.html?signin=1#signup':'?path='+key;
   link.textContent=title;
   const caption=document.createElement('span');
@@ -72,7 +73,9 @@ async function start() {
     if(current?.user.id!==user.id) location.replace('my-dogo.html');
   });
   if(params.has('review')) return reviewQueue(sb,user.id);
+  byId('businessChoice').href='?path=business';
   if(params.has('join')) return;
+  if(path==='business') return openBusiness(sb,user);
   if(next==='orders'||next==='market') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
   const applications=await sb.from('dogo_applications').select('pathway,status,organization').eq('applicant',user.id);
   if(path && path!=='buyer' && path!=='business' && !applications.error && !applications.data.some(row=>row.pathway===path)){
@@ -103,6 +106,7 @@ async function start() {
   }
   const membership=await sb.from('profiles').select('active').eq('id',user.id).maybeSingle();
   byId('pos').hidden=!membership.data?.active;
+  byId('newPos').hidden=!!membership.error || !!membership.data;
 }
 start().catch(()=>message('Could not load Dogo ID. Check your connection and reload.'));
 
@@ -149,4 +153,34 @@ async function reviewQueue(sb,id) {
     }
     byId('queue').append(card);
   }
+}
+
+async function openBusiness(sb,user) {
+  const lookup=await sb.from('profiles').select('active').eq('id',user.id).maybeSingle();
+  if(lookup.error) return message('Unable to check your existing workspace. Reload to try again.');
+  if(lookup.data?.active) return location.replace('dashboard.html');
+  if(lookup.data) return message('This membership is inactive. Contact your business administrator.');
+  show('business');
+  byId('ownerEmail').textContent='Signed in as '+user.email;
+  byId('startBusiness').onsubmit=async event=>{
+    event.preventDefault();
+    const submit=byId('createBusiness');
+    if(submit.disabled) return;
+    submit.disabled=true;
+    message('Creating your business…');
+    try {
+      const {data,error}=await sb.rpc('dogo_start_business',{
+        p_name:byId('businessName').value.trim(),
+        p_type:byId('businessType').value,
+        p_contact:byId('ownerName').value.trim(),
+        p_phone:byId('ownerPhone').value.trim()
+      });
+      if(!error && data) return location.replace('dashboard.html');
+      if(error?.code==='22023') message('Check both names and your WhatsApp number. Include + and the country code outside Kenya.');
+      else if(error?.code==='42501') message('This account cannot create another business. Check your existing workspace or contact support.');
+      else message('Creation could not be confirmed. Reload this page to check your workspace.');
+    } catch {
+      message('Connection lost. Reload to check whether your business was created.');
+    } finally { submit.disabled=false; }
+  };
 }
