@@ -102,3 +102,22 @@ async function authorize(req, res, next, adminOnly) {
     res.status(500).json({ success: false, error: 'Authorization check failed.' });
   }
 }
+
+// Buyers need a verified Auth identity, independent of any POS membership.
+export async function requireBuyer(req, res, next) {
+  const authorization = req.headers.authorization || '';
+  const reject = status => res.status(status).json({success:false,error:'Sign in with Dogo ID to continue.'});
+  if (!/^Bearer \S+$/i.test(authorization)) return reject(401);
+  if (!SUPABASE_ANON_KEY) return reject(503);
+  try {
+    const response = await fetch(SUPABASE_URL + '/auth/v1/user', {
+      headers: {authorization, apikey: SUPABASE_ANON_KEY},
+      redirect: 'error', signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return reject(response.status >= 500 ? 503 : 401);
+    const user = await response.json();
+    if (!user.id || user.is_anonymous !== false || !user.email_confirmed_at) return reject(403);
+    req.buyerId = user.id;
+  } catch { return reject(503); }
+  next();
+}

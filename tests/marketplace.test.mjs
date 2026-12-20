@@ -9,14 +9,14 @@ class E{
  setAttribute(){}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}
 }
 const flush=()=>new Promise(r=>setImmediate(r));
-test('guest browsing / single merchant cart / quote opens merchant WhatsApp',async()=>{
+test('authenticated browsing / single merchant cart / quote opens merchant WhatsApp',async()=>{
  const ids=new Map(),get=id=>{if(!ids.has(id))ids.set(id,new E('id'));return ids.get(id);};
  const stores=[{slug:'alpha',name:'Alpha',town:'Nairobi',whatsapp:'254712345678'}];
  const products=[{product_id:'1',slug:'alpha',store_name:'Alpha',name:'Soap',price:120,unit:'bottle',whatsapp:'254712345678'},
  {product_id:'2',slug:'beta',store_name:'Beta',name:'Book',price:null,whatsapp:'254711111111'}];
  let opened;const calls=[];
  const env={document:{getElementById:get,createElement:t=>new E(t)},location:{search:'',origin:'https://example.test'},URLSearchParams,
- fetch:async (url,options)=>{calls.push(JSON.parse(options.body));return{ok:true,json:async()=>url.endsWith('stores')?stores:products};},window:{open:url=>opened=url}};
+ fetch:async (url,options)=>{calls.push(JSON.parse(options.body));return{ok:true,json:async()=>url.endsWith('stores')?stores:products};},window:{marketIdentity:{id:"test",requireAccount:()=>true,headers:async()=>({})},open:url=>opened=url}};
  vm.runInNewContext(fs.readFileSync(new URL('assets/js/marketplace.js',root),'utf8'),env);
  await flush();assert.equal(get('stores').children.length,1);assert.equal(get('products').children.length,2);assert.ok(calls.every(c=>c.take===24));
  const button=idx=>get('products').children[idx].children.at(-1);

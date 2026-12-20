@@ -18,7 +18,7 @@ const run=(file,env)=>vm.runInNewContext(fs.readFileSync(new URL('../assets/js/'
 const flush=()=>new Promise(r=>setImmediate(r));
 function harness(){
  const ids=new Map(),storage=new Map(),get=id=>{if(!ids.has(id))ids.set(id,new E('id'));return ids.get(id);};
- return {get,storage,env:{document:{getElementById:get,createElement:t=>new E(t)},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},location:{search:'',origin:'https://example.test'},URLSearchParams,URL,confirm:()=>true,window:{open(){}},setTimeout:()=>0,clearTimeout:()=>{}}};
+ return {get,storage,env:{document:{getElementById:get,createElement:t=>new E(t)},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},location:{search:'',origin:'https://example.test'},URLSearchParams,URL,confirm:()=>true,window:{marketIdentity:{id:"test",requireAccount:()=>true,headers:async()=>({})},open(){}},setTimeout:()=>0,clearTimeout:()=>{}}};
 }
 test('category discovery, quick ordering, recent items, and saved listings use current RPC results',async()=>{
  const {get,storage,env}=harness();
@@ -34,7 +34,7 @@ test('category discovery, quick ordering, recent items, and saved listings use c
  card.children.at(-1).onclick();assert.equal(get('cart-toggle').textContent,'Cart (1)');assert.equal(get('cart').open,false);assert.match(get('quick-total').textContent,/120/);
  actions.children[0].onclick();assert.equal(get('product-dialog').open,true);assert.equal(get('recent-toggle').hidden,false);get('details-close').onclick();
  actions.children[1].onclick();assert.equal(actions.children[1].getAttribute('aria-pressed'),'true');
- assert.deepEqual(JSON.parse(storage.get('dogo_marketplace_saved_v1')),[{id:'1',slug:'alpha',name:'Soap'}]);
+ assert.deepEqual(JSON.parse(storage.get('dogo_marketplace_saved_v1:test')),[{id:'1',slug:'alpha',name:'Soap'}]);
  // A changed price must be read from the public catalogue, not persisted data.
  published=[{...soap,price:155},tea];get('saved-toggle').onclick();await flush();
  const fresh=get('collection-items').children[0];assert.ok(fresh.children.some(c=>String(c.textContent).includes('155.00')));
@@ -47,7 +47,7 @@ test('tracking uses server event dates and totals, never marks sandbox payment a
  const calls=[];let next={...order};
  env.fetch=async(url,opts)=>{calls.push({url,token:JSON.parse(opts.body).token});return {ok:true,json:async()=>({success:true,order:next,payment_url:null})};};
  env.location.assign=()=>{throw Error('unexpected redirect');};
- run('marketplace-order.js',env);
+ await run('marketplace-order.js',env);
  get('track-code').value=code;get('track-form').onsubmit({preventDefault(){}});await flush();
  assert.equal(get('order-details').hidden,false);assert.match(get('order-note').textContent,/Sandbox/);
  const paymentStep=get('order-progress').children[2];assert.equal(paymentStep.className,'upcoming');

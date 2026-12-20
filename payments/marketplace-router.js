@@ -1,7 +1,7 @@
 import express from 'express';
 import { ledgerRequest, fingerprint } from './ledger-claims.js';
 import { pesapalConfig, approvedPesapal, authenticatePesapal, submitPesapal, getPesapalStatus } from './marketplace-pesapal.js';
-import { requireBusinessAdmin } from './auth.js';
+import { requireBusinessAdmin, requireBuyer } from './auth.js';
 import { rateLimit } from './rate-limit.js';
 import { isUuid, validToken, tokenHash, sanitizeOrder, shopperView, merchantView, canTransition, minorAmount, verifiedPesapalStatus, validPesapalRedirect } from './marketplace-core.js';
 
@@ -17,7 +17,8 @@ const first=async(table,filters)=>(await query(table,{...filters,limit:'1'}))[0]
 const patch=(table,filters,body)=>ledgerRequest(table+'?'+new URLSearchParams(filters),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
 const one=x=>Array.isArray(x)?x[0]:x;
 const timestamp=()=>new Date().toISOString();
-const orderByToken=token=>validToken(token)?first('marketplace_orders',{token_hash:'eq.'+tokenHash(token)}):null;
+export const buyerHash=(id,token)=>tokenHash('buyer:'+id+':'+token);
+const orderByToken=(id,token)=>validToken(token)?first('marketplace_orders',{token_hash:'eq.'+buyerHash(id,token)}):null;
 const orderById=id=>first('marketplace_orders',{id:'eq.'+id});
 const attemptFor=id=>first('marketplace_payment_attempts',{order_id:'eq.'+id});
 const configFor=business=>pesapalConfig(business);
@@ -30,11 +31,11 @@ api.use(ipLimit('global',600));
 const guard=(req,res,next)=>enabled()?next():respond(res,503,'Online checkout is not available yet.');
 const admin=async(req,res,next)=>{try{if(!await activeBusiness(req.admin.business_id))return respond(res,403,'Business unavailable');next();}catch(e){next(e);}};
 
-api.post('/orders',guard,ipLimit('order',30),tokenLimit('create',4),safe(async(req,res)=>{
+api.post('/orders',requireBuyer,guard,ipLimit('order',30),tokenLimit('create',4),safe(async(req,res)=>{
  let x;try{x=sanitizeOrder(req.body);}catch{return respond(res,400,'Please check your order details.');}
  try{
   const {token,...request}=x;
-  const result=one(await rpc('marketplace_create_order',{p_slug:x.slug,p_token_hash:tokenHash(token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items}));
+  const result=one(await rpc('marketplace_create_order',{p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items}));
   return res.json({success:true,order:shopperView(result)});
  }catch(e){return respond(res,e.code==='P0001'||e.code==='22P02'?409:503,'Order could not be placed. Check stock and store availability, then recover or retry with the same tracking code.');}
 }));
@@ -58,8 +59,8 @@ async function reconcile(a){
   await rpc('marketplace_terminal_payment',{p_attempt:a.id,p_checkout:a.checkout_id,p_status:verified.status});
  }
 }
-api.post('/track',ipLimit('track',180),tokenLimit('track',6),safe(async(req,res)=>{
- const order=await orderByToken(req.body?.token);
+api.post('/track',requireBuyer,ipLimit('track',180),tokenLimit('track',6),safe(async(req,res)=>{
+ const order=await orderByToken(req.buyerId,req.body?.token);
  if(!order)return respond(res,404,'Order not found.');
  // Status query on demand, bounded by rate limits; no duplicate prompt.
  if(['payment_pending','payment_review'].includes(order.status)){
@@ -78,9 +79,9 @@ api.post('/track',ipLimit('track',180),tokenLimit('track',6),safe(async(req,res)
  return res.json({success:true,order:shopperView(fresh),payment_url:redirect});
 }));
 
-api.post('/pay',guard,ipLimit('pay',20),tokenLimit('pay',3),safe(async(req,res)=>{
+api.post('/pay',requireBuyer,guard,ipLimit('pay',20),tokenLimit('pay',3),safe(async(req,res)=>{
  if(!payEnabled())return respond(res,503,'Online payment is not enabled yet.');
- const order=await orderByToken(req.body?.token);
+ const order=await orderByToken(req.buyerId,req.body?.token);
  if(!order)return respond(res,404,'Order not found.');
  if(order.status!=='awaiting_payment')return respond(res,409,'Order is not awaiting payment. Check tracking.');
  if(minorAmount(order.total)===null||minorAmount(order.total)<100)return respond(res,409,'Invalid payable total.');
@@ -92,7 +93,7 @@ api.post('/pay',guard,ipLimit('pay',20),tokenLimit('pay',3),safe(async(req,res)=
    access=await authenticatePesapal(config);
  }catch{return respond(res,503,'Merchant payment service unavailable.');}
  let a;
- try{a=one(await rpc('marketplace_claim_payment',{p_order:order.id,p_token_hash:tokenHash(req.body.token),p_account_ref:dest.account_ref,p_notification_id:dest.notification_id,p_is_live:dest.is_live}));}
+ try{a=one(await rpc('marketplace_claim_payment',{p_order:order.id,p_token_hash:buyerHash(req.buyerId,req.body.token),p_account_ref:dest.account_ref,p_notification_id:dest.notification_id,p_is_live:dest.is_live}));}
  catch{return respond(res,409,'Payment cannot start. Refresh tracking and verify inventory with the merchant.');}
  try{
   const d=await submitPesapal(config,access,a,order,origin);

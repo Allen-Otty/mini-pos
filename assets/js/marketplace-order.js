@@ -1,12 +1,15 @@
-(function(){
+(async function(){
 'use strict';
+const buyer=await window.marketIdentity;
+if(!buyer.id){location.replace('my-dogo.html?next=orders');return;}
+const trackingKey='dogo_marketplace_tracking:'+buyer.id;
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const e=document.createElement(t);e.textContent=v;if(c)e.className=c;return e;};
 const valid=t=>/^[a-f0-9]{64}$/.test(t),money=v=>v===null||v===undefined?'Awaiting quotation':'KES '+Number(v).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const names={received:'Order received',awaiting_payment:'Merchant confirmed — awaiting payment',payment_pending:'Awaiting Pesapal confirmation',payment_review:'Payment under review',payment_failed:'Payment not confirmed — contact merchant',paid:'Payment confirmed',preparing:'Preparing order',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Order declined',test_paid:'Sandbox payment confirmed — not a real payment',payment_reversed:'Payment reversed — contact merchant'};
 let timer=null,current=null,generation=0,paymentUrl=null,loadedCode='',paying=false;
 const dateLabel=v=>{const d=new Date(v);return v&&Number.isFinite(d.getTime())?d.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'}):'';};
 function resetDetails(){current=null;loadedCode='';paymentUrl=null;$('order-details').hidden=true;$('pay-order').hidden=true;$('copy-code').disabled=true;}
-async function call(path,token){const r=await fetch('/api/marketplace/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
+async function call(path,token){const r=await fetch('/api/marketplace/'+path,{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token}),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
 function status(s){$('track-status').textContent=s;}
 function validURL(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['pay.pesapal.com','cybqa.pesapal.com'].includes(u.hostname);}catch{return false;}}
 function render(o,url=null,code=loadedCode){
@@ -37,7 +40,7 @@ async function refresh(){
  if(paying)return;
  const code=$('track-code').value.trim();if(!valid(code)){++generation;clearTimeout(timer);resetDetails();status('Enter the full tracking code.');return;}
  const number=++generation;clearTimeout(timer);if(code!==loadedCode)resetDetails();$('refresh-order').disabled=true;$('pay-order').disabled=true;
- try{const result=await call('track',code);if(number!==generation||$('track-code').value.trim()!==code)return;try{localStorage.setItem('dogo_marketplace_tracking',code);}catch{}render(result.order,result.payment_url,code);status('Order status updated.');}
+ try{const result=await call('track',code);if(number!==generation||$('track-code').value.trim()!==code)return;try{localStorage.setItem(trackingKey,code);}catch{}render(result.order,result.payment_url,code);status('Order status updated.');}
  catch(e){if(number!==generation)return;resetDetails();status(e.message||'Unable to refresh.');}
  finally{if(number===generation){$('refresh-order').disabled=false;if(loadedCode===code)timer=setTimeout(refresh,30000);}}
 }
@@ -54,8 +57,8 @@ $('pay-order').onclick=async()=>{
  finally{paying=false;$('track-code').disabled=false;$('forget-code').disabled=false;$('refresh-order').disabled=false;if(!paymentUrl){$('pay-order').disabled=true;await refresh();}}
 };
 $('copy-code').onclick=async()=>{try{await navigator.clipboard.writeText($('track-code').value);status('Tracking code copied. Keep it private.');}catch{status('Select and copy the code manually.');}};
-$('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem('dogo_marketplace_tracking');sessionStorage.removeItem('dogo_marketplace_tracking');}catch{}$('track-code').value='';resetDetails();status('Saved tracking code removed.');};
-try{$('track-code').value=localStorage.getItem('dogo_marketplace_tracking')||sessionStorage.getItem('dogo_marketplace_tracking')||'';}catch{}
+$('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem(trackingKey);sessionStorage.removeItem(trackingKey);}catch{}$('track-code').value='';resetDetails();status('Saved tracking code removed.');};
+try{$('track-code').value=localStorage.getItem(trackingKey)||sessionStorage.getItem(trackingKey)||'';}catch{}
 if(valid($('track-code').value))refresh();
 })();
 
