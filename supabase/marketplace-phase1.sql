@@ -5,10 +5,23 @@ create schema if not exists marketplace_private;
 revoke all on schema marketplace_private from public;
 grant usage on schema marketplace_private to authenticated, anon;
 
+-- A pilot operator must be independently verified by the platform operator.
+-- A self-editable POS profile is not sufficient to grant marketplace access.
+create table marketplace_private.merchant_authorizations (
+ business_id uuid not null references public.businesses(id) on delete cascade,
+ user_id uuid not null references public.profiles(id) on delete cascade,
+ primary key(business_id,user_id)
+);
+alter table marketplace_private.merchant_authorizations enable row level security;
+revoke all on marketplace_private.merchant_authorizations from public,anon,authenticated;
+grant usage on schema marketplace_private to service_role;
+grant select,insert,delete on marketplace_private.merchant_authorizations to service_role;
+
 create function marketplace_private.merchant_admin(bid uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
  select auth.uid() is not null and exists (
    select 1 from public.profiles p join public.businesses b on b.id=p.business_id
+   join marketplace_private.merchant_authorizations a on a.user_id=p.id and a.business_id=p.business_id
    where p.id=auth.uid() and p.business_id=bid and p.active and p.role='admin' and b.active
  );
 $$;

@@ -23,3 +23,16 @@ Turn existing DogoPOS merchant catalogues into opt-in public storefronts and a s
 4. Try duplicate slug, malformed numbers, invalid slug, XSS text, negative paging, another tenant's product, no match, image failure, network failure. Verify no unsafe links or fake checkout success.
 5. Guest purchases: search shop or town, select products, quantity change, remove item, one merchant per cart, WhatsApp destination exactly the public store number. A WhatsApp message is only prepared; buyer must send.
 6. Run accessibility checks on mobile and desktop, plus build allowlist and all existing POS tests.
+
+
+## Design consistency
+
+The shopper storefront and order tracking load `assets/css/theme.css` (which imports `brand.css`) before `marketplace.css`. The public `dogo-market-shell dogo-clay` skin uses the same brand tokens, typeface, logo, inputs, cards, focus styles, and primary/secondary buttons as the new multipage POS shell. `marketplace.css` owns responsive commerce layout only; it must not define its own colors or font. Public pages use the default DogoPOS palette and remain accessible without merchant authentication or authenticated navigation scripts. Merchant store management and online orders use the existing DogoPOS app shell and each business's chosen theme preset. Change shared brand colors in `brand.css`, not on individual marketplace pages.
+
+## Combined customer experience
+
+The shopper home has a responsive persistent search header, brand-led storefront discovery, category chips and town search learned from the public listings retrieved so far, a normal product grid and a compact quick-order catalogue with a live basket summary. Search remains server-side with the existing RPC; the chips are queries, not a complete category taxonomy or geographic distance ranking. Product details, save/unsave and recently viewed lists use device-local storage (at most 20 references per list; no personal profile or payment information in these lists). Saved items are resolved again via the public approved catalogue before display or adding to the cart; if unavailable they are not purchasable. The existing single-merchant basket and merchant-confirmed checkout remain intact.
+
+Order tracking displays real server-recorded milestones, status history and the confirmed subtotal/fee/total. It continues to require the private order tracking code, including on devices that remember the most recent order. The UI must not create fictitious delivery dates, discount percentages, stock/ratings, order events or settlement confirmations. Changing an order code resets the prior payment state and prevents using its quote with another code.
+
+Follow-up launch requirements inspired by mature commerce journeys: customer accounts and secure multi-order history, verified order-event inbox and optional push/email/SMS notifications; authenticated cancellation/return/refund workflows with stock and reviewed settlement reconciliation; merchant-created promotion/voucher rules applied server-side; delivery/pickup choices with actual serviceability, fees and merchant-approved dates. Product recommendations, reviews and sponsored placements must use genuine product, review or campaign data and identify sponsorship. None of these features is implied by the visual layout.

@@ -902,7 +902,8 @@ a { color: inherit; text-decoration: none; }
    Desktop (>= 900px): persistent sidebar, collapsible to icons.
    Phone / APK (< 900px): same design, sidebar is a slide-in drawer.
    ========================================================================== */
-body.dogo-shell-v3 {
+/* Public commerce uses the same skin, but not the authenticated sidebar layout. */
+body.dogo-shell-v3, body.dogo-market-shell {
   --dogo-sidebar-w: 264px;
   --dogo-side-bg: var(--dogo-brand-forest);
   --dogo-side-bg-2: var(--dogo-brand-forest-dark);
@@ -919,7 +920,7 @@ body.dogo-shell-v3 {
   --clay-out: 9px 9px 20px var(--clay-lo), -7px -7px 16px var(--clay-hi);
   --clay-out-sm: 5px 5px 11px var(--clay-lo), -4px -4px 9px var(--clay-hi);
   --clay-in: inset 4px 4px 9px rgba(150,166,164,.38), inset -4px -4px 9px rgba(255,255,255,.95);
-  font-family: 'Plus Jakarta Sans', 'Instrument Sans', system-ui, sans-serif;
+  font-family: var(--dogo-font);
   background: radial-gradient(ellipse at top right, var(--dogo-brand-tint), transparent 42rem), var(--clay-bg);
   color: var(--dogo-text);
 }
@@ -927,7 +928,7 @@ body.dogo-sidebar-collapsed { --dogo-sidebar-w: 84px; }
 .dogo-shell-v3 input, .dogo-shell-v3 select, .dogo-shell-v3 textarea, .dogo-shell-v3 button { font-family: inherit; }
 
 /* ---- Top bar ---- */
-.dogo-shell-v3 .dogo-header {
+.dogo-shell-v3 .dogo-header, .dogo-market-shell .dogo-header {
   position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: var(--dogo-header-h);
   background: var(--clay-surface); color: var(--dogo-text); border: 0; border-bottom: 1px solid var(--dogo-border);
   box-shadow: 0 8px 18px -8px var(--clay-lo), inset 0 -2px 0 rgba(255,255,255,.9);
@@ -935,7 +936,7 @@ body.dogo-sidebar-collapsed { --dogo-sidebar-w: 84px; }
 }
 .dogo-shell-v3 .dogo-header__icon-btn { color: #2c4d4a; width: 42px; height: 42px; border-radius: 14px; background: var(--clay-surface); box-shadow: var(--clay-out-sm); border: 0; }
 .dogo-shell-v3 .dogo-header__icon-btn:active { box-shadow: var(--clay-in); }
-.dogo-shell-v3 .dogo-header__brand { color: #0f2523; font-weight: 800; }
+.dogo-shell-v3 .dogo-header__brand, .dogo-market-shell .dogo-header__brand { color: #0f2523; font-weight: 800; }
 .dogo-shell-v3 .dogo-header__logo { background: var(--dogo-lime); color: #003032; border: 0; border-radius: 12px; box-shadow: var(--clay-out-sm); font-weight: 900; }
 .dogo-topbar__crumb { font-size: 14px; color: #6b807d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 .dogo-topbar__crumb a { color: inherit; text-decoration: none; }
@@ -1160,7 +1161,7 @@ body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 /* logo image, theme colours, admin business switcher */
 .dogo-sidebar__logo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .dogo-sidebar__logo { overflow: hidden; background: #fff; }
-body.dogo-shell-v3 { --dogo-lime-hi: var(--dogo-brand-lime-hover); }
+body.dogo-shell-v3, body.dogo-market-shell { --dogo-lime-hi: var(--dogo-brand-lime-hover); }
 .dogo-clay .dogo-btn--primary, .dogo-clay .dogo-btn--gold { background: var(--dogo-lime); border-radius: var(--dogo-radius-pill); }
 .dogo-clay .dogo-btn--primary:hover, .dogo-clay .dogo-btn--gold:hover { background: var(--dogo-lime-hi); }
 .dogo-shell-v3 .dogo-avatar, .dogo-sidebar__logo { background-clip: padding-box; }
@@ -1195,14 +1196,14 @@ body.dogo-sidebar-collapsed .dogo-switch { display: none; }
 
 /* ===== One theme colour: the lime green (follows the chosen theme preset) =====
    Old gold/yellow and bright "neon" accents now use the lime family across every page. */
-body.dogo-shell-v3 {
+body.dogo-shell-v3, body.dogo-market-shell {
   --dogo-gold: #b6e03c;  --dogo-gold-bright: #c9f15a;  --dogo-gold-dark: #5d7d0e;
   --dogo-gold-glow: rgba(182,224,60,.32);  --dogo-gold-light: #f3fbd8;
   --dogo-neon: #b6e03c;  --dogo-neon-bright: #c9f15a;  --dogo-neon-dark: #6f9412;
   --dogo-neon-glow: rgba(182,224,60,.32);  --dogo-neon-light: #f3fbd8;
 }
 @supports (color: color-mix(in srgb, red, blue)) {
-  body.dogo-shell-v3 {
+  body.dogo-shell-v3, body.dogo-market-shell {
     --dogo-gold: var(--dogo-lime-2);  --dogo-gold-bright: var(--dogo-lime);
     --dogo-gold-dark: color-mix(in srgb, var(--dogo-lime) 45%, #000);
     --dogo-gold-glow: color-mix(in srgb, var(--dogo-lime) 32%, transparent);
@@ -1236,10 +1237,11 @@ body.dogo-shell-v3 {
 .dogo-updbar__go { border: 0; border-radius: 12px; padding: 9px 16px; font-weight: 800; cursor: pointer; background: linear-gradient(145deg,#dcf79a,#c9f15a); color: #0d2b2c; }
 .dogo-updbar__x { border: 0; background: transparent; color: #b7d6c3; font-size: 22px; cursor: pointer; }
 
-.dogo-shell-v3 :is(a, button, input, select, textarea):focus-visible {
+:is(.dogo-shell-v3, .dogo-market-shell) :is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--dogo-brand-forest-hover);
   outline-offset: 3px;
 }
 .dogo-shell-v3 .dogo-nav-panel :is(a, button):focus-visible {
   outline-color: var(--dogo-lime);
 }
+

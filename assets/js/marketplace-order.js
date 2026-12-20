@@ -3,31 +3,59 @@
 const $=id=>document.getElementById(id), el=(t,v,c)=>{const e=document.createElement(t);e.textContent=v;if(c)e.className=c;return e;};
 const valid=t=>/^[a-f0-9]{64}$/.test(t),money=v=>v===null||v===undefined?'Awaiting quotation':'KES '+Number(v).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const names={received:'Order received',awaiting_payment:'Merchant confirmed — awaiting payment',payment_pending:'Awaiting Pesapal confirmation',payment_review:'Payment under review',payment_failed:'Payment not confirmed — contact merchant',paid:'Payment confirmed',preparing:'Preparing order',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Order declined',test_paid:'Sandbox payment confirmed — not a real payment',payment_reversed:'Payment reversed — contact merchant'};
-let timer=null,current=null,generation=0,paymentUrl=null;
+let timer=null,current=null,generation=0,paymentUrl=null,loadedCode='',paying=false;
+const dateLabel=v=>{const d=new Date(v);return v&&Number.isFinite(d.getTime())?d.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'}):'';};
+function resetDetails(){current=null;loadedCode='';paymentUrl=null;$('order-details').hidden=true;$('pay-order').hidden=true;$('copy-code').disabled=true;}
 async function call(path,token){const r=await fetch('/api/marketplace/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
 function status(s){$('track-status').textContent=s;}
 function validURL(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['pay.pesapal.com','cybqa.pesapal.com'].includes(u.hostname);}catch{return false;}}
-function render(o,url=null){
- paymentUrl=validURL(url)?url:null;
+function render(o,url=null,code=loadedCode){
+ paymentUrl=validURL(url)?url:null;loadedCode=code;
  current=o;$('order-details').hidden=false;$('order-store').textContent=o.store_name;$('order-ref').textContent='Order reference: '+o.id;$('order-note').textContent=names[o.status]||o.status;
+ $('order-updated').textContent=dateLabel(o.updated_at)?'Last updated '+dateLabel(o.updated_at):'';
  const progress=['received','awaiting_payment','paid','preparing',o.fulfillment==='delivery'?'out_for_delivery':'ready_for_pickup','completed'];
- const p=$('order-progress');p.replaceChildren();for(const step of progress)p.append(el('li',names[step],o.status===step?'current':''));if(o.events?.length){const history=el('ul','');for(const event of o.events)history.append(el('li',(names[event.status]||event.status)+' · '+new Date(event.at).toLocaleString('en-KE')));p.append(history);}
+ const events=Array.isArray(o.events)?o.events:[],seen=new Map();for(const event of events){if(event&&names[event.status])seen.set(event.status,event.at);}
+ const p=$('order-progress');p.replaceChildren();
+ // Only actual server-recorded events are marked complete. A sandbox or failed
+ // payment never turns the live payment step into a completed milestone.
+ for(const step of progress){
+  const active=o.status===step,reached=seen.has(step)&&!active;
+  const line=el('li','',active?'current':reached?'reached':'upcoming');if(active)line.setAttribute('aria-current','step');
+  line.append(el('strong',names[step]),el('small',active?(dateLabel(seen.get(step))||'Current status'):reached?(dateLabel(seen.get(step))||'Recorded'):'Not reached yet'));p.append(line);
+ }
+ if(!progress.includes(o.status)){const line=el('li','', 'current exception');line.setAttribute('aria-current','step');line.append(el('strong',names[o.status]||o.status),el('small',dateLabel(seen.get(o.status))||'Current status'));p.append(line);}
+ const history=$('order-history');history.replaceChildren();$('history-section').hidden=events.length===0;for(const event of [...events].reverse()){if(!event||!names[event.status])continue;const entry=el('li','');entry.append(el('strong',names[event.status]),el('small',dateLabel(event.at)));history.append(entry);}
  const list=$('order-items');list.replaceChildren();for(const item of o.items){const row=el('div','','order-line');row.append(el('span',item.quantity+' × '+item.name),el('span',item.unit_price===null?'Price on request':money(Number(item.unit_price)*item.quantity)));list.append(row);}
- $('order-delivery').textContent=(o.fulfillment==='delivery'?'Delivery: ':'Pickup: ')+(o.delivery_fee===null?'To be confirmed':money(o.delivery_fee));$('order-total').textContent='Total: '+money(o.total);$('order-receipt').textContent=o.receipt?'Pesapal confirmation: '+o.receipt:'';
- $('pay-order').hidden=o.status!=='awaiting_payment'&&!paymentUrl;$('pay-order').textContent=paymentUrl?'Continue secure payment':'Pay securely with Pesapal';$('pay-order').disabled=false;
+ $('order-subtotal').textContent='Items subtotal: '+money(o.subtotal);
+ $('order-delivery').textContent='Delivery / pickup fee: '+(o.delivery_fee===null?'To be confirmed':money(o.delivery_fee));
+ $('order-total').textContent='Total: '+money(o.total);
+ $('order-fulfillment').textContent='Fulfilment: '+(o.fulfillment==='delivery'?'Delivery to agreed address':'Collect from the merchant');
+ $('order-receipt').textContent=o.receipt?(o.status==='test_paid'?'Sandbox reference: ':'Pesapal reference: ')+o.receipt:'';
+ $('pay-order').hidden=o.status!=='awaiting_payment'&&!paymentUrl;$('pay-order').textContent=paymentUrl?'Continue secure payment':'Pay securely with Pesapal';$('pay-order').disabled=paying;$('copy-code').disabled=false;
 }
-async function refresh(){const code=$('track-code').value.trim();if(!valid(code)){status('Enter the full tracking code.');return;}
- const number=++generation;clearTimeout(timer);$('copy-code').disabled=false;$('refresh-order').disabled=true;
- try{const result=await call('track',code);if(number!==generation)return;try{localStorage.setItem('dogo_marketplace_tracking',code);}catch{}render(result.order,result.payment_url);status('Order status updated.');}
- catch(e){if(number!==generation)return;$('order-details').hidden=true;status(e.message||'Unable to refresh.');}
- finally{if(number===generation){$('refresh-order').disabled=false;timer=setTimeout(refresh,30000);}}
+async function refresh(){
+ if(paying)return;
+ const code=$('track-code').value.trim();if(!valid(code)){++generation;clearTimeout(timer);resetDetails();status('Enter the full tracking code.');return;}
+ const number=++generation;clearTimeout(timer);if(code!==loadedCode)resetDetails();$('refresh-order').disabled=true;$('pay-order').disabled=true;
+ try{const result=await call('track',code);if(number!==generation||$('track-code').value.trim()!==code)return;try{localStorage.setItem('dogo_marketplace_tracking',code);}catch{}render(result.order,result.payment_url,code);status('Order status updated.');}
+ catch(e){if(number!==generation)return;resetDetails();status(e.message||'Unable to refresh.');}
+ finally{if(number===generation){$('refresh-order').disabled=false;if(loadedCode===code)timer=setTimeout(refresh,30000);}}
 }
+$('track-code').oninput=()=>{if(paying)return;++generation;clearTimeout(timer);resetDetails();$('refresh-order').disabled=false;status('Press Track to load this order.');};
 $('track-form').onsubmit=e=>{e.preventDefault();refresh();};$('refresh-order').onclick=refresh;
-$('pay-order').onclick=async()=>{if(paymentUrl){location.assign(paymentUrl);return;}if(!current||current.status!=='awaiting_payment'||!confirm('Pay '+money(current.total)+' through Pesapal?'))return;
- $('pay-order').disabled=true;clearTimeout(timer);try{const d=await call('pay',$('track-code').value.trim());render(d.order,d.payment_url);status(d.message||'Continue to payment.');if(paymentUrl){location.assign(paymentUrl);return;}}catch(e){status(e.message||'Payment status uncertain. Do not repeat until you refresh.');}finally{if(!paymentUrl)await refresh();}
+$('pay-order').onclick=async()=>{
+ // A manually edited code cannot reuse another order's quote or payment URL.
+ if(paying||!current||!valid(loadedCode)||$('track-code').value.trim()!==loadedCode)return;
+ if(paymentUrl){location.assign(paymentUrl);return;}
+ if(current.status!=='awaiting_payment'||!confirm('Pay '+money(current.total)+' through Pesapal?'))return;
+ const code=loadedCode;paying=true;$('pay-order').disabled=true;$('track-code').disabled=true;$('forget-code').disabled=true;$('refresh-order').disabled=true;clearTimeout(timer);
+ try{const d=await call('pay',code);render(d.order,d.payment_url,code);status(d.message||'Continue to payment.');if(paymentUrl){location.assign(paymentUrl);return;}}
+ catch(e){status(e.message||'Payment status uncertain. Do not repeat until you refresh.');}
+ finally{paying=false;$('track-code').disabled=false;$('forget-code').disabled=false;$('refresh-order').disabled=false;if(!paymentUrl){$('pay-order').disabled=true;await refresh();}}
 };
 $('copy-code').onclick=async()=>{try{await navigator.clipboard.writeText($('track-code').value);status('Tracking code copied. Keep it private.');}catch{status('Select and copy the code manually.');}};
-$('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem('dogo_marketplace_tracking');sessionStorage.removeItem('dogo_marketplace_tracking');}catch{}$('track-code').value='';$('order-details').hidden=true;$('copy-code').disabled=true;status('Saved tracking code removed.');};
+$('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem('dogo_marketplace_tracking');sessionStorage.removeItem('dogo_marketplace_tracking');}catch{}$('track-code').value='';resetDetails();status('Saved tracking code removed.');};
 try{$('track-code').value=localStorage.getItem('dogo_marketplace_tracking')||sessionStorage.getItem('dogo_marketplace_tracking')||'';}catch{}
 if(valid($('track-code').value))refresh();
 })();
+
