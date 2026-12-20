@@ -11066,19 +11066,13 @@ async function afterLogin() {
   // 1. Check if user is a Platform Admin (e.g. Allen Otiende)
   await checkPlatformAdminStatus();
 
-  // 2. Fetch profile by user.id or email
-  let prof = null;
-  try {
-    const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    if (data) prof = data;
-  } catch(e) {}
-
-  if (!prof && user.email) {
-    try {
-      const { data } = await sb.from('profiles').select('*').eq('email', user.email).maybeSingle();
-      if (data) prof = data;
-    } catch(e) {}
+  // POS membership must come from trusted provisioning.
+  const { data: membership, error: membershipError } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (membershipError) {
+    showAuthMsg('loginError', 'Unable to check your workspace. Please retry.');
+    return;
   }
+  let prof = membership;
 
   // 3. If Platform Admin and no regular tenant profile row, synthesize admin profile
   if (!prof && isPlatformAdmin && platformBusinessList.length > 0) {
@@ -11093,30 +11087,10 @@ async function afterLogin() {
     };
   }
 
-  // 4. If still no profile, check existing business or bootstrap default profile
   if (!prof) {
-    let fallbackBiz = null;
-    try {
-      const { data } = await sb.from('businesses').select('*').limit(1).maybeSingle();
-      if (data) fallbackBiz = data;
-    } catch(e) {}
-
-    const defaultBizId = fallbackBiz ? fallbackBiz.id : 'biz-' + user.id.slice(0, 8);
-    const displayName = user.user_metadata?.full_name || (user.email ? user.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Admin');
-
-    prof = {
-      id: user.id,
-      email: user.email || '',
-      business_id: defaultBizId,
-      role: 'admin',
-      full_name: displayName,
-      active: true
-    };
-
-    // Try saving to DB
-    try {
-      await sb.from('profiles').upsert([prof]);
-    } catch(e) {}
+    localStorage.removeItem('dogo_new_ui_ok');
+    location.replace('my-dogo.html');
+    return;
   }
 
   if (prof && prof.active === false) {
@@ -16893,13 +16867,14 @@ async function saveNewProductFromPage() {
     return false;
   };
   window.openAuthModal = function (tab) {
+    if (tab === 'signup') { location.assign('my-dogo.html?join=1'); return; }
     if (typeof showAuthTab === 'function') showAuthTab(tab || 'login');
     window.siteGo('signin');
   };
   var _sap = window.selectPlanAndSignup;
   window.selectPlanAndSignup = function (plan) {
     if (typeof setSignupPlan === 'function') setSignupPlan(plan);
-    window.openAuthModal('signup');
+    showAuthTab('signup'); window.siteGo('signin');
   };
   var _sat = window.showAuthTab;
   if (typeof _sat === 'function') window.showAuthTab = function (name) {
@@ -16910,6 +16885,7 @@ async function saveNewProductFromPage() {
   /* Landing is light only: keep the clay palette even if a dark theme was saved earlier (not stored). */
   try { document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}
   route(false);
+  if (location.hash === "#signup") showAuthTab("signup");
 })();
 </script>
 <script src="assets/js/app-version.js"></script>

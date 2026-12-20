@@ -60,11 +60,6 @@
     const load = (async () => {
       let { data: profile, error: pErr } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
       if (pErr) throw pErr;
-      // Same fallback the sign-in page uses: some accounts have their profile row keyed by email, not by id.
-      if (!profile && session.user.email) {
-        const r2 = await sb.from('profiles').select('*').eq('email', session.user.email).maybeSingle();
-        if (!r2.error && r2.data) profile = r2.data;
-      }
       let adminList = null;
       // Platform admins (the Dogo owner) may have no tenant profile row at all: the sign-in page lets them in,
       // so the dashboard must too instead of signing them straight back out (that was the login <-> dashboard loop).
@@ -128,6 +123,11 @@
     } catch (e) { location.replace('index.html?signin=1'); }
   }
   async function toSignIn(reason, detail) {
+    if (reason === 'no_profile') {
+      localStorage.removeItem('dogo_new_ui_ok');
+      location.replace('my-dogo.html');
+      return;
+    }
     // Loop guard: 2+ bounces to sign-in within 60s means something is wrong that signing in again cannot fix.
     // Show WHY on screen instead of redirecting forever.
     let cnt = 1;

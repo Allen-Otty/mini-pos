@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#103e33">
+<title>My Dogo · Dogo ID</title>
+<link rel="stylesheet" href="assets/css/my-dogo.css">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="assets/js/my-dogo.js"></script>
+</head>
+<body>
+<header><a href="index.html"><img src="icons/icon-192.png" width="38" height="38" alt=""> DogoPOS</a>
+<nav><a href="marketplace.html">Explore Market</a><button id="session">Sign in</button></nav></header>
+<main>
+<section id="choices">
+<small>DOGO ID &nbsp; / &nbsp; STEP 1 OF 2</small>
+<h1>How will you use Dogo?</h1>
+<p>Choose where to start. You can use the same Dogo ID across workspaces.</p>
+<div class="cards" id="paths"></div>
+</section>
+<section id="access" hidden>
+<a href="?join=1">← All options</a>
+<h1 id="title">Sign in</h1>
+<form id="login">
+<p id="hint">Use your existing Dogo ID.</p>
+<label>Email<input id="email" type="email" autocomplete="email" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+<button id="submit">Sign in</button>
+<button class="secondary" id="toggle" type="button">Create a free Dogo ID</button>
+<a href="index.html?signin=1#signin">Password recovery</a>
+</form>
+</section>
+<section id="home" hidden>
+<small>MY DOGO</small><h1 id="welcome">Welcome</h1>
+<p id="account"></p>
+<div class="cards">
+<a href="marketplace.html">Shop on Dogo<span>Search products and shops</span></a>
+<a href="marketplace-order.html">Track an order<span>Use your personal tracking code</span></a>
+<a href="dashboard.html" id="pos" hidden>Business dashboard<span>Open your POS workspace</span></a>
+<a href="?join=1">Add a workspace<span>See all seven options</span></a>
+</div>
+<h2>Partner applications</h2><div id="applications"></div>
+</section>
+<section id="partner" hidden>
+<a href="?join=1">← All options</a>
+<h1 id="partnerTitle"></h1>
+<form id="application">
+<small>STEP 2 OF 2</small><p>Submit your details for review. This does not activate selling, delivery or financial permissions.</p>
+<label>Business or operator name<input id="organization" autocomplete="organization" required minlength="2" maxlength="120"></label>
+<label>City and country<input id="region" required minlength="2" maxlength="100"></label>
+<button>Submit application</button>
+</form></section>
+<p role="status" id="message"></p>
+</main></body></html>

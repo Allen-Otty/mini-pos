@@ -1,0 +1,106 @@
+'use strict';
+const byId = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const paths = new Map([
+  ['buyer',['Shop on Dogo','Find local shops, save products and track orders.']],
+  ['business',['Start or manage a business','Run sales, stock and staff with DogoPOS.']],
+  ['market',['Sell on Dogo Market','Apply to bring your shop online.']],
+  ['wholesale',['Buy and sell wholesale','Join as a distributor, supplier or business buyer.']],
+  ['delivery',['Become a delivery partner','Apply as a rider or courier company.']],
+  ['finance',['Become a financial partner','Register interest as a regulated institution.']],
+  ['global',['Join Dogo Global','Connect as a manufacturer, importer or exporter.']]
+]);
+const path = paths.has(params.get('path')) ? params.get('path') : null;
+const next = params.get('next');
+const message = text => { byId('message').textContent=text; };
+function show(id) {
+  document.querySelectorAll('main section').forEach(el=>el.hidden=el.id!==id);
+  message('');
+}
+for (const [key,[title,description]] of paths) {
+  const link=document.createElement('a');
+  link.href=key==='business'?'index.html?signin=1#signup':'?path='+key;
+  link.textContent=title;
+  const caption=document.createElement('span');
+  caption.textContent=description;
+  link.append(caption);
+  byId('paths').append(link);
+}
+let registering=!!path;
+function mode() {
+  byId('title').textContent=registering?'Create your Dogo ID':'Sign in to My Dogo';
+  byId('hint').textContent=path?'Step 2 of 2 · '+paths.get(path)[0]:'Use your existing Dogo ID.';
+  byId('password').autocomplete=registering?'new-password':'current-password';
+  byId('password').minLength=registering?10:1;
+  byId('submit').textContent=registering?'Create account':'Sign in';
+  byId('toggle').textContent=registering?'Already registered? Sign in':'Create a free Dogo ID';
+}
+byId('toggle').onclick=()=>{registering=!registering;mode();message('');};
+byId('session').onclick=()=>location.assign('my-dogo.html');
+async function start() {
+  if(!window.supabase) throw Error();
+  const sb=window.supabase.createClient('https://uzwomzkzqrpiumtnniik.supabase.co','sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D');
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){
+    if(!params.has('join')) show('access');
+    mode();
+    byId('login').onsubmit=async event=>{
+      event.preventDefault();
+      const credentials={email:byId('email').value.trim(),password:byId('password').value};
+      byId('submit').disabled=true;
+      byId('toggle').disabled=true;
+      try {
+        const result=registering?await sb.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+location.pathname+location.search}}):await sb.auth.signInWithPassword(credentials);
+        if(result.error) message(result.error.message);
+        else if(!result.data.session) message('Check your email for a confirmation link or sign in if already registered.');
+        else location.reload();
+      } catch { message('Connection unavailable. Please retry.'); }
+      finally { byId('submit').disabled=false;byId('toggle').disabled=false; }
+    };
+    return;
+  }
+  const {data:{user},error}=await sb.auth.getUser();
+  byId('session').textContent='Sign out';
+  byId('session').onclick=async()=>{
+    const {error}=await sb.auth.signOut({scope:'local'});
+    if(error) return message('Could not sign out. Please retry.');
+    localStorage.removeItem('dogo_new_ui_ok');
+    location.replace('my-dogo.html');
+  };
+  if(error || !user || user.is_anonymous || !user.email_confirmed_at) return message('Confirm your email or sign out and reconnect.');
+  sb.auth.onAuthStateChange((event,current)=>{
+    if(current?.user.id!==user.id) location.replace('my-dogo.html');
+  });
+  if(params.has('join')) return;
+  if(next==='orders'||next==='market') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
+  const applications=await sb.from('dogo_applications').select('pathway,status,organization').eq('applicant',user.id);
+  if(path && path!=='buyer' && path!=='business' && !applications.error && !applications.data.some(row=>row.pathway===path)){
+    show('partner');
+    byId('partnerTitle').textContent=paths.get(path)[0];
+    byId('application').onsubmit=async event=>{
+      event.preventDefault();
+      const button=event.target.querySelector('button');
+      button.disabled=true;
+      try {
+        const {error}=await sb.from('dogo_applications').insert({pathway:path,organization:byId('organization').value.trim(),region:byId('region').value.trim()});
+        if(error && error.code!=='23505') return message('Unable to submit. Check your details and connection.');
+        location.replace('my-dogo.html');
+      } finally { button.disabled=false; }
+    };
+    return;
+  }
+  show('home');
+  byId('account').textContent=user.email;
+  const name=user.user_metadata?.full_name;
+  if(typeof name==='string') byId('welcome').textContent='Welcome, '+name;
+  if(applications.error) message('Applications are unavailable. Please retry later.');
+  else if(!applications.data.length) byId('applications').textContent='No applications yet.';
+  else for(const row of applications.data){
+    const line=document.createElement('p');
+    line.textContent=paths.get(row.pathway)[0]+' · '+row.organization+' · '+row.status.replace('_',' ');
+    byId('applications').append(line);
+  }
+  const membership=await sb.from('profiles').select('active').eq('id',user.id).maybeSingle();
+  byId('pos').hidden=!membership.data?.active;
+}
+start().catch(()=>message('Could not load Dogo ID. Check your connection and reload.'));

@@ -132,6 +132,7 @@
       { id: 'set_tax', label: 'Tax (eTIMS)', href: 'settings.html#tab-etims', icon: 'reports' },
       { id: 'set_hw', label: 'Hardware', href: 'settings.html#tab-hardware', icon: 'tables' },
       { id: 'set_look', label: 'Appearance', href: 'settings.html#tab-appearance', icon: 'settings' },
+      { id: 'my_dogo', label: 'My Dogo', href: 'my-dogo.html', icon: 'staff' },
       { id: 'set_acct', label: 'Account & Security', href: 'settings.html#tab-account', icon: 'staff' }
     ]},
     { id: 'console', label: 'Admin Console', href: 'admin/index.html', icon: 'staff', platform: true }
