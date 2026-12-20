@@ -40,7 +40,8 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="manifest" href="manifest.json">
 
-<title>Dogo POS — Modern POS &amp; Restaurant Platform</title>
+<title>DogoPOS — Run your business. Grow beyond your shop.</title>
+<meta name="description" content="Manage sales, inventory and customers with DogoPOS, discover Dogo Market, and explore wholesale, business insights, finance and global sourcing for Kenyan businesses.">
 
 <!-- Fonts: Instrument Sans from Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5773,6 +5774,7 @@
   #authScreen .nav-btn-signin, #authScreen .nav-btn-start { white-space:nowrap; }
   @media (max-width: 480px) { #authScreen .nav-btn-signin { padding:0 8px; font-size:14px; } #authScreen .nav-btn-start { padding:0 12px; font-size:14px; } #authScreen .dogo-brand span { font-size:16px !important; } }
 </style>
+<link rel="stylesheet" href="assets/css/ecosystem-home.css">
 </head>
 <body>
 
@@ -5798,15 +5800,16 @@
     <div class="dogo-nav-inner">
       <a href="#home" class="dogo-brand" onclick="return siteGo('home')" style="display:flex; align-items:center; gap:10px; text-decoration:none;">
         <img class="site-brand-logo" src="icons/icon-192.png" alt="" width="30" height="30">
-        <span style="font-size:18px; font-weight:800; letter-spacing:-0.02em; color:var(--text); white-space:nowrap;">Dogo POS</span>
+        <span class="eco-brand-name">DogoPOS</span>
       </a>
       <ul class="dogo-links">
-        <li><a href="#home" data-go="home" onclick="return siteGo('home')">Home</a></li>
-        <li><a href="#about" data-go="about" onclick="return siteGo('about')">About us</a></li>
+        <li><a href="#solutions" onclick="return goSolutions()">Solutions</a></li>
+        <li><a href="marketplace.html">Marketplace</a></li>
+        <li><a href="#about" data-go="about" onclick="return siteGo('about')">For businesses</a></li>
       </ul>
       <div class="dogo-nav-actions">
         <button class="nav-btn-signin" onclick="openAuthModal('login')">Sign in</button>
-        <button class="nav-btn-start" onclick="openAuthModal('signup')"><span>Sign up free</span></button>
+        <button class="nav-btn-start" onclick="openAuthModal('signup')"><span>Get started <span aria-hidden="true">→</span></span></button>
         <button class="nav-menu-toggle" onclick="toggleMobileNav()" aria-label="Menu"><i class="fa-solid fa-bars" id="navMenuIcon"></i></button>
       </div>
     </div>
@@ -5814,7 +5817,9 @@
 
   <div class="dogo-mobile-menu" id="dogoMobileMenu">
     <a href="#home" onclick="toggleMobileNav(); return siteGo('home')">Home</a>
-    <a href="#about" onclick="toggleMobileNav(); return siteGo('about')">About us</a>
+    <a href="#solutions" onclick="toggleMobileNav(); return goSolutions()">Solutions</a>
+    <a href="marketplace.html">Marketplace</a>
+    <a href="#about" onclick="toggleMobileNav(); return siteGo('about')">For businesses</a>
     <a href="#getApp" class="js-getapp" onclick="toggleMobileNav(); return goGetApp()">Download the app</a>
     <div class="m-actions">
       <button class="nav-btn-signin" style="width:100%; text-align:center;" onclick="toggleMobileNav(); openAuthModal('login');">Sign in</button>
@@ -5824,36 +5829,41 @@
 
   <!-- Hero Section -->
   <section class="dogo-hero" id="hero" data-v="home">
-    <div class="hx-stage">
-      <div class="hx-copy">
-        <div class="hx-pill"><span class="ping-dot"></span><span>Sell faster &middot; Know your stock &middot; Grow with control</span></div>
-        <h1 class="hx-title">Your shop,<br><span class="hx-accent">in your pocket.</span></h1>
-        <p class="hx-sub">Sell, get paid by M-Pesa, and see your profit, even when the internet is down. Built for the duka, the supermarket and the restaurant.</p>
-        <div class="hx-cta">
-          <button class="hx-btn-primary" onclick="openAuthModal('signup')"><span>Start free</span> <i class="fa-solid fa-arrow-right"></i></button>
-          <a class="hx-btn-ghost js-getapp" href="#getApp" onclick="return goGetApp()"><i class="fa-solid fa-download"></i> <span>Download the app</span></a>
-          <a href="#demo" class="hx-link"><i class="fa-solid fa-circle-play"></i> Try the live demo</a>
+    <div class="eco-wrap" id="ecosystem-home">
+      <div class="eco-hero">
+        <div class="eco-copy">
+          <p class="eco-eyebrow">Built for Kenyan businesses</p>
+          <h1>Run your business.<br><span>Grow beyond<br class="eco-desktop-break"> your shop.</span></h1>
+          <p class="eco-intro">Manage sales, stock and customers. Reach new buyers, source wholesale and discover opportunities for growth — in one business ecosystem.</p>
+          <div class="eco-actions">
+            <button type="button" class="eco-btn eco-primary" onclick="openAuthModal('signup')">Start with DogoPOS <span aria-hidden="true">→</span></button>
+            <a class="eco-btn eco-outline" href="marketplace.html">Explore Market</a>
+          </div>
         </div>
-        <ul class="hx-perks">
-          <li><i class="fa-solid fa-circle-check"></i> Free forever plan</li>
-          <li><i class="fa-solid fa-circle-check"></i> No card required</li>
-          <li><i class="fa-solid fa-circle-check"></i> Works offline</li>
-        </ul>
-        <div class="hx-get js-web-only">
-          <span>Get the app</span>
-          <a href="download.html#android" aria-label="Download and install for Android"><i class="fa-brands fa-android"></i> Android</a>
-          <a href="download.html#windows" aria-label="Download and install for Windows"><i class="fa-brands fa-windows"></i> Windows</a>
+        <div class="eco-visual">
+          <img src="images/duka-merchant.webp" alt="A Kenyan shop owner using her phone in a produce shop" width="840" height="1050" fetchpriority="high">
+          <a class="eco-promo" href="marketplace.html">
+            <span class="eco-promo-icon" aria-hidden="true">→</span>
+            <span class="eco-promo-content"><strong>Your shop, open to more customers.</strong><small>Connect your catalogue to Dogo Market.</small></span>
+            <span class="eco-promo-arrow" aria-hidden="true">→</span>
+          </a>
         </div>
       </div>
-
-      <div class="hx-visual" aria-hidden="true">
-        <div class="hx-photo">
-          <img src="images/duka-merchant.webp" alt="" width="840" height="1050" fetchpriority="high">
+      <ul class="eco-benefits" aria-label="What you can do with DogoPOS">
+        <li>Manage in-store sales</li><li>Share a digital catalogue</li><li>Explore wholesale suppliers</li>
+      </ul>
+      <section class="eco-solutions" id="solutions" aria-labelledby="eco-solutions-title">
+        <div class="eco-section-head"><div><h2 id="eco-solutions-title">One account. More possibilities.</h2><p>Everything your business needs, connected to DogoPOS.</p></div><a href="#signin" onclick="openAuthModal('login');return false;">Visit DogoPOS <span aria-hidden="true">→</span></a></div>
+        <div class="eco-grid">
+          <article class="eco-card"><div class="eco-card-top"><span>Business operations</span><span class="eco-badge">Core platform</span></div><h3>DogoPOS</h3><p>Sales, inventory, reporting, invoicing and business management.</p><a href="#signin" onclick="openAuthModal('login');return false;">Manage your business <span aria-hidden="true">→</span></a></article>
+          <article class="eco-card eco-card-featured"><div class="eco-card-top"><span>Retail commerce</span><span class="eco-badge">Catalogue pilot</span></div><h3>Dogo Market</h3><p>Discover local businesses. Put your products in front of more buyers.</p><a href="marketplace.html">Explore marketplace <span aria-hidden="true">→</span></a></article>
+          <article class="eco-card"><div class="eco-card-top"><span>Business to business</span><span class="eco-badge">Release preview</span></div><h3>Dogo Wholesale</h3><p>Explore supplier discovery, bulk ordering, delivery tracking and receiving stock.</p><a href="b2b.html">View wholesale <span aria-hidden="true">→</span></a></article>
+          <article class="eco-card"><div class="eco-card-top"><span>Business insights</span><span class="eco-badge">Stock preview</span></div><h3>Dogo Intelligence</h3><p>Explore stock insights to spot shortages and plan purchasing in your own business.</p><a href="b2b-intelligence.html">Explore insights <span aria-hidden="true">→</span></a></article>
+          <article class="eco-card"><div class="eco-card-top"><span>Partner financing</span><span class="eco-badge">Inquiry preview</span></div><h3>Dogo Finance</h3><p>Explore future verified financing partners and merchant inquiry options.</p><a href="b2b-finance.html">Explore finance <span aria-hidden="true">→</span></a></article>
+          <article class="eco-card"><div class="eco-card-top"><span>International sourcing</span><span class="eco-badge">Inquiry preview</span></div><h3>Dogo Global</h3><p>Explore sourcing and freight support options for your business.</p><a href="b2b-global.html">Explore global sourcing <span aria-hidden="true">→</span></a></article>
         </div>
-        <div class="hx-float hx-f1"><i class="fa-solid fa-mobile-screen-button"></i><div><b>M-Pesa received</b><span>KES 450.00 &middot; just now</span></div></div>
-        <div class="hx-float hx-f2"><i class="fa-solid fa-box"></i><div><b>Low stock</b><span>Sugar 1kg &middot; 3 left</span></div></div>
-        <div class="hx-float hx-f3"><i class="fa-solid fa-wifi"></i><div><b>Offline? Keep selling</b><span>Syncs when you reconnect</span></div></div>
-      </div>
+        <div class="eco-operations"><div><strong>Keep your business moving.</strong><p>Store administrators can track parcels, manage support cases and see operational statistics.</p></div><a href="operations.html">Operations &amp; support <span aria-hidden="true">→</span></a></div>
+      </section>
     </div>
 
     <div class="hx-types" role="group" aria-label="Pick your kind of business">
@@ -6644,8 +6654,8 @@
   <!-- Get the app (Landing) -->
   <section class="dogo-section" id="getApp" data-v="home" style="padding-top:20px;">
     <div class="site-app-card" id="getAppCard">
-      <h2>Get the Dogo POS app</h2>
-      <p>Install it on your phone or computer. It keeps selling when the internet is down, and updates in one tap.</p>
+      <h2>Your shop, in your pocket.</h2>
+      <p>Get the DogoPOS app on your phone or computer. Keep selling when the internet is down, and update in one tap.</p>
       <div class="site-app-btns">
         <a class="site-app-btn" id="dlApk" href="https://dogopos.co.ke/downloads/Dogo-POS.apk"><i class="fa-brands fa-android"></i><span><small>Android phone / tablet</small>Download APK</span></a>
         <a class="site-app-btn" id="dlExe" href="https://dogopos.co.ke/downloads/Dogo-POS-Setup.exe"><i class="fa-brands fa-windows"></i><span><small>Windows computer</small>Download for Windows</span></a>
@@ -6677,6 +6687,8 @@
       </div>
       <div class="site-foot__links">
         <a href="#home" onclick="return siteGo('home')">Home</a>
+        <a href="#solutions" onclick="return goSolutions()">Solutions</a>
+        <a href="marketplace.html">Marketplace</a>
         <a href="#about" onclick="return siteGo('about')">About us</a>
         <a href="#signin" onclick="return siteGo('signin')">Sign in</a>
         <a href="#getApp" class="js-getapp" onclick="return goGetApp()">Download app</a>
@@ -16844,7 +16856,7 @@ async function saveNewProductFromPage() {
 <script>
 /* Site v2 router: three views (home, about, signin). Hash links such as #pricing or #demo map to a view. */
 (function () {
-  var MAP = { home:'home', hero:'home', demo:'home', capabilities:'home', industries:'home', homecta:'home',
+  var MAP = { home:'home', hero:'home', solutions:'home', demo:'home', capabilities:'home', industries:'home', homecta:'home',
               about:'about', integrations:'about', pricing:'about', faqs:'about',
               signin:'signin', login:'signin', signup:'signin', authsection:'signin' };
   function screen() { return document.getElementById('authScreen'); }
@@ -16871,6 +16883,13 @@ async function saveNewProductFromPage() {
     setView(v);
     try { history.replaceState(null, '', '#' + v); } catch (e) { location.hash = v; }
     window.scrollTo(0, 0);
+    return false;
+  };
+  window.goSolutions = function () {
+    setView('home');
+    try { history.replaceState(null, '', '#solutions'); } catch (e) { location.hash = 'solutions'; }
+    var section = document.getElementById('solutions');
+    if (section) section.scrollIntoView({behavior:'smooth',block:'start'});
     return false;
   };
   window.openAuthModal = function (tab) {

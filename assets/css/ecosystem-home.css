@@ -1,0 +1,111 @@
+/* DogoPOS ecosystem homepage; scoped to the public auth shell. */
+#authScreen{--eco-green:#123b2d;--eco-cream:#f3f6e7;--eco-lime:#cff451;--eco-mute:#486253;--eco-border:#d7e3c6;--eco-card:#fafcf6;--eco-gutter:clamp(17px,4.45vw,76px)}
+#authScreen[data-view="home"]{background:var(--eco-cream);color:var(--eco-green);padding-top:calc(83px + env(safe-area-inset-top,0px))}
+#authScreen .dogo-nav{background:var(--eco-cream);box-shadow:none;padding:env(safe-area-inset-top,0px) var(--eco-gutter) 0}
+#authScreen .dogo-nav-inner{max-width:1600px;min-width:0;height:83px;padding:0;border-bottom:1px solid var(--eco-border);gap:16px;color:var(--eco-green)}
+#authScreen .site-brand-logo{width:42px;height:42px;border-radius:11px;flex:none}
+#authScreen .dogo-brand .eco-brand-name{font-size:clamp(23px,2.1vw,30px);font-weight:750;white-space:nowrap;color:var(--eco-green);letter-spacing:-.035em}
+#authScreen .dogo-links{gap:clamp(18px,3.4vw,54px);margin:0 auto;padding:0;list-style:none}
+#authScreen .dogo-links a{font-size:15px;color:var(--eco-green);font-weight:650;white-space:nowrap}
+#authScreen .nav-btn-signin{font-size:15px;color:var(--eco-green);padding-inline:12px;box-shadow:none}
+#authScreen .nav-btn-start{height:45px;padding:0 20px;font-size:15px;font-weight:750;color:white;background:var(--eco-green);box-shadow:none}
+#authScreen .nav-btn-start:hover{background:#235a42}
+#authScreen .nav-menu-toggle{color:var(--eco-green);background:transparent;border-color:var(--eco-border)}
+#authScreen .dogo-mobile-menu{top:calc(69px + env(safe-area-inset-top,0px));background:var(--eco-card)}
+#authScreen .eco-wrap{max-width:calc(1600px + 2 * var(--eco-gutter));padding:27px var(--eco-gutter) 0;margin:auto}
+#authScreen .eco-hero{display:grid;grid-template-columns:minmax(0,54%) minmax(0,46%);overflow:hidden;border-radius:26px;background:var(--eco-green);color:#fff;min-height:425px}
+#authScreen .eco-copy{padding:clamp(30px,3.25vw,54px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0}
+#authScreen .eco-eyebrow{font-size:clamp(11px,1vw,15px);font-weight:750;letter-spacing:-.02em;text-transform:uppercase;color:var(--eco-lime);margin:0 0 30px}
+#authScreen .eco-copy h1{font-size:clamp(37px,4.05vw,66px);font-weight:750;letter-spacing:-.035em;line-height:1.15;margin:0 0 12px;color:#fff}
+#authScreen .eco-copy h1 span{color:var(--eco-lime)}
+#authScreen .eco-intro{font-size:clamp(15px,1.2vw,19px);line-height:1.5;margin:0 0 26px;color:#d9e7ce;max-width:690px}
+#authScreen .eco-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+#authScreen .eco-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-height:43px;padding:10px 15px;font:700 clamp(12px,1vw,15px)/1.25 var(--dogo-brand-font);text-decoration:none;cursor:pointer;border-radius:100px;border:1px solid transparent;box-shadow:none;white-space:nowrap;margin:0}
+#authScreen .eco-primary{background:var(--eco-lime);color:var(--eco-green)}
+#authScreen .eco-primary:hover{background:#defa82}
+#authScreen .eco-outline{background:transparent;border-color:#a2b7a5;color:#fff}
+#authScreen .eco-outline:hover{background:#ffffff19}
+#authScreen .eco-visual{min-width:0;position:relative;min-height:100%;overflow:hidden;background:#7d865a}
+#authScreen .eco-visual>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;display:block}
+#authScreen .eco-promo{display:flex;align-items:center;gap:12px;position:absolute;z-index:1;inset:auto 6.5% 7% 6.5%;background:var(--eco-card);color:var(--eco-green);border-radius:15px;padding:13px;box-shadow:0 8px 24px #0002;text-decoration:none}
+#authScreen .eco-promo-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;background:#e4f5ce;font-size:25px;font-weight:750}
+#authScreen .eco-promo-content{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+#authScreen .eco-promo strong{font-size:clamp(13px,1.1vw,18px);line-height:1.25;font-weight:750}
+#authScreen .eco-promo small{font-size:clamp(11px,.9vw,14px);color:var(--eco-mute);line-height:1.3}
+#authScreen .eco-promo-arrow{font-size:23px;margin-left:auto}
+#authScreen .eco-benefits{list-style:none;display:flex;gap:18px;justify-content:space-around;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--eco-border);padding:21px 0;margin:0}
+#authScreen .eco-benefits li{display:flex;align-items:center;gap:9px;font-weight:650;font-size:clamp(13px,1.15vw,17px);color:var(--eco-green)}
+#authScreen .eco-benefits li::before{content:"";width:10px;height:10px;flex:none;background:var(--eco-lime);border-radius:50%}
+#authScreen .eco-solutions{padding:27px 0 0;scroll-margin-top:calc(98px + env(safe-area-inset-top,0px))}
+#authScreen .eco-section-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:19px}
+#authScreen .eco-section-head h2{font-size:clamp(27px,2.5vw,39px);font-weight:750;letter-spacing:-.035em;line-height:1.2;color:var(--eco-green);margin:0 0 7px}
+#authScreen .eco-section-head p{font-size:clamp(14px,1.1vw,17px);color:var(--eco-mute);margin:0}
+#authScreen .eco-section-head a,#authScreen .eco-card>a,#authScreen .eco-operations>a{font-size:clamp(13px,1vw,16px);font-weight:750;color:var(--eco-green);text-decoration:none}
+#authScreen .eco-section-head a:hover,#authScreen .eco-card>a:hover,#authScreen .eco-operations>a:hover{text-decoration:underline}
+#authScreen .eco-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#authScreen .eco-card{display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:180px;padding:20px;border:1px solid var(--eco-border);border-radius:17px;background:var(--eco-card)}
+#authScreen .eco-card-featured{background:#e4f5ce;border-color:#c6dda4}
+#authScreen .eco-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;margin-bottom:12px;font-size:clamp(11px,.8vw,13px);text-transform:uppercase;font-weight:750;color:var(--eco-mute)}
+#authScreen .eco-badge{background:#e8efda;border-radius:999px;padding:6px 11px;white-space:nowrap;text-transform:none;font-size:11px;font-weight:650}
+#authScreen .eco-card h3{font-size:clamp(20px,1.65vw,26px);line-height:1.15;color:var(--eco-green);font-weight:750;margin:0 0 7px;letter-spacing:-.025em}
+#authScreen .eco-card p{font-size:clamp(13px,1.05vw,16px);line-height:1.45;color:var(--eco-mute);margin:0 0 14px}
+#authScreen .eco-card>a{margin-top:auto;line-height:1.35}
+#authScreen .eco-operations{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid var(--eco-border);margin-top:18px;padding:16px 0;color:var(--eco-green)}
+#authScreen .eco-operations p{margin:4px 0 0;font-size:13px;color:var(--eco-mute)}
+#authScreen[data-view="home"] #getApp,#authScreen[data-view="home"] #homeCta{max-width:calc(1600px + 2 * var(--eco-gutter));padding-left:var(--eco-gutter);padding-right:var(--eco-gutter);padding-bottom:0}
+#authScreen[data-view="home"] .site-app-card,#authScreen[data-view="home"] .site-cta-card{padding:24px;border:1px solid var(--eco-border);border-radius:17px;box-shadow:none;background:var(--eco-card)}
+#authScreen[data-view="home"] .site-cta-card{background:#e4f5ce}
+#authScreen[data-view="home"] .landing-footer{margin-top:25px;border-color:var(--eco-border);color:var(--eco-green)}
+#authScreen .eco-wrap :focus-visible,#authScreen .dogo-nav :focus-visible{outline:3px solid #77a622;outline-offset:3px}
+@media(max-width:860px){
+ #authScreen[data-view="home"]{padding-top:calc(69px + env(safe-area-inset-top,0px))}
+ #authScreen .dogo-nav-inner{height:69px;gap:8px}
+ #authScreen .dogo-links{display:none}
+ #authScreen .dogo-nav-actions{gap:6px}
+ #authScreen .dogo-nav-actions>.nav-btn-signin{display:none}
+ #authScreen .site-brand-logo{width:36px;height:36px;border-radius:10px}
+ #authScreen .dogo-brand{gap:8px!important}
+ #authScreen .dogo-brand .eco-brand-name{font-size:24px!important}
+ #authScreen .nav-btn-start{height:38px;padding:0 13px;font-size:13px}
+ #authScreen .nav-menu-toggle{display:flex;width:32px;height:32px}
+ #authScreen .eco-wrap{padding-top:14px}
+ #authScreen .eco-hero{grid-template-columns:minmax(0,1fr);border-radius:19px;min-height:0}
+ #authScreen .eco-copy{padding:25px 23px 19px}
+ #authScreen .eco-eyebrow{font-size:11px;margin-bottom:20px}
+ #authScreen .eco-copy h1{font-size:clamp(31px,8.2vw,53px);line-height:1.18;margin-bottom:13px}
+ #authScreen .eco-intro{font-size:clamp(14px,3.4vw,17px);line-height:1.5;margin-bottom:18px}
+ #authScreen .eco-actions{gap:8px}
+ #authScreen .eco-btn{min-height:38px;font-size:12px;padding:9px 12px}
+ #authScreen .eco-visual{min-height:clamp(210px,52vw,350px)}
+ #authScreen .eco-visual>img{object-position:50% 32%}
+ #authScreen .eco-promo{padding:12px;inset:auto 3.5% 6% 3.5%;gap:10px;border-radius:15px}
+ #authScreen .eco-promo-icon{width:39px;height:39px;font-size:24px}
+ #authScreen .eco-promo strong{font-size:12.5px}
+ #authScreen .eco-promo small{font-size:10.5px}
+ #authScreen .eco-promo-arrow{display:none}
+ #authScreen .eco-benefits{align-items:flex-start;flex-direction:column;gap:9px;padding:19px 0 14px}
+ #authScreen .eco-benefits li{font-size:13px}
+ #authScreen .eco-solutions{padding-top:23px;scroll-margin-top:85px}
+ #authScreen .eco-section-head{display:block;margin-bottom:16px}
+ #authScreen .eco-section-head h2{font-size:clamp(27px,7vw,34px);max-width:480px;line-height:1.22}
+ #authScreen .eco-section-head p{font-size:14px}
+ #authScreen .eco-section-head>a{display:none}
+ #authScreen .eco-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #authScreen .eco-card{min-height:178px;padding:13px;border-radius:17px}
+ #authScreen .eco-card-top{gap:6px;flex-direction:column;align-items:flex-start;font-size:9.5px;margin-bottom:10px}
+ #authScreen .eco-badge{font-size:10px;padding:5px 9px}
+ #authScreen .eco-card h3{font-size:17px}
+ #authScreen .eco-card p{font-size:12.5px;line-height:1.45}
+ #authScreen .eco-card>a{font-size:12px}
+}
+@media(max-width:365px){
+ #authScreen .dogo-brand .eco-brand-name{font-size:20px!important}
+ #authScreen .site-brand-logo{width:30px;height:30px}
+ #authScreen .dogo-nav-inner{gap:5px}
+ #authScreen .nav-btn-start{padding:0 10px;font-size:12px}
+ #authScreen .eco-copy{padding-inline:18px}
+ #authScreen .eco-copy h1{font-size:30px}
+ #authScreen .eco-grid{grid-template-columns:1fr}
+ #authScreen .eco-card{min-height:0}
+}
+@media(prefers-reduced-motion:reduce){#authScreen .eco-wrap *{scroll-behavior:auto!important;transition:none!important}}

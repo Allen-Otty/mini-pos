@@ -1,4 +1,4 @@
-const CACHE_NAME = "dogo-pos-cache-v80";
+const CACHE_NAME = "dogo-pos-cache-v81";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -25,6 +25,7 @@ const ASSETS_TO_CACHE = [
   "./team.html",
   "./assets/css/theme.css",
   "./assets/css/brand.css",
+  "./assets/css/ecosystem-home.css",
   "./assets/js/app-shell.js",
   "./assets/js/dogo-data.js",
   "./assets/js/payment-attempt.js",
