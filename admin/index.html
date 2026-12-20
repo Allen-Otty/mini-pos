@@ -1270,7 +1270,7 @@
             <div class="ai-chat-body" id="aiChatBody">
               <div class="ai-bubble bot">
                 Welcome to your private Dogo Intelligence Engine. Ask about platform growth, marketplace, wholesale, finance partners or delivery.<br>
-                Ask me anything in plain language (English, Swahili or Sheng): ""what is my platform overview?", "what modules are connected?", "what should I review?".
+                Ask me anything in plain language (English, Swahili or Sheng): "what is my platform overview?", "what modules are connected?", "what should I review?".
               </div>
             </div>
 
@@ -3837,9 +3837,9 @@ async function loadAiConfig() {
   document.getElementById('aiLimitHelp').value = c.daily_limit_help || 200;
   document.getElementById('aiKnowledge').value = c.knowledge || '';
   aiProviderChanged();
-  aiConfigured = !!(c.enabled && c.key_set);
+  aiConfigured = !!(c.enabled && c.admin_enabled && c.key_set);
   if (pill) {
-    pill.textContent = aiConfigured ? ('live · ' + c.provider + ' · ' + (c.calls_today || 0) + ' calls today') : (c.key_set ? 'key saved, switched off' : 'not connected');
+    pill.textContent = aiConfigured ? ('configured · ' + c.provider + ' · connection not yet tested') : (c.key_set ? 'key saved, switched off' : 'not connected');
     pill.className = 'tag ' + (aiConfigured ? 'tag-active' : 'tag-suspended');
   }
   const det = document.getElementById('aiSettings');
@@ -3872,9 +3872,16 @@ async function testAiConnection() {
   if (!(await saveAiConfig(true))) return;
   if (msg) msg.textContent = 'Testing…';
   const r = await aiCall([{ role: 'user', content: 'Reply with one short sentence confirming you are connected, and state how many businesses are on the platform.' }], 'manager');
-  if (msg) msg.innerHTML = r.reply
-    ? '<span style="color:#15803d;">✔ Working ('+ escapeHtml(r.provider + ' / ' + r.model) +'):</span> ' + escapeHtml(r.reply)
-    : '<span style="color:#dc2626;">✖ ' + escapeHtml(r.error || 'failed') + '</span>' + (r.code === 'ai_not_configured' ? ' — tick "AI switched on" and paste a key.' : '');
+  if (!msg || currentIsPrimary !== true) return;
+  if (r.reply && r.provider && r.provider !== 'rules') {
+    msg.textContent = 'Provider test passed (' + r.provider + ' / ' + r.model + '): ' + r.reply;
+    const pill = document.getElementById('aiStatusPill');
+    if (pill) { pill.textContent = 'provider tested · ' + r.provider; pill.className = 'tag tag-active'; }
+  } else if (r.provider === 'rules') {
+    msg.textContent = 'Rule-based engine works. External AI provider is not connected or is disabled. No provider test was performed.';
+  } else {
+    msg.textContent = 'Provider test failed: ' + (r.error || 'No provider response') + '. Check AI settings.';
+  }
 }
 
 async function clearAiKey() {
