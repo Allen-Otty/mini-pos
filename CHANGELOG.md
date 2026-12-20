@@ -1,6 +1,10 @@
 # Dogo POS â€” Changelog
 
 ## Unreleased
+### 21 December 2026
+
+- Existing buyers can open their first free business with the same Dogo ID. Partner applicants can save, resume and discard private drafts.
+
 ### 20 December 2026
 
 - Added Dogo ID pathways, My Dogo, personal market lists and MFA-backed partner review.

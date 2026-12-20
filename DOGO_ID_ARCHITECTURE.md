@@ -8,4 +8,9 @@ Existing auth.users.id values are Dogo IDs. No password migration, account dupli
 - Local favourites, recent products and the last tracking code use UUID-specific keys. Unattributed legacy browser data remains untouched. Local storage is accessible to other users of the browser profile. No automatic import or cloud sync.
 - Orders use a hash of the authenticated UUID and a random tracking code. Old unbound codes cannot be silently claimed. Production had no marketplace_orders table. Check other environments for outstanding orders before upgrades.
 
-Multiple concurrent organization memberships, buyer-to-owner conversion, delegated invitations, device revocation, generalized permissions and complete suspension enforcement remain open. Preserve existing owner and platform switching until those paths have migration tests.
+Multiple concurrent organization memberships, delegated invitations, device revocation, generalized permissions and complete suspension enforcement remain open. Preserve existing owner and platform switching until those paths have migration tests.
+
+## First business and private drafts · 21 December
+A confirmed buyer without a POS profile, owned business or platform role can create one new free business from My Dogo. The SQL function locks the Auth row, checks account eligibility and writes the tenant and owner profile in one transaction. Identity and email come from Auth. Existing staff cannot switch tenants through this path. A second request is rejected. Reload to recover after a lost response.
+
+Draft storage is separate from review. Only the applicant can read, update or discard a draft. Submission deletes its matching draft in the same transaction.

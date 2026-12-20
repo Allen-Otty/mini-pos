@@ -5,7 +5,7 @@ Status applies to the capability in each row. A database installation or page al
 | Phase | Status | Evidence and remaining work |
 |---|---|---|
 | 1 Identity | Partially implemented | Auth UUID reuse and profile guards deployed. Multi-organization membership, invitations and device controls missing. |
-| 2 Onboarding | Partially implemented | Seven choices and review flow. Drafts, full verification and existing-buyer conversion missing. |
+| 2 Onboarding | Partially implemented | Seven choices and review flow. Private drafts and first-business setup added. Full verification remains open. |
 | 3 My Dogo | Partially implemented | Personal workspace and scoped local lists. Address book, history, receipts, cancellation, refund, verified reviews, reorder and messaging missing. |
 | 4 Merchant workspace | Partially implemented | Existing POS inventory, staff and sales. Cross-channel stock lifecycle unverified. |
 | 5 Market | Partially implemented | Catalogue and moderation schema present. Online order storage not deployed. Multi-store baskets missing. |
