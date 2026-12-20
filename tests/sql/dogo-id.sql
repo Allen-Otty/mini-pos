@@ -29,3 +29,31 @@ do $$ begin
  if exists(select from public.dogo_applications) then raise exception 'cross-user read'; end if;
  begin insert into public.profiles values(auth.uid(),'one','admin',true); raise exception 'self provision'; exception when insufficient_privilege then null; end;
 end $$;
+reset role;
+create function public.is_platform_admin() returns boolean language sql as $$ select current_setting('test.admin')='yes' $$;
+create or replace function auth.jwt() returns jsonb language sql as $$ select jsonb_build_object('aal',current_setting('test.aal'),'is_anonymous',false) $$;
+-- REVIEW
+set role authenticated;
+set test.admin='yes';
+set test.aal='aal1';
+do $$ begin
+ if exists(select from public.dogo_applications) then raise exception 'missing MFA'; end if;
+end $$;
+set test.aal='aal2';
+set test.admin='no';
+update public.dogo_applications set status='under_review';
+set test.admin='yes';
+do $$ begin
+ if (select status from public.dogo_applications) is distinct from 'submitted' then raise exception 'admin check'; end if;
+ begin update public.dogo_applications set status='approved'; raise exception 'skipped review'; exception when check_violation then null; end;
+end $$;
+update public.dogo_applications set status='under_review';
+set test.uid='00000000-0000-0000-0000-000000000001';
+update public.dogo_applications set status='declined';
+set test.uid='00000000-0000-0000-0000-000000000002';
+update public.dogo_applications set status='approved';
+reset role;
+do $$ begin
+ if (select count(*) from public.dogo_application_events)<>2 or
+    (select status from public.dogo_applications)<>'approved' then raise exception 'invalid audit'; end if;
+end $$;

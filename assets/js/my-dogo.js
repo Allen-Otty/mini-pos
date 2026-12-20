@@ -71,6 +71,7 @@ async function start() {
   sb.auth.onAuthStateChange((event,current)=>{
     if(current?.user.id!==user.id) location.replace('my-dogo.html');
   });
+  if(params.has('review')) return reviewQueue(sb,user.id);
   if(params.has('join')) return;
   if(next==='orders'||next==='market') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
   const applications=await sb.from('dogo_applications').select('pathway,status,organization').eq('applicant',user.id);
@@ -104,3 +105,48 @@ async function start() {
   byId('pos').hidden=!membership.data?.active;
 }
 start().catch(()=>message('Could not load Dogo ID. Check your connection and reload.'));
+
+async function reviewQueue(sb,id) {
+  show('review');
+  const admin=await sb.rpc('is_platform_admin');
+  if(admin.data!==true) return message('Platform administrator access required.');
+  const level=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(level.data?.currentLevel!=='aal2'){
+    const factors=await sb.auth.mfa.listFactors();
+    const factorId=factors.data?.totp[0]?.id;
+    if(!factorId) return message('A verified authenticator is required before review.');
+    byId('mfa').hidden=false;
+    byId('mfa').onsubmit=async event=>{
+      event.preventDefault();
+      const result=await sb.auth.mfa.challengeAndVerify({factorId,code:byId('code').value});
+      if(result.error) return message('Verification unsuccessful. Try a new code.');
+      location.reload();
+    };
+    return;
+  }
+  const {data,error}=await sb.from('dogo_applications').select('*').neq('applicant',id)
+    .in('status',['submitted','under_review']).order('created_at').limit(100);
+  if(error) return message('Unable to load applications.');
+  if(!data.length) byId('queue').textContent='No applications awaiting your review.';
+  for(const row of data){
+    const card=document.createElement('article');
+    const heading=document.createElement('h2');
+    heading.textContent=row.organization;
+    const detail=document.createElement('p');
+    detail.textContent=[row.region,paths.get(row.pathway)[0],row.applicant,row.status.replace('_',' ')].join(' · ');
+    card.append(heading,detail);
+    for(const status of row.status==='submitted'?['under_review']:['approved','declined']){
+      const action=document.createElement('button');
+      action.textContent={under_review:'Start review',approved:'Approve',declined:'Decline'}[status];
+      action.onclick=async()=>{
+        if(!confirm(action.textContent+' · '+row.organization+'?')) return;
+        const result=await sb.from('dogo_applications').update({status})
+          .match({applicant:row.applicant,pathway:row.pathway,status:row.status}).select('status').single();
+        if(result.error) return message('Update failed. Refresh to check the current status and your session.');
+        location.reload();
+      };
+      card.append(action);
+    }
+    byId('queue').append(card);
+  }
+}
