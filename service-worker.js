@@ -1,4 +1,4 @@
-const CACHE_NAME = "dogo-pos-cache-v79";
+const CACHE_NAME = "dogo-pos-cache-v80";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -161,3 +161,4 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+

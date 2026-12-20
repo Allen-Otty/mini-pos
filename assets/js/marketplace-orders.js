@@ -9,18 +9,19 @@ async function call(path,data){
  const r=await fetch('/api/marketplace/merchant/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{}),cache:'no-store'});
  const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;
 }
-function button(text,action){const b=el('button',text);b.className='dogo-btn dogo-btn--sm';b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){status(e.message||'Update failed.');}finally{b.disabled=false;}};return b;}
-function field(name,type,value){const label=el('label',name+' '),input=el('input',null);input.type=type;input.className='dogo-input';input.value=value;input.min='0';input.max='250000';input.step='.01';input.required=true;label.append(input);return {label,input};}
+function button(text,action,primary=false){const b=el('button',text);b.className='dogo-btn dogo-btn--sm '+(primary?'dogo-btn--primary':'dogo-btn--outline');b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){status(e.message||'Update failed.');}finally{b.disabled=false;}};return b;}
+function field(name,type,value){const label=el('label',name+' '),input=el('input',null);input.type=type;label.className='dogo-field';input.className='dogo-input';input.value=value;input.min='0';input.max='250000';input.step='.01';input.required=true;label.append(input);return {label,input};}
 function card(o){
  const c=el('article',null);c.className='dogo-card';c.append(el('h3',o.customer_name+' · '+(names[o.status]||o.status)),el('p','Reference: '+o.id),el('p','Phone: '+o.phone+' · '+o.fulfillment),el('p',o.address||'Pickup at store'));
- const fields=new Map();for(const i of o.items){c.append(el('p',i.quantity+' × '+i.name+' — '+money(i.unit_price)));if(o.status==='received'&&i.unit_price===null){const f=field('Quote per unit — '+i.name,'number','');fields.set(i.product_id,f.input);c.append(f.label);}}
+ const actions=el('div',null);actions.className='dogo-btn-row';const fields=new Map();for(const i of o.items){c.append(el('p',i.quantity+' × '+i.name+' — '+money(i.unit_price)));if(o.status==='received'&&i.unit_price===null){const f=field('Quote per unit — '+i.name,'number','');fields.set(i.product_id,f.input);c.append(f.label);}}
  c.append(el('p','Subtotal: '+money(o.subtotal)+' · Delivery: '+money(o.delivery_fee)+' · Total: '+money(o.total)));if(o.receipt)c.append(el('p','Verified receipt: '+o.receipt));
  if(o.status==='received'){
  const fee=field('Delivery fee','number','0');if(o.fulfillment==='delivery')c.append(fee.label);
- c.append(button('Confirm quote and availability',async()=>{const quotes={};for(const [k,input] of fields){if(!input.checkValidity())throw Error('Enter all item prices.');quotes[k]=Number(input.value);}if(!fee.input.checkValidity())throw Error('Enter a valid delivery fee.');if(!confirm('Confirm stock is available and send this quote to the customer?'))return;await call('confirm',{id:o.id,delivery_fee:Number(fee.input.value),quotes});await load();}));
+ actions.append(button('Confirm quote and availability',async()=>{const quotes={};for(const [k,input] of fields){if(!input.checkValidity())throw Error('Enter all item prices.');quotes[k]=Number(input.value);}if(!fee.input.checkValidity())throw Error('Enter a valid delivery fee.');if(!confirm('Confirm stock is available and send this quote to the customer?'))return;await call('confirm',{id:o.id,delivery_fee:Number(fee.input.value),quotes});await load();},true));
  }
  const steps={received:['declined','Decline order'],awaiting_payment:['declined','Decline before payment'],paid:['preparing','Start preparing'],preparing:o.fulfillment==='pickup'?['ready_for_pickup','Ready for pickup']:['out_for_delivery','Dispatch order'],ready_for_pickup:['completed','Complete pickup'],out_for_delivery:['completed','Confirm delivery']};
- if(steps[o.status]){const [next,label]=steps[o.status];c.append(button(label,async()=>{if(!confirm(label+'?'))return;await call('advance',{id:o.id,status:next});await load();}));}
+ if(steps[o.status]){const [next,label]=steps[o.status];actions.append(button(label,async()=>{if(!confirm(label+'?'))return;await call('advance',{id:o.id,status:next});await load();},next!=='declined'));}
+ if(actions.childElementCount)c.append(actions);
  return c;
 }
 async function load(){status('Loading orders…');try{const d=await call('orders?page='+page);$('order-cards').replaceChildren(...d.orders.map(card));$('prev-orders').disabled=page===0;$('next-orders').disabled=!d.more;
@@ -29,3 +30,4 @@ async function load(){status('Loading orders…');try{const d=await call('orders
 $('prev-orders').onclick=()=>{page=Math.max(0,page-1);load();};$('next-orders').onclick=()=>{page++;load();};$('reload-orders').onclick=load;
 (async()=>{const ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet.');return;}await load();})().catch(()=>status('Unable to open online orders.'));
 })();
+

@@ -16,16 +16,16 @@ const r=await fetch(endpoint+name,{method:'POST',headers:{apikey:key,'Content-Ty
 if(!r.ok)throw Error('Marketplace unavailable');return r.json();
 }
 function storeCard(s) {
- const el=node('article',null,'store-card'), a=node('a','Visit shop');a.href=linkFor(s.slug);
+ const el=node('article',null,'dogo-card store-card'), a=node('a','Visit shop');a.href=linkFor(s.slug);
  el.append(node('h3',s.name),node('p',s.town||'Kenya'),node('p',s.about||''),a);return el;
 }
 function productCard(p) {
- const el=node('article',null,'product-card');
+ const el=node('article',null,'dogo-card product-card');
  if(typeof p.photo_url==='string'&&p.photo_url.startsWith('https://uzwomzkzqrpiumtnniik.supabase.co/storage/v1/object/public/product-photos/')) {
  const img=node('img',null);img.src=p.photo_url;img.alt=p.name;img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.replaceWith(node('div','Photo unavailable','product-placeholder')));el.append(img);
  } else el.append(node('div','Photo unavailable','product-placeholder'));
  const a=node('a',p.store_name+(p.town?' · '+p.town:''));a.href=linkFor(p.slug);
- const button=node('button','Add to cart');button.onclick=()=>add(p);
+ const button=node('button','Add to cart','dogo-btn dogo-btn--primary dogo-btn--block');button.onclick=()=>add(p);
  el.append(node('h3',p.name),a,node('p',p.category||''),node('p',p.description||''),node('p',p.price===null?'Request quote':money(p.price)+(p.unit?' / '+p.unit:''),'price'),button);return el;
 }
 async function load(type,append=false) {
@@ -51,7 +51,7 @@ function add(p){if(checkoutToken){$('cart-note').textContent='You have started c
 }
 function renderCart(){const div=$('cart-items');div.replaceChildren();let total=0,quote=false,count=0;
  for(const [id,item] of cart){count+=item.qty;if(item.p.price===null)quote=true;else total+=Number(item.p.price)*item.qty;
- const line=node('div',null,'cart-line'),label=node('span',item.p.name),qty=node('input',null),remove=node('button','Remove');qty.type='number';qty.min='1';qty.max='99';qty.value=item.qty;qty.setAttribute('aria-label','Quantity for '+item.p.name);qty.onchange=()=>{if(checkoutToken){renderCart();return;}item.qty=Math.max(1,Math.min(99,Math.floor(Number(qty.value)||1)));renderCart();};qty.disabled=remove.disabled=!!checkoutToken;remove.onclick=()=>{cart.delete(id);renderCart();};line.append(label,qty,remove);div.append(line);}
+ const line=node('div',null,'cart-line'),label=node('span',item.p.name),qty=node('input',null,'dogo-input'),remove=node('button','Remove','dogo-btn dogo-btn--outline dogo-btn--sm');qty.type='number';qty.min='1';qty.max='99';qty.value=item.qty;qty.setAttribute('aria-label','Quantity for '+item.p.name);qty.onchange=()=>{if(checkoutToken){renderCart();return;}item.qty=Math.max(1,Math.min(99,Math.floor(Number(qty.value)||1)));renderCart();};qty.disabled=remove.disabled=!!checkoutToken;remove.onclick=()=>{cart.delete(id);renderCart();};line.append(label,qty,remove);div.append(line);}
  $('cart-toggle').textContent='Cart ('+count+')';$('cart-total').textContent=cart.size?(quote?'Some prices are on request. ': '')+'Estimated priced items: '+money(total):'Your basket is empty.';$('checkout').disabled=!cart.size||!!checkoutToken;$('inapp-checkout').disabled=!cart.size;
 }
 $('checkout').onclick=()=>{const first=cart.values().next().value;if(!first||!validPhone(first.p.whatsapp))return;
@@ -77,3 +77,4 @@ $('order-form').onsubmit=async e=>{
 $('search-form').onsubmit=e=>{e.preventDefault();search=$('search').value.trim();refresh();};
 $('more-stores').onclick=()=>load('stores',true);$('more-products').onclick=()=>load('products',true);$('cart-toggle').onclick=()=>{$('cart-note').textContent='';renderCart();$('cart').showModal();};$('cart-close').onclick=()=>$('cart').close();refresh();
 })();
+

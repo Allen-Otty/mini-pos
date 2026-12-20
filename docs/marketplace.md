@@ -23,3 +23,8 @@ Turn existing DogoPOS merchant catalogues into opt-in public storefronts and a s
 4. Try duplicate slug, malformed numbers, invalid slug, XSS text, negative paging, another tenant's product, no match, image failure, network failure. Verify no unsafe links or fake checkout success.
 5. Guest purchases: search shop or town, select products, quantity change, remove item, one merchant per cart, WhatsApp destination exactly the public store number. A WhatsApp message is only prepared; buyer must send.
 6. Run accessibility checks on mobile and desktop, plus build allowlist and all existing POS tests.
+
+
+## Design consistency
+
+The shopper storefront and order tracking load `assets/css/theme.css` (which imports `brand.css`) before `marketplace.css`. The public `dogo-market-shell dogo-clay` skin uses the same brand tokens, typeface, logo, inputs, cards, focus styles, and primary/secondary buttons as the new multipage POS shell. `marketplace.css` owns responsive commerce layout only; it must not define its own colors or font. Public pages use the default DogoPOS palette and remain accessible without merchant authentication or authenticated navigation scripts. Merchant store management and online orders use the existing DogoPOS app shell and each business's chosen theme preset. Change shared brand colors in `brand.css`, not on individual marketplace pages.
