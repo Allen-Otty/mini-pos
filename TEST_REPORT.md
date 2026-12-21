@@ -8,3 +8,6 @@
 
 ## 21 December continuation
 113 Node tests passed. Disposable PostgreSQL-compatible PGlite tests covered failed-profile rollback, duplicate creation, invalid contact, unverified identity, private draft isolation, upsert, and submission cleanup. Chromium at 390 and 1366 px exercised the signed-in business form using a mocked Auth session and RPC, plus the existing visitor paths. No live account or business was created. PostgreSQL 17 CI now runs both database fixtures in separate clusters.
+
+## Password recovery entry
+Chromium at 390 and 1366 px opened the existing recovery form directly from My Dogo. All 113 Node tests passed. This check covered navigation. Email delivery and redemption still need an isolated mailbox test.

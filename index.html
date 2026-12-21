@@ -16885,7 +16885,8 @@ async function saveNewProductFromPage() {
   /* Landing is light only: keep the clay palette even if a dark theme was saved earlier (not stored). */
   try { document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}
   route(false);
-  if (location.hash === "#signup") showAuthTab("signup");
+  if (location.hash === '#signup') showAuthTab('signup');
+  if (location.hash === '#forgot') showAuthTab('forgot');
 })();
 </script>
 <script src="assets/js/app-version.js"></script>
