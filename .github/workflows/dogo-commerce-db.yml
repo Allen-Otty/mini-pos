@@ -1,0 +1,23 @@
+name: Dogo commerce database
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: isolated-ci-only }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: isolated-ci-only }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reservations, storefront entitlements, concurrency
+        run: createdb commerce && PGDATABASE=commerce bash tests/sql/run-dogo-commerce.sh
+      - name: Least privilege and rollback
+        run: createdb lp && PGDATABASE=lp psql -X -v ON_ERROR_STOP=1 -f tests/sql/least-privilege.sql

@@ -5,6 +5,7 @@ let page=0;
 const status=v=>$('orders-status').textContent=v;
 const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting Pesapal verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
 async function call(path,data){
+async function api(path,body){const {data}=await D.sb.auth.getSession();const r=await fetch('/api/marketplace/merchant/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
  const {data:{session}}=await D.sb.auth.getSession();if(!session?.access_token)throw Error('Sign in again.');
  const r=await fetch('/api/marketplace/merchant/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{}),cache:'no-store'});
  const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;
@@ -12,7 +13,7 @@ async function call(path,data){
 function button(text,action,primary=false){const b=el('button',text);b.className='dogo-btn dogo-btn--sm '+(primary?'dogo-btn--primary':'dogo-btn--outline');b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){status(e.message||'Update failed.');}finally{b.disabled=false;}};return b;}
 function field(name,type,value){const label=el('label',name+' '),input=el('input',null);input.type=type;label.className='dogo-field';input.className='dogo-input';input.value=value;input.min='0';input.max='250000';input.step='.01';input.required=true;label.append(input);return {label,input};}
 function card(o){
- const c=el('article',null);c.className='dogo-card';c.append(el('h3',o.customer_name+' · '+(names[o.status]||o.status)),el('p','Reference: '+o.id),el('p','Phone: '+o.phone+' · '+o.fulfillment),el('p',o.address||'Pickup at store'));
+ const c=el('article',null);c.className='dogo-card';c.append(el('h3',o.customer_name+' · '+(names[o.status]||o.status)),el('p','Reference: '+o.id),el('p','Phone: '+o.phone+' · '+o.fulfillment),el('p',o.address||'Pickup at store'));if(o.stock_state==='short')c.append(el('p','Stock shortfall: this paid order could not be taken from stock. Restock or arrange a refund.'));
  const actions=el('div',null);actions.className='dogo-btn-row';const fields=new Map();for(const i of o.items){c.append(el('p',i.quantity+' × '+i.name+' — '+money(i.unit_price)));if(o.status==='received'&&i.unit_price===null){const f=field('Quote per unit — '+i.name,'number','');fields.set(i.product_id,f.input);c.append(f.label);}}
  c.append(el('p','Subtotal: '+money(o.subtotal)+' · Delivery: '+money(o.delivery_fee)+' · Total: '+money(o.total)));if(o.receipt)c.append(el('p','Verified receipt: '+o.receipt));
  if(o.status==='received'){
@@ -24,7 +25,14 @@ function card(o){
  if(actions.childElementCount)c.append(actions);
  return c;
 }
-async function load(){status('Loading orders…');try{const d=await call('orders?page='+page);$('order-cards').replaceChildren(...d.orders.map(card));$('prev-orders').disabled=page===0;$('next-orders').disabled=!d.more;
+async function loadIssues(){
+ try{const d=await api('issues'),box=$('issue-cards');box.replaceChildren();$('issue-section').hidden=!d.issues.length;
+  for(const i of d.issues){const c=el('article',null);c.className='dogo-card';c.append(el('h3',i.kind+' · '+i.status),el('p','Order: '+i.order_id),el('p',i.message));if(i.response)c.append(el('p','Your response: '+i.response));
+   if(['open','accepted'].includes(i.status)){const input=el('textarea',null);input.className='dogo-textarea';input.maxLength=1000;input.setAttribute('aria-label','Response to customer');const row=el('div',null);row.className='dogo-btn-row';for(const [next,label] of [['accepted','Accept'],['rejected','Reject'],['resolved','Mark resolved']])row.append(button(label,async()=>{await api('issues',{id:i.id,status:next,response:input.value});await loadIssues();}));c.append(input,row);}
+   box.append(c);}
+ }catch{$('issue-section').hidden=true;}
+}
+async function load(){loadIssues();status('Loading orders…');try{const d=await call('orders?page='+page);$('order-cards').replaceChildren(...d.orders.map(card));$('prev-orders').disabled=page===0;$('next-orders').disabled=!d.more;
  const paid=d.orders.filter(o=>o.receipt&&['paid','preparing','ready_for_pickup','out_for_delivery','completed'].includes(o.status));$('collection-summary').textContent='This page: '+d.orders.length+' orders · '+paid.length+' verified payments · '+money(paid.reduce((n,o)=>n+Number(o.total),0))+' collected.';status(d.orders.length?'Orders updated.':'No orders on this page.');}
  catch(e){$('order-cards').replaceChildren();status(e.message||'Could not load orders.');}}
 $('prev-orders').onclick=()=>{page=Math.max(0,page-1);load();};$('next-orders').onclick=()=>{page++;load();};$('reload-orders').onclick=load;

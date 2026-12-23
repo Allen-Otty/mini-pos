@@ -100,35 +100,43 @@ async function load(type,append=false) {
 async function loadShop(){try{const rows=await rpc('marketplace_browse_stores',{q:'',store_slug:shop,take:1,skip:0});const s=rows[0];const summary=$('store-summary');summary.hidden=false;if(!s){summary.replaceChildren(node('p','This shop is not currently published.'));return;} $('product-heading').textContent=s.name+' — products';summary.replaceChildren(node('h2',s.name),node('p',s.town||'Kenya'),node('p',s.about||''));document.title=s.name+' | Dogo Market';}catch(e){$('store-summary').hidden=false;$('store-summary').textContent='Could not load this shop.';}}
 function refresh(){generation++;offsets={stores:0,products:0};if(!shop)load('stores');else{$('market-hero').hidden=true;$('shop-section').hidden=true;$('store-heading').hidden=true;$('store-state').hidden=true;loadShop();}load('products');}
 function add(p,show=true){if(!buyer.requireAccount())return;if(checkoutToken){$('cart-note').textContent='You have started checkout. Recover your existing order before changing this cart.';openCart();return;}if(!validPhone(p.whatsapp))return;
- const first=cart.values().next().value;
- if(first&&first.p.slug!==p.slug){$('cart-note').textContent='One shop per order. Checkout or remove the existing items before starting another shop’s order.';openCart();return;}
  const old=cart.get(p.product_id);if(!old&&cart.size>=25){$('cart-note').textContent='This basket has 25 items. Please checkout before adding more.';openCart();return;}
  cart.set(p.product_id,{p,qty:Math.min((old?.qty||0)+1,99)});$('cart-note').textContent='Added to your basket.';renderCart();$('cart-feedback').textContent=p.name+' added to basket.';if(show)openCart();
 }
 function renderCart(){const div=$('cart-items'),summary=$('quick-items');div.replaceChildren();summary.replaceChildren();let total=0,quote=false,count=0;
  for(const [id,item] of cart){count+=item.qty;if(item.p.price===null)quote=true;else total+=Number(item.p.price)*item.qty;
- const line=node('div',null,'cart-line'),label=node('span',item.p.name),qty=node('input',null,'dogo-input'),remove=node('button','Remove','dogo-btn dogo-btn--outline dogo-btn--sm');qty.type='number';qty.min='1';qty.max='99';qty.value=item.qty;qty.setAttribute('aria-label','Quantity for '+item.p.name);qty.onchange=()=>{if(checkoutToken){renderCart();return;}item.qty=Math.max(1,Math.min(99,Math.floor(Number(qty.value)||1)));renderCart();};qty.disabled=remove.disabled=!!checkoutToken;remove.onclick=()=>{cart.delete(id);renderCart();};line.append(label,qty,remove);div.append(line);summary.append(node('p',item.qty+' × '+item.p.name,'quick-item'));}
+ const line=node('div',null,'cart-line'),label=node('span',item.p.name+' · '+item.p.store_name),qty=node('input',null,'dogo-input'),remove=node('button','Remove','dogo-btn dogo-btn--outline dogo-btn--sm');qty.type='number';qty.min='1';qty.max='99';qty.value=item.qty;qty.setAttribute('aria-label','Quantity for '+item.p.name);qty.onchange=()=>{if(checkoutToken){renderCart();return;}item.qty=Math.max(1,Math.min(99,Math.floor(Number(qty.value)||1)));renderCart();};qty.disabled=remove.disabled=!!checkoutToken;remove.onclick=()=>{cart.delete(id);renderCart();};line.append(label,qty,remove);div.append(line);summary.append(node('p',item.qty+' × '+item.p.name,'quick-item'));}
  $('cart-toggle').textContent=$('mobile-cart-toggle').textContent='Cart ('+count+')';$('cart-total').textContent=cart.size?(quote?'Some prices are on request. ': '')+'Estimated priced items: '+money(total):'Your basket is empty.';$('quick-total').textContent=$('cart-total').textContent;$('quick-checkout').disabled=!cart.size;$('checkout').disabled=!cart.size||!!checkoutToken;$('inapp-checkout').disabled=!cart.size;
+ const shops=shopGroups().size;$('checkout').disabled=$('checkout').disabled||shops>1;$('multi-note').hidden=shops<2;$('multi-note').textContent=shops<2?'':shops+' shops in this basket. Each shop gets its own order, delivery fee and payment.';
 }
+function shopGroups(){const groups=new Map();for(const item of cart.values()){if(!groups.has(item.p.slug))groups.set(item.p.slug,[]);groups.get(item.p.slug).push(item);}return groups;}
 $('checkout').onclick=()=>{if(!buyer.requireAccount())return;const first=cart.values().next().value;if(!first||!validPhone(first.p.whatsapp))return;
  const lines=Array.from(cart.values()).map(({p,qty})=>qty+' × '+p.name+' — '+(p.price===null?'price on request':money(p.price)+' each'));
  const text='Hello '+first.p.store_name+', I found your store on Dogo Market. Please confirm my order:\n\n'+lines.join('\n')+'\n\nPlease confirm availability, total price and pickup/delivery options.\nStore: '+location.origin+'/'+linkFor(first.p.slug);
  window.open('https://wa.me/'+first.p.whatsapp+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');$('cart-note').textContent='Order prepared in WhatsApp. Please send the message to the merchant.';
 };
-// One high-entropy tracking credential per submission; never put it in the URL.
+// One high-entropy tracking credential per shop order; never put it in the URL.
 $('inapp-checkout').onclick=()=>{if(!buyer.requireAccount())return;$('order-form').hidden=false;$('cart-note').textContent='Review your details below.';};
 $('order-method').onchange=()=>{const delivery=$('order-method').value==='delivery';$('address-label').hidden=!delivery;$('order-address').required=delivery;};
+const shopTokens=new Map();
+function saveToken(token){try{localStorage.setItem(trackingKey,token);}catch{try{sessionStorage.setItem(trackingKey,token);}catch{throw Error('Tracking storage unavailable');}}}
+function saveOrderToken(id,token){try{const map=JSON.parse(localStorage.getItem(trackingKey+':orders')||'{}');map[id]=token;localStorage.setItem(trackingKey+':orders',JSON.stringify(Object.fromEntries(Object.entries(map).slice(-50))));}catch{}}
 $('order-form').onsubmit=async e=>{
- e.preventDefault();const first=cart.values().next().value;if(!first)return;
- const btn=$('submit-order');btn.disabled=true;
+ e.preventDefault();if(!cart.size)return;
+ const btn=$('submit-order');btn.disabled=true;let placed=0;
  try{
-  if(!checkoutToken) checkoutToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-  try{localStorage.setItem(trackingKey,checkoutToken);}catch{try{sessionStorage.setItem(trackingKey,checkoutToken);}catch{throw Error('Tracking storage unavailable');}}
-  $('recover-order').hidden=false;renderCart();
-  const response=await fetch('/api/marketplace/orders',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token:checkoutToken,slug:first.p.slug,customer:$('order-name').value,phone:$('order-phone').value,fulfillment:$('order-method').value,address:$('order-address').value,items:Array.from(cart.values()).map(i=>({product_id:i.p.product_id,quantity:i.qty}))}),cache:'no-store'});
-  const data=await response.json();if(!response.ok||!data.success){$('cart-note').textContent=data.error||'Order unavailable. Keep your tracking code.';return;}
+  for(const [slug,items] of shopGroups()){
+   let token=shopTokens.get(slug);
+   if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');shopTokens.set(slug,token);}
+   checkoutToken=token;saveToken(token);$('recover-order').hidden=false;renderCart();
+   const response=await fetch('/api/marketplace/orders',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,slug,customer:$('order-name').value,phone:$('order-phone').value,fulfillment:$('order-method').value,address:$('order-address').value,items:items.map(i=>({product_id:i.p.product_id,quantity:i.qty}))}),cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok||!data.success){$('cart-note').textContent=items[0].p.store_name+': '+(data.error||'Order unavailable. Keep your tracking code.')+(placed?' '+placed+' other order(s) were placed; see Orders.':'');return;}
+   if(data.order?.id)saveOrderToken(data.order.id,token);
+   placed++;for(const i of items)cart.delete(i.p.product_id);shopTokens.delete(slug);checkoutToken=null;
+  }
   location.assign('marketplace-order.html');
- }catch{$('cart-note').textContent='Unable to confirm the submission. Use Recover or Track before creating another order.';}finally{btn.disabled=false;}
+ }catch{$('cart-note').textContent='Unable to confirm the submission. Use Recover or Track before creating another order.';}finally{btn.disabled=false;renderCart();}
 };
 $('search-form').onsubmit=e=>{e.preventDefault();searchFor($('search').value);};
 $('town-filter').onchange=()=>searchFor($('town-filter').value);

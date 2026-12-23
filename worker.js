@@ -85,7 +85,15 @@ export default {
 
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return addSecurityHeaders(await proxyApi(request, env));
     if (url.pathname.startsWith('/downloads/')) return addSecurityHeaders(await proxyDownload(request));
-    let response = await env.ASSETS.fetch(request);
+    // Merchant subdomains serve the one shared storefront. Accounts, checkout and every
+    // other page stay on the main origin so sessions are never split across subdomains.
+    const tenant = url.hostname.toLowerCase().match(/^([a-z0-9-]+)\.dogopos\.co\.ke$/);
+    let assetRequest = request;
+    if (tenant) {
+      if (url.pathname === '/') assetRequest = new Request(new URL('/store', url), request);
+      else if (!/^\/(assets|icons|images)\//.test(url.pathname)) return Response.redirect(ORIGIN + url.pathname + url.search, 302);
+    } else if (/^\/s\/[^/]+\/?$/.test(url.pathname)) assetRequest = new Request(new URL('/store', url), request);
+    let response = await env.ASSETS.fetch(assetRequest);
     const path = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
     if (PRIVATE_PATHS.some((item) => url.pathname === item || url.pathname === item.replace(/\.html$/, "") || url.pathname.startsWith(item + "/"))) {
       const headers = new Headers(response.headers);
