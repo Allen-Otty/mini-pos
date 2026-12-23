@@ -44,7 +44,7 @@ async function refresh(){
  catch(e){if(number!==generation)return;resetDetails();status(e.message||'Unable to refresh.');}
  finally{if(number===generation){$('refresh-order').disabled=false;if(loadedCode===code)timer=setTimeout(refresh,30000);}}
 }
-$('track-code').oninput=()=>{if(paying)return;++generation;clearTimeout(timer);resetDetails();$('refresh-order').disabled=false;status('Press Track to load this order.');};
+$('track-code').oninput=()=>{if(paying)return;issueOrder=null;$('issue-section').hidden=true;++generation;clearTimeout(timer);resetDetails();$('refresh-order').disabled=false;status('Press Track to load this order.');};
 $('track-form').onsubmit=e=>{e.preventDefault();refresh();};$('refresh-order').onclick=refresh;
 $('pay-order').onclick=async()=>{
  // A manually edited code cannot reuse another order's quote or payment URL.
@@ -58,6 +58,31 @@ $('pay-order').onclick=async()=>{
 };
 $('copy-code').onclick=async()=>{try{await navigator.clipboard.writeText($('track-code').value);status('Tracking code copied. Keep it private.');}catch{status('Select and copy the code manually.');}};
 $('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem(trackingKey);sessionStorage.removeItem(trackingKey);}catch{}$('track-code').value='';resetDetails();status('Saved tracking code removed.');};
+let issueOrder=null;
+async function api(path,body){const r=await fetch('/api/marketplace/'+path,{method:body?'POST':'GET',headers:await buyer.headers(),body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
+async function loadIssues(){
+ try{const d=await api('issues/mine'),list=$('issue-list');list.replaceChildren();
+  for(const i of d.issues.filter(x=>x.order_id===issueOrder)){const li=el('li',i.kind+' · '+i.status+' · '+i.message+(i.response?' · Merchant: '+i.response:''));
+   if(['open','accepted','rejected'].includes(i.status)){const b=el('button','Escalate to Dogo','dogo-btn dogo-btn--outline dogo-btn--sm');b.type='button';b.onclick=async()=>{try{await api('issues/escalate',{id:i.id});await loadIssues();}catch(e){status(e.message);}};li.append(b);}
+   list.append(li);}
+ }catch{}
+}
+function showIssues(id){issueOrder=id;$('issue-section').hidden=false;loadIssues();}
+$('issue-form').onsubmit=async e=>{e.preventDefault();if(!issueOrder)return;try{await api('issues',{order_id:issueOrder,kind:$('issue-kind').value,message:$('issue-message').value});$('issue-message').value='';status('Request sent to the merchant.');await loadIssues();}catch(x){status(x.message);}};
+async function loadMine(page=0){
+ try{
+  const r=await fetch('/api/marketplace/orders/mine?page='+page,{headers:await buyer.headers(),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)return;
+  const list=$('my-orders');if(!page)list.replaceChildren();$('mine-section').hidden=!d.orders.length&&!page;
+  let tokens={};try{tokens=JSON.parse(localStorage.getItem(trackingKey+':orders')||'{}');}catch{}
+  for(const o of d.orders){
+   const row=el('li',''),open=el('button',o.store_name+' · '+money(o.total)+' · '+(names[o.status]||o.status)+' · '+dateLabel(o.created_at),'dogo-btn dogo-btn--outline dogo-btn--block');open.type='button';
+   open.onclick=()=>{++generation;clearTimeout(timer);showIssues(o.id);const code=tokens[o.id];if(code&&valid(code)){$('track-code').value=code;refresh();return;}$('track-code').value='';render(o,null,'');$('pay-order').hidden=true;$('copy-code').disabled=true;status('Placed on another device. Use its tracking code to pay.');};
+   row.append(open);list.append(row);
+  }
+  $('more-orders').hidden=!d.more;$('more-orders').onclick=()=>loadMine(page+1);
+ }catch{}
+}
+loadMine();
 try{$('track-code').value=localStorage.getItem(trackingKey)||sessionStorage.getItem(trackingKey)||'';}catch{}
 if(valid($('track-code').value))refresh();
 })();

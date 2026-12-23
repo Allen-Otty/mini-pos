@@ -11,7 +11,7 @@ export function sanitizeOrder(body){
  return {slug,token,customer,phone,fulfillment,address:fulfillment==='delivery'?address:'',items:normalized};
 }
 export function shopperView(o){return {id:o.id,store_name:o.store_name,status:o.status,items:o.items,subtotal:o.subtotal,delivery_fee:o.delivery_fee,total:o.total,fulfillment:o.fulfillment,receipt:o.receipt,created_at:o.created_at,updated_at:o.updated_at,events:o.events||[]};}
-export function merchantView(o){return {...shopperView(o),customer_name:o.customer_name,phone:o.phone,address:o.address};}
+export function merchantView(o){return {...shopperView(o),stock_state:o.stock_state,customer_name:o.customer_name,phone:o.phone,address:o.address};}
 const transitions={received:['declined'],awaiting_payment:['declined'],paid:['preparing'],preparing:['ready_for_pickup','out_for_delivery'],ready_for_pickup:['completed'],out_for_delivery:['completed']};
 export function canTransition(o,next){return (transitions[o.status]||[]).includes(next)&&!(next==='ready_for_pickup'&&o.fulfillment!=='pickup')&&!(next==='out_for_delivery'&&o.fulfillment!=='delivery');}
 export function minorAmount(value){

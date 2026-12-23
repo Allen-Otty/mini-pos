@@ -1,0 +1,30 @@
+-- Indexes for the foreign keys flagged by the performance advisor. No index is removed.
+-- Rollback: supabase/rollback/20261225000100_fk_indexes.sql
+begin;
+create index if not exists purchase_invoice_items_business_id_fkidx on public.purchase_invoice_items(business_id);
+create index if not exists purchase_invoices_created_by_fkidx on public.purchase_invoices(created_by);
+create index if not exists purchase_invoices_expense_id_fkidx on public.purchase_invoices(expense_id);
+create index if not exists customer_invoices_customer_id_fkidx on public.customer_invoices(customer_id);
+create index if not exists product_serials_po_id_fkidx on public.product_serials(po_id);
+create index if not exists branch_stock_product_id_fkidx on public.branch_stock(product_id);
+create index if not exists customer_invoices_converted_from_id_fkidx on public.customer_invoices(converted_from_id);
+create index if not exists supplier_payments_supplier_id_fkidx on public.supplier_payments(supplier_id);
+create index if not exists product_lots_po_id_fkidx on public.product_lots(po_id);
+create index if not exists product_serials_lot_id_fkidx on public.product_serials(lot_id);
+create index if not exists stock_movements_lot_id_fkidx on public.stock_movements(lot_id);
+create index if not exists product_cost_history_business_id_fkidx on public.product_cost_history(business_id);
+create index if not exists stock_count_items_business_id_fkidx on public.stock_count_items(business_id);
+create index if not exists stock_count_items_product_id_fkidx on public.stock_count_items(product_id);
+create index if not exists stock_transfers_from_branch_id_fkidx on public.stock_transfers(from_branch_id);
+create index if not exists stock_transfers_to_branch_id_fkidx on public.stock_transfers(to_branch_id);
+create index if not exists stock_transfer_items_business_id_fkidx on public.stock_transfer_items(business_id);
+create index if not exists stock_transfer_items_product_id_fkidx on public.stock_transfer_items(product_id);
+create index if not exists admin_bot_links_user_id_fkidx on public.admin_bot_links(user_id);
+create index if not exists admin_bot_codes_user_id_fkidx on public.admin_bot_codes(user_id);
+create index if not exists cms_pages_created_by_fkidx on public.cms_pages(created_by);
+create index if not exists cms_pages_updated_by_fkidx on public.cms_pages(updated_by);
+create index if not exists cms_pages_published_by_fkidx on public.cms_pages(published_by);
+create index if not exists cms_page_revisions_created_by_fkidx on public.cms_page_revisions(created_by);
+create index if not exists cms_site_settings_updated_by_fkidx on public.cms_site_settings(updated_by);
+create index if not exists offline_sale_submissions_sale_id_fkidx on public.offline_sale_submissions(sale_id);
+commit;

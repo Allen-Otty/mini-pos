@@ -225,3 +225,6 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 /* Order tracking doesn't have a marketplace search or bottom navigation. */
 .market-header-inner:has(> nav):not(:has(.market-search)) { grid-template-columns: 1fr auto; }
 .market-header-inner:not(:has(.market-search)) .market-nav a { display: flex; }
+
+.my-orders{list-style:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.my-orders button{white-space:normal;text-align:left;height:auto;max-width:100%}

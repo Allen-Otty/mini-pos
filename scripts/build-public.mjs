@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = path.join(root, 'dist');
-const pages = ['my-dogo','index','dashboard','sell','catalog','customers','expenses','inventory','purchases','reports','settings','tables','team','equity','loans','fixedassets','payment-complete','bills','download','invoice','invoices','kitchen','orders','website-page','marketplace','marketplace-admin','marketplace-order','marketplace-orders','operations','b2b','b2b-orders','b2b-sell','b2b-admin','b2b-intelligence','b2b-finance','b2b-global'];
+const pages = ['my-dogo','index','dashboard','sell','catalog','customers','expenses','inventory','purchases','reports','settings','tables','team','equity','loans','fixedassets','payment-complete','bills','download','invoice','invoices','kitchen','orders','website-page','marketplace','marketplace-admin','marketplace-order','marketplace-orders','store','operations','b2b','b2b-orders','b2b-sell','b2b-admin','b2b-intelligence','b2b-finance','b2b-global'];
 const files = [...pages.map(p=>p+'.html'),'manifest.json','metadata.json','service-worker.js','robots.txt','sitemap.xml','_headers','admin/index.html','admin/cms.js','pos-system-kenya/index.html','inventory-management-kenya/index.html','restaurant-pos-kenya/index.html'];
 const allowed = /\.(css|js|png|webp|jpg|jpeg|svg|ico|woff2?)$/i;
 function copy(rel) {

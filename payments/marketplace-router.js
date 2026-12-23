@@ -36,8 +36,48 @@ api.post('/orders',requireBuyer,guard,ipLimit('order',30),tokenLimit('create',4)
  try{
   const {token,...request}=x;
   const result=one(await rpc('marketplace_create_order',{p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items}));
+  // History is keyed to the verified Auth id, never to anything the client sent.
+  if(!result.buyer_id)await patch('marketplace_orders',{id:'eq.'+result.id,buyer_id:'is.null'},{buyer_id:req.buyerId}).catch(()=>{});
   return res.json({success:true,order:shopperView(result)});
  }catch(e){return respond(res,e.code==='P0001'||e.code==='22P02'?409:503,'Order could not be placed. Check stock and store availability, then recover or retry with the same tracking code.');}
+}));
+
+api.get('/orders/mine',requireBuyer,ipLimit('mine',120),safe(async(req,res)=>{
+ const page=Math.min(200,Math.max(0,parseInt(req.query.page||'0',10)||0));
+ const rows=await query('marketplace_orders',{buyer_id:'eq.'+req.buyerId,order:'created_at.desc,id.desc',limit:'25',offset:String(page*25)});
+ return res.json({success:true,orders:rows.map(shopperView),more:rows.length===25});
+}));
+
+const issueView=i=>({id:i.id,order_id:i.order_id,kind:i.kind,message:i.message,status:i.status,response:i.response,history:i.history,created_at:i.created_at});
+api.get('/issues/mine',requireBuyer,ipLimit('issues',120),safe(async(req,res)=>{
+ const rows=await query('marketplace_order_issues',{buyer_id:'eq.'+req.buyerId,order:'created_at.desc',limit:'50'});
+ return res.json({success:true,issues:rows.map(issueView)});
+}));
+api.post('/issues',requireBuyer,ipLimit('issue-create',10),safe(async(req,res)=>{
+ const {order_id,kind}=req.body||{},message=String(req.body?.message||'').trim();
+ if(!isUuid(order_id)||!['complaint','return','refund'].includes(kind)||message.length<10||message.length>1000)return respond(res,400,'Describe the problem in at least 10 characters.');
+ const o=await first('marketplace_orders',{id:'eq.'+order_id,buyer_id:'eq.'+req.buyerId});
+ if(!o)return respond(res,404,'Order not found.');
+ try{
+  const row=one(await ledgerRequest('marketplace_order_issues',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({order_id:o.id,business_id:o.business_id,buyer_id:req.buyerId,kind,message})}));
+  return res.json({success:true,issue:issueView(row)});
+ }catch{return respond(res,409,'Could not submit. This order may already have an open request.');}
+}));
+api.post('/issues/escalate',requireBuyer,ipLimit('issue-escalate',10),safe(async(req,res)=>{
+ if(!isUuid(req.body?.id))return respond(res,400,'Invalid request.');
+ const [row]=await patch('marketplace_order_issues',{id:'eq.'+req.body.id,buyer_id:'eq.'+req.buyerId,status:'in.(open,accepted,rejected)'},{status:'escalated'});
+ return row?res.json({success:true,issue:issueView(row)}):respond(res,409,'This request cannot be escalated.');
+}));
+api.get('/merchant/issues',requireBusinessAdmin,admin,ipLimit('merchant-issues',120),safe(async(req,res)=>{
+ const rows=await query('marketplace_order_issues',{business_id:'eq.'+req.admin.business_id,order:'created_at.desc',limit:'50'});
+ return res.json({success:true,issues:rows.map(issueView)});
+}));
+api.post('/merchant/issues',requireBusinessAdmin,admin,ipLimit('merchant-issue-update',60),safe(async(req,res)=>{
+ const {id,status}=req.body||{},response=String(req.body?.response||'').trim();
+ if(!isUuid(id)||!['accepted','rejected','resolved'].includes(status)||response.length<5||response.length>1000)return respond(res,400,'Write a short response to the customer.');
+ // Escalated requests belong to the platform; a merchant cannot close them.
+ const [row]=await patch('marketplace_order_issues',{id:'eq.'+id,business_id:'eq.'+req.admin.business_id,status:'in.(open,accepted)'},{status,response});
+ return row?res.json({success:true,issue:issueView(row)}):respond(res,409,'This request can no longer be changed here.');
 }));
 
 async function reviewAttempt(a){
