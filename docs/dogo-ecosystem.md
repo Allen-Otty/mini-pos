@@ -16,8 +16,6 @@
 5. `supabase/dogo-storefronts.sql`
 6. `supabase/marketplace-issues.sql`
 
-Run `supabase/migrations/20261212…` onward in the repo order as already recorded. Deploy the database before the API and frontend.
-
 Rollback: matching files in `supabase/rollback/`. `marketplace-dogo.sql` reverses steps 4–6 (export requests and billing first).
 
 ## Environment
