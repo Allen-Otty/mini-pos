@@ -54,3 +54,6 @@ Legend: ✅ done and tested in this work · 🟡 partly there (existing or new) 
 
 ## Next action
 Apply migrations to a Supabase staging branch/project, then exercise merchant and admin screens with real sign-ins. Then workspace memberships (requirement 1).
+
+## PR and CI
+https://github.com/Allen-Otty/mini-pos/pull/39 — all GitHub test and database jobs passed. "Workers Builds: dogopos" fails, as it also did on six earlier closed PRs; `main` passes and `wrangler deploy --dry-run` passes locally. Read the build log in the Cloudflare dashboard before merging.
