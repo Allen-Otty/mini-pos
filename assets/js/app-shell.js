@@ -75,67 +75,69 @@
   //   not:  [types]  -> hidden for those business types
   //   labels: {type: 'Label'} -> per-type wording (falls back to `label`)
   // ------------------------------------------------------------------------
+  // Eight merchant workspaces. Everything else lives inside one of them.
   const MENU = [
-    { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'overview' },
-    { label: 'Inventory', icon: 'inventory', labels: { restaurant: 'Menu & Stock', sme: 'Catalogue' }, children: [
-      { id: 'catalog', label: 'Products', href: 'catalog.html', icon: 'products',
-        labels: { pharmacy: 'Medicines', restaurant: 'Menu Items', sme: 'Services & Products', agrovet: 'Agrovet Stock', hardware: 'Stock Items', wines: 'Wines & Spirits', kiosk: 'Kiosk Items', wholesale: 'Wholesale Stock' },
-        icons: { pharmacy: 'pill' } },
-      { id: 'inventory', label: 'Stock Levels', href: 'inventory.html', icon: 'inventory',
-        labels: { pharmacy: 'Stock & Expiry', agrovet: 'Stock & Expiry', restaurant: 'Ingredients & Stock', wines: 'Stock & Counts' },
-        icons: { pharmacy: 'clock', agrovet: 'clock' } }
+    { label: 'Overview', icon: 'overview', children: [
+      { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'overview' },
+      { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' }
     ]},
-    { label: 'Sales', icon: 'sales', labels: { pharmacy: 'Dispensing', restaurant: 'Restaurant', wholesale: 'Sales & Orders' }, children: [
+    { label: 'Point of Sale', icon: 'sales', labels: { pharmacy: 'Dispensing', restaurant: 'Restaurant' }, children: [
       { id: 'sell', label: 'New Sale', href: 'sell.html', icon: 'sales', not: ['restaurant'],
         labels: { pharmacy: 'Point of Sale', kiosk: 'Quick Sale', boutique: 'Checkout', wines: 'Till', agrovet: 'Counter', wholesale: 'Wholesale Sale' } },
       { id: 'orders', label: 'Take Orders', href: 'orders.html', icon: 'sales', only: ['restaurant'] },
       { id: 'kitchen', label: 'Kitchen Board', href: 'kitchen.html', icon: 'kitchen', only: ['restaurant'] },
       { id: 'tables', label: 'Menu & Tables', href: 'tables.html', icon: 'tables', only: ['restaurant'] },
-      { id: 'bills', label: 'Settle Bills', href: 'bills.html', icon: 'invoice', only: ['restaurant'] },
-      { id: 'invoices', label: 'Invoices', href: 'invoices.html#invoice', icon: 'invoice', not: ['kiosk', 'restaurant'] },
-      { id: 'quotes', label: 'Quotations', href: 'invoices.html#quote', icon: 'invoice', not: ['kiosk', 'restaurant'] },
-      { id: 'creditnotes', label: 'Credit Notes', href: 'invoices.html#credit_note', icon: 'loans', not: ['kiosk', 'restaurant'] }
+      { id: 'bills', label: 'Settle Bills', href: 'bills.html', icon: 'invoice', only: ['restaurant'] }
     ]},
-    { label: 'Purchases', icon: 'truck', labels: { pharmacy: 'Purchases' }, children: [
+    { label: 'Inventory', icon: 'inventory', labels: { restaurant: 'Menu & Stock' }, children: [
+      { id: 'catalog', label: 'Products', href: 'catalog.html', icon: 'products',
+        labels: { pharmacy: 'Medicines', restaurant: 'Menu Items', sme: 'Services & Products', agrovet: 'Agrovet Stock', hardware: 'Stock Items', wines: 'Wines & Spirits', kiosk: 'Kiosk Items', wholesale: 'Wholesale Stock' } },
+      { id: 'inventory', label: 'Stock Levels', href: 'inventory.html', icon: 'inventory',
+        labels: { pharmacy: 'Stock & Expiry', agrovet: 'Stock & Expiry', restaurant: 'Ingredients & Stock', wines: 'Stock & Counts' } },
       { id: 'po', label: 'Purchase Orders', href: 'purchases.html#orders', icon: 'invoice' },
       { id: 'grn', label: 'Goods Received', href: 'purchases.html#receipts', icon: 'truck' },
-      { id: 'suppay', label: 'Supplier Payments', href: 'purchases.html#payments', icon: 'wallet' },
-      { id: 'suppliers', label: 'Suppliers', href: 'purchases.html#suppliers', icon: 'users' }
+      { id: 'suppliers', label: 'Suppliers', href: 'purchases.html#suppliers', icon: 'users' },
+      { admin: true, id: 'b2bintel', label: 'Reorder Insights', href: 'b2b-intelligence.html', icon: 'reports' },
+      { admin: true, id: 'b2b', label: 'Wholesale Market', href: 'b2b.html', icon: 'products' },
+      { admin: true, id: 'b2bglobal', label: 'Global Sourcing', href: 'b2b-global.html', icon: 'truck' }
     ]},
-    { id: 'customers', label: 'Customers', href: 'customers.html', icon: 'users',
-      labels: { pharmacy: 'Patients & Contacts', agrovet: 'Farmers', boutique: 'Shoppers', sme: 'Clients', restaurant: 'Guests', wholesale: 'Customers & Credit' } },
+    { label: 'Orders', icon: 'invoice', children: [
+      { admin: true, id: 'online', label: 'Online Orders', href: 'marketplace-orders.html', icon: 'truck' },
+      { id: 'invoices', label: 'Invoices', href: 'invoices.html#invoice', icon: 'invoice', not: ['kiosk', 'restaurant'] },
+      { id: 'quotes', label: 'Quotations', href: 'invoices.html#quote', icon: 'invoice', not: ['kiosk', 'restaurant'] },
+      { id: 'creditnotes', label: 'Credit Notes', href: 'invoices.html#credit_note', icon: 'loans', not: ['kiosk', 'restaurant'] },
+      { admin: true, id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
+      { admin: true, id: 'b2bsell', label: 'Sell Wholesale', href: 'b2b-sell.html', icon: 'truck' }
+    ]},
+    { label: 'Customers', icon: 'users', labels: { pharmacy: 'Patients', agrovet: 'Farmers', restaurant: 'Guests' }, children: [
+      { id: 'customers', label: 'Customers', href: 'customers.html', icon: 'users',
+      labels: { pharmacy: 'Patients & Contacts', agrovet: 'Farmers', boutique: 'Shoppers', sme: 'Clients', restaurant: 'Guests', wholesale: 'Customers & Credit' } }
+    ]},
     { label: 'Finance', icon: 'wallet', children: [
       { id: 'expenses', label: 'Expenses', href: 'expenses.html', icon: 'expenses' },
+      { id: 'suppay', label: 'Supplier Payments', href: 'purchases.html#payments', icon: 'wallet' },
       { id: 'fixedassets', label: 'Fixed Assets', href: 'fixedassets.html', icon: 'fixedassets', not: ['kiosk'] },
       { id: 'loans', label: 'Loans', href: 'loans.html', icon: 'loans', not: ['kiosk'] },
-      { id: 'equity', label: 'Equity', href: 'equity.html', icon: 'equity', not: ['kiosk'] }
+      { id: 'equity', label: 'Equity', href: 'equity.html', icon: 'equity', not: ['kiosk'] },
+      { admin: true, id: 'b2bfinance', label: 'Merchant Finance', href: 'b2b-finance.html', icon: 'wallet' }
     ]},
-    { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' },
-    { id: 'marketplace', label: 'Dogo Market', href: 'marketplace-admin.html', icon: 'products', admin: true },
-    { id: 'operations', label: 'Operations & Support', href: 'operations.html', icon: 'truck', admin: true },
-    { label: 'Dogo B2B', icon: 'truck', admin: true, children: [
-      { id: 'b2b', label: 'Wholesale Market', href: 'b2b.html', icon: 'products' },
-      { id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
-      { id: 'b2bsell', label: 'Sell Wholesale', href: 'b2b-sell.html', icon: 'truck' },
-      { id: 'b2bintel', label: 'Dogo Intelligence', href: 'b2b-intelligence.html', icon: 'reports' },
-      { id: 'b2bfinance', label: 'Merchant Finance', href: 'b2b-finance.html', icon: 'wallet' },
-      { id: 'b2bglobal', label: 'Global Sourcing', href: 'b2b-global.html', icon: 'truck' }
+    { label: 'My Store', icon: 'products', children: [
+      { id: 'marketplace', label: 'Storefront & Publishing', href: 'marketplace-admin.html', icon: 'products', admin: true }
     ]},
-    { label: 'Staff & Access', icon: 'staff', admin: true, children: [
-      { id: 'team', label: 'Staff Members', href: 'team.html', icon: 'users' },
-      { id: 'branches', label: 'Branches', href: 'settings.html#tab-team', icon: 'tables' }
-    ]},
-    { label: 'Settings', icon: 'settings', admin: true, children: [
-      { id: 'set_general', label: 'General', href: 'settings.html#tab-business', icon: 'settings' },
-      { id: 'set_receipt', label: 'Receipt & Invoice', href: 'settings.html#tab-receipt', icon: 'invoice' },
-      { id: 'set_pay', label: 'Payment', href: 'settings.html#tab-mpesa', icon: 'wallet' },
-      { id: 'set_tax', label: 'Tax (eTIMS)', href: 'settings.html#tab-etims', icon: 'reports' },
-      { id: 'set_hw', label: 'Hardware', href: 'settings.html#tab-hardware', icon: 'tables' },
-      { id: 'set_look', label: 'Appearance', href: 'settings.html#tab-appearance', icon: 'settings' },
-      { id: 'my_dogo', label: 'My Dogo', href: 'my-dogo.html', icon: 'staff' },
-      { id: 'set_acct', label: 'Account & Security', href: 'settings.html#tab-account', icon: 'staff' }
-    ]},
-    { id: 'console', label: 'Admin Console', href: 'admin/index.html', icon: 'staff', platform: true }
+    { label: 'Settings', icon: 'settings', children: [
+      { admin: true, id: 'set_general', label: 'General', href: 'settings.html#tab-business', icon: 'settings' },
+      { admin: true, id: 'team', label: 'Staff Members', href: 'team.html', icon: 'users' },
+      { admin: true, id: 'branches', label: 'Branches', href: 'settings.html#tab-team', icon: 'tables' },
+      { admin: true, id: 'set_receipt', label: 'Receipt & Invoice', href: 'settings.html#tab-receipt', icon: 'invoice' },
+      { admin: true, id: 'set_pay', label: 'Payment', href: 'settings.html#tab-mpesa', icon: 'wallet' },
+      { admin: true, id: 'set_tax', label: 'Tax (eTIMS)', href: 'settings.html#tab-etims', icon: 'reports' },
+      { admin: true, id: 'set_hw', label: 'Hardware', href: 'settings.html#tab-hardware', icon: 'tables' },
+      { admin: true, id: 'set_look', label: 'Appearance', href: 'settings.html#tab-appearance', icon: 'settings' },
+      { admin: true, id: 'set_acct', label: 'Account & Security', href: 'settings.html#tab-account', icon: 'staff' },
+      { admin: true, id: 'my_dogo', label: 'My Dogo', href: 'my-dogo.html', icon: 'staff' },
+      { id: 'operations', label: 'Support & Operations', href: 'operations.html', icon: 'truck', admin: true },
+      { id: 'console', label: 'Admin Console', href: 'admin/index.html', icon: 'staff', platform: true }
+    ]}
   ];
 
   // Pages not yet migrated open the existing app so no nav link is ever a dead end.
@@ -178,7 +180,8 @@
       if (!i.children) { out.push(make(i)); return; }
       const kids = i.children.filter(ok).map(make);
       if (!kids.length) return;
-      if (kids.length === 1) { out.push(Object.assign({}, kids[0], { icon: kids[0].icon })); return; }
+      // A one-link workspace is a direct link that keeps the workspace name.
+      if (kids.length === 1) { out.push(Object.assign({}, kids[0], { label: (i.labels && i.labels[key]) || i.label, icon: i.icon })); return; }
       out.push({ label: (i.labels && i.labels[key]) || i.label, icon: i.icon, children: kids });
     });
     return out;
