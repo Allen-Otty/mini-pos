@@ -46,6 +46,8 @@ language plpgsql security definer set search_path='' as $$
 declare e jsonb; n integer := 0; used integer; hit integer;
 begin
  if p_visitor is null or jsonb_typeof(p_events) <> 'array' or jsonb_array_length(p_events) > 20 then return 0; end if;
+ -- A fresh visitor id resets the per-browser cap, so the table also has an hourly ceiling.
+ if (select count(*) from marketplace_private.ux_events where created_at>now()-interval '1 hour') >= 50000 then return 0; end if;
  select count(*) into used from marketplace_private.ux_events where visitor=p_visitor and created_at>now()-interval '1 day';
  for e in select * from jsonb_array_elements(p_events) loop
   exit when used+n >= 500;
