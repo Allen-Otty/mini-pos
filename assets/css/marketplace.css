@@ -228,3 +228,19 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 
 .my-orders{list-style:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .my-orders button{white-space:normal;text-align:left;height:auto;max-width:100%}
+
+/* Three reusable catalogue layouts; the choice is a data attribute, never per-merchant code. */
+.market-view-control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.market-view-control .dogo-select { width: auto; min-height: 44px; }
+.market-view-control .dogo-btn { min-height: 44px; }
+.products[data-layout="cards"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.products[data-layout="list"] { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.products[data-layout="list"] .product-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px 12px; padding: 10px; align-items: start; }
+.products[data-layout="list"] .product-card > :not(.product-visual) { grid-column: 2; }
+.products[data-layout="list"] .product-visual { grid-column: 1; grid-row: 1 / span 6; }
+.products[data-layout="list"] :is(img, .product-placeholder) { aspect-ratio: 1; font-size: 10px; padding: 4px; }
+@media (max-width: 600px) {
+  .products[data-layout="grid"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .products[data-layout="grid"] .product-card { padding: 10px; }
+  .products[data-layout="grid"] .product-actions { flex-wrap: wrap; }
+}

@@ -140,7 +140,9 @@
         <div class="dogo-page-title"><h1>Point of Sale</h1></div>
         <p class="dogo-page-subtitle" id="bizName">Ring up sales, scan items &amp; manage cashier shifts</p>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="dogo-btn dogo-btn--sm dogo-btn--outline" type="button" id="btnPriceCheck">Price check</button>
+        <button class="dogo-btn dogo-btn--sm dogo-btn--outline" type="button" id="btnRecentSales">Recent sales</button>
         <button class="dogo-btn dogo-btn--sm dogo-btn--outline" id="btnShiftHistory">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Shift History
@@ -371,6 +373,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="assets/js/dogo-data.js"></script>
+  <script src="assets/js/pos-extras.js"></script>
   <script src="assets/js/payment-attempt.js"></script>
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/app-version.js"></script>
@@ -902,6 +905,12 @@
     };
 
     $('q').oninput = drawGrid;
+    const extras = window.DogoPosExtras;
+    if (extras) {
+      $('btnPriceCheck').onclick = () => extras.priceCheck(() => products, kes);
+      $('btnRecentSales').onclick = () => extras.recentSales(sb, ctx.businessId, kes);
+      extras.cartBar(document.querySelector('.dogo-pos__cart'), $('total'), $('coSub'));
+    }
 
     /* ------------------------------------------------------------------
        Payments. Cash / card terminal / credit record immediately.
