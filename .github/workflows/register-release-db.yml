@@ -34,6 +34,7 @@ jobs:
             supabase/migrations/20261223_manual_sale_boundary.sql \
             supabase/migrations/20261227010000_register_locations.sql \
             supabase/migrations/20261227020000_register_finance.sql \
-            supabase/migrations/20261227030000_register_counts.sql tests/sql/register-release.sql; do
+            supabase/migrations/20261227030000_register_counts.sql \
+            supabase/migrations/20261227040000_register_recovery.sql tests/sql/register-release.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$file"
           done

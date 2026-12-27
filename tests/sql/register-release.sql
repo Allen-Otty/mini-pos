@@ -39,11 +39,12 @@ begin
    perform public.process_register_sale(gen_random_uuid(),shift,null,items,'wholesale',10,payments,null,144);
    raise exception 'Teller discount accepted';
  exception when insufficient_privilege then null; end;
- sid:=public.process_register_sale(key,shift,null,items,'wholesale',0,payments,null,160);
+ sid:=public.process_register_sale(key,shift,null,items,'wholesale',0,payments,'{"address":"Test address","phone":"0700000000"}',160);
  if (select total from public.sales where id=sid)<>160 or (select register_cash_amount from public.sales where id=sid)<>60
    or (select payment_method from public.sales where id=sid)<>'split' or (select stock from public.products where id=product)<>8
    or public.register_available_qty(b,product,branch,8)<>2 then raise exception 'Split sale or branch stock incorrect'; end if;
- if public.process_register_sale(key,shift,null,items,'wholesale',0,payments,null,160)<>sid then raise exception 'Replay mismatch'; end if;
+ if public.process_register_sale(key,shift,null,items,'wholesale',0,payments,'{"address":"Test address","phone":"0700000000"}',160)<>sid then raise exception 'Replay mismatch'; end if;
+ if (public.register_sale_status(key)->>'sale_id')::uuid<>sid or (public.register_sale_status(gen_random_uuid())->>'found')::boolean then raise exception 'Recovery mismatch'; end if;
  begin
    perform public.process_register_sale(gen_random_uuid(),shift,null,jsonb_build_array(jsonb_build_object('product_id',product,'qty',3)),'retail',0,'[{"method":"cash","amount":300}]',null,300);
    raise exception 'Oversold branch';
@@ -57,6 +58,9 @@ declare b uuid:=public.current_business_id(); product uuid:='00000000-0000-0000-
 begin
  update public.profiles set role='manager' where id=cashier;
  perform set_config('test.cashier',cashier::text,true);
+ perform public.register_update_delivery((select id from public.sales where cashier_id=cashier and register_delivery is not null limit 1),'out_for_delivery');
+ perform public.register_update_delivery((select id from public.sales where cashier_id=cashier and register_delivery is not null limit 1),'completed');
+ if not exists(select 1 from public.register_list_deliveries() where status='completed') then raise exception 'Delivery transition incorrect'; end if;
  cid:=public.start_stock_count(b,'Branch count',array[product],cashier);
  if (select system_qty from public.stock_count_items where count_id=cid)<>2 then raise exception 'Wrong location count snapshot'; end if;
  update public.stock_count_items set counted_qty=1 where count_id=cid;

@@ -231,6 +231,7 @@
           <span id="total" style="font-weight:900;font-size:20px;color:var(--dogo-neon-dark);">KES 0.00</span>
         </div>
 
+        <button type="button" class="dogo-btn dogo-btn--outline dogo-btn--block" id="recoverRegister" hidden>Check unresolved sale</button>
         <button class="dogo-btn dogo-btn--primary dogo-btn--block" id="payBtn" disabled style="padding:14px;font-size:15px;margin-top:8px;">
           Complete Sale
         </button>
@@ -1040,13 +1041,14 @@
     function holdUi() { let h = null; try { h = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); } catch (e) {} $('btnHold').textContent = h && !cart.length ? 'Recall' : 'Hold'; $('btnHold').classList.toggle('pos-recall', !!(h && !cart.length)); return h; }
     $('btnHold').onclick = () => {
       if (busy || quantityOpen) return;
+      if (advanced()) return toast('Finish or clear the price and delivery options before holding this order.');
       const h = holdUi();
       if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
       if (!cart.length) return toast('Add items first');
       try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty })))); } catch (e) { return toast('Could not hold this order'); }
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
-    $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; drawCart(); holdUi(); };
+    $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; $('priceMode').value='retail'; $('saleDiscount').value='0'; $('saleDelivery').checked=false; $('saleDelivery').onchange(); $('deliveryAddress').value=''; $('deliveryPhone').value=''; drawCart(); holdUi(); };
     drawTiles(); holdUi(); loadReadyGateways();
 
     const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
@@ -1199,7 +1201,7 @@
     });
     function showReceipt(r, pay, ref) {
       let rcHtml = '';
-      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
+      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
         items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit })) }); } catch (e) { rcHtml = ''; }
       $('receiptBox').innerHTML = `<h2>Sale complete</h2><div class="dogo-muted" style="font-size:13px;margin-bottom:10px;">${esc(r.receipt)} · ${esc(new Date().toLocaleString())}</div>
         ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, with this receipt number.</div>' : ''}
@@ -1218,7 +1220,7 @@
       if (HW && hs.mode !== 'browser') {
         const extra = (window.DogoReceipt && window.DogoReceipt.getExtra(ctx.business && ctx.business.id)) || {};
         const opts = { business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, extra, payMethod: pay,
-          mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
+          mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
           items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit, line_total: i.line_total })), grand: r.grand };
         const go = async () => { const x = await HW.printReceipt(opts); if (!x.ok) toast('Could not print: ' + x.error); };
         $('rcPrintBtn').textContent = 'Print receipt'; $('rcPrintBtn').onclick = go;
@@ -1302,9 +1304,22 @@
     let pendingRegister=null;
     try { pendingRegister=JSON.parse(sessionStorage.getItem(registerPendingKey)||'null'); }catch(e){}
     function saveRegisterPending(value){
-      pendingRegister=value;
+      pendingRegister=value; $('recoverRegister').hidden=!value;
       try{if(value)sessionStorage.setItem(registerPendingKey,JSON.stringify(value));else sessionStorage.removeItem(registerPendingKey);}catch(e){}
     }
+    $('recoverRegister').hidden=!pendingRegister;
+    $('recoverRegister').onclick=async()=>{
+      if(!pendingRegister||busy||!OFF.isOnline())return toast('Connect to check the previous sale.');
+      try{
+        const r=await sb.rpc('register_sale_status',{p_key:pendingRegister.key});
+        if(r.error)throw new Error(r.error.message);
+        if(r.data?.found){
+          if(confirm('Previous sale recorded: '+r.data.receipt+' · '+kes(r.data.total)+'. Clear unresolved checkout?')){
+            saveRegisterPending(null);cart=[];drawCart();afterSale();
+          }
+        }else if(confirm('No recorded sale found. Only clear if you have personally reconciled any cash or terminal payment taken. Clear this unresolved checkout?'))saveRegisterPending(null);
+      }catch(e){toast('Could not verify previous sale: '+e.message);}
+    };
     async function registerFingerprint(args){
       const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(args)));
       return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
@@ -1391,6 +1406,7 @@
       if (saved && saved.channel && saved.channel !== 'express') {
         toast('A legacy payment is awaiting manual reconciliation.');
       } else if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
+        if(!Array.from($('payMethod').options).some(o=>o.value===saved.method))$('payMethod').add(new Option(DIGITAL[saved.method].name,saved.method));
         busy = true; $('payMethod').value = saved.method; $('payMethod').disabled = true; drawPayFields(); drawCart(); startPolling(saved);
         toast('Resumed a payment that was waiting for confirmation.');
       } else localStorage.removeItem(PENDING_KEY);
