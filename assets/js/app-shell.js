@@ -170,7 +170,7 @@
     flags = flags || {};
     let key = typeKey(raw);
     if (!raw && showTables) key = 'restaurant';
-    const ok = i => (!i.only || i.only.includes(key)) && (!i.not || !i.not.includes(key)) && (!i.platform || flags.platform) && (!i.admin || flags.admin !== false);
+    const ok = i => (!i.only || i.only.includes(key)) && (!i.not || !i.not.includes(key)) && (!i.platform || flags.platform) && (!i.admin || flags.admin === true);
     const make = i => ({
       id: i.id, label: (i.labels && i.labels[key]) || i.label,
       href: i.href ? hrefFor(i) : '', icon: (i.icons && i.icons[key]) || i.icon
@@ -476,7 +476,7 @@
       // (before the session loads) already shows the right menu.
       if (opts.businessType) remember(opts.businessType);
       const raw = opts.businessType || rememberedType();
-      const groups = menuFor(raw, opts.showTables, { platform: !!opts.platform, admin: opts.isAdmin !== false });
+      const groups = menuFor(raw, opts.showTables, { platform: !!opts.platform, admin: opts.isAdmin === true });
       opts.typeLabel = TYPE_LABEL[opts.showTables && !raw ? 'restaurant' : typeKey(raw)] || 'Business';
       document.body.classList.add('dogo-shell-v3', 'dogo-clay');
       applyTheme(opts.themeColor);

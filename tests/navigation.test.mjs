@@ -32,3 +32,11 @@ test('restaurants sell through orders, not the retail register', () => {
   const all = links(menuFor('Hotel', false, { admin: true }));
   assert.ok(all.includes('orders.html') && !all.includes('sell.html'));
 });
+
+test('loading or unknown merchant role does not expose owner-only navigation', () => {
+  for (const flags of [undefined, {}, { admin: null }, { admin: 'true' }]) {
+    const all = links(menuFor('Retail Shop', false, flags));
+    assert.ok(all.includes('sell.html'));
+    for (const href of all) assert.doesNotMatch(href, /team|settings|marketplace|b2b|admin\/|operations/);
+  }
+});
