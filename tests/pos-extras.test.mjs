@@ -17,3 +17,18 @@ test('the register loads the helpers and caches them for offline use', () => {
   assert.match(read('sell.html'), /assets\/js\/pos-extras\.js/);
   assert.match(read('service-worker.js'), /pos-extras\.js/);
 });
+
+test('measured quantities respect precision, stock, maximum and serial constraints', () => {
+  const { quantity, measured, byCode } = env.window.DogoPosExtras;
+  const p = { unit: 'kg', stock: 1.25, barcode: '0123456789012', code: 'SKU' };
+  assert.equal(measured(p), true);
+  assert.equal(quantity(p, '0.125'), 0.125);
+  assert.equal(quantity(p, 1.25), 1.25);
+  for (const v of [0, -1, '0.0001', 1.251, Infinity, '1e-1']) assert.equal(quantity(p, v), null);
+  assert.equal(quantity({ ...p, track_serials: true }, 0.5), null);
+  assert.equal(quantity({ unit: 'piece', stock: 0.5 }, 1), null);
+  assert.equal(quantity({ unit: 'kg', stock: 30000 }, 20001), null);
+  assert.equal(byCode([p], '123456789012'), p);
+  assert.equal(byCode([p], p.barcode), p);
+  assert.equal(env.window.DogoPosExtras.matches([p], p.barcode)[0], p);
+});

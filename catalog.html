@@ -143,6 +143,10 @@
             <input class="dogo-input" id="fDesc" placeholder="Product description..." style="background:#f8fafc;">
           </div>
 
+          <div class="dogo-field" style="margin-bottom:12px;">
+              <label for="fUnit" style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);">SELLING UNIT (PRICE PER UNIT)</label>
+              <select class="dogo-input" id="fUnit"><option value="piece">Piece</option><option value="kg">Kilogram</option><option value="g">Gram</option><option value="litre">Litre</option><option value="ml">Millilitre</option><option value="metre">Metre</option></select>
+          </div>
           <div class="dogo-form-row dogo-form-row--2" style="gap:12px;margin-bottom:16px;">
             <div class="dogo-field" style="margin:0;">
               <label style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);letter-spacing:0.5px;text-transform:uppercase;">INITIAL STOCK</label>
@@ -226,6 +230,7 @@
   <script src="assets/js/dogo-data.js"></script>
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/biz-profiles.js"></script>
+  <script src="assets/js/pos-extras.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
   <script>
@@ -442,6 +447,11 @@
       $('fCode').value = sku; autoSku = sku;
     });
 
+    function updateUnit() {
+      const step = DogoPosExtras.measured({ unit: $('fUnit').value }) ? '0.001' : '1';
+      $('fStock').step = step; $('fReorder').step = step;
+    }
+    $('fUnit').onchange = updateUnit;
     function openModal(p) {
       editing = p || null; autoSku = ''; $('mTitle').textContent = (p ? 'Edit ' : 'Create ') + biz.itemWord;
       DogoBiz.fillSelect($('fCat'), biz.categories, {
@@ -457,6 +467,11 @@
       $('fVat').value = p ? String(Number(p.vat_rate)) : '0.16';
       $('fType').value = p ? (p.type || biz.defaultType) : biz.defaultType;
       $('fDesc').value = p ? (p.description || '') : '';
+      const unit = p && p.unit || 'piece';
+      const select = $('fUnit');
+      if (!Array.from(select.options).some(o => o.value === unit)) select.add(new Option(unit, unit));
+      select.value = unit; select.disabled = !!p;
+      updateUnit();
       $('fStock').value = p ? p.stock : 0;
       $('fReorder').value = p ? (p.reorder_level || 0) : 0;
       fillBreaks(p && p.price_breaks);
@@ -627,7 +642,9 @@
       if (isNaN(rec.price) || rec.price < 0) return toast('Please enter a valid price');
       if (rec.cost != null && rec.cost > rec.price && !confirm('The buying price (' + rec.cost + ') is higher than the selling price (' + rec.price + '). Save anyway?')) return;
 
-      const full = editing ? rec : Object.assign({ business_id: businessId, unit: 'piece', created_by: profile ? profile.id : null }, rec);
+      if (!editing && $('porOn').checked && $('fUnit').value !== 'piece') return toast('Use Piece as the selling unit for portion-based products.');
+      if (!editing && ['fStock', 'fReorder'].some(id => !$(id).checkValidity())) return toast('Enter valid non-negative stock and reorder quantities for this unit.');
+      const full = editing ? rec : Object.assign({ business_id: businessId, unit: $('fUnit').value, created_by: profile ? profile.id : null }, rec);
       const newId = editing ? null : (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
       // No connection (or it drops mid-save): keep the change on this device and send it when back online.
       const saveOffline = () => {

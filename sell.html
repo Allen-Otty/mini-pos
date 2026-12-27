@@ -715,12 +715,11 @@
     let qrScanner = null, scanRunning = false, scanStarting = false;
     let lastScan = '', lastScanAt = 0;
 
-    function onScan(decodedText) {
+    async function onScan(decodedText) {
       const now = Date.now();
       if (decodedText === lastScan && now - lastScanAt < 1500) return;
       lastScan = decodedText; lastScanAt = now;
-      const prod = products.find(x => (x.code || '').toLowerCase() === decodedText.toLowerCase()) ||
-                   products.find(x => (x.code || '').length === 13 && x.code.slice(1) === decodedText && /^\d{12}$/.test(decodedText));
+      const prod = DogoPosExtras.byCode(products, decodedText);
       const msg = $('scanMsg');
       if (!prod) {
         if (msg) { msg.textContent = 'Unknown code: ' + decodedText + ' — no product with that barcode.'; msg.style.color = '#dc2626'; }
@@ -730,11 +729,9 @@
         if (msg) { msg.textContent = prod.name + ' is out of stock.'; msg.style.color = '#dc2626'; }
         return;
       }
-      const l = cart.find(x => x.p.id === prod.id);
-      if (l) { if (l.qty < Number(prod.stock)) l.qty++; else { toast('No more stock for ' + prod.name); return; } }
-      else cart.push({ p: prod, qty: 1 });
-      drawCart();
-      if (msg) { msg.textContent = 'Added: ' + prod.name + ' × ' + (l ? l.qty : 1); msg.style.color = 'var(--dogo-neon-dark)'; }
+      const qty = await addToCart(prod);
+      if (qty === null) return;
+      if (msg) { msg.textContent = 'Added: ' + prod.name + ' × ' + qty; msg.style.color = 'var(--dogo-neon-dark)'; }
       if (navigator.vibrate) navigator.vibrate(80);
     }
 
@@ -790,16 +787,10 @@
       if (e.key !== 'Enter') return;
       const code = $('q').value.trim();
       if (!code) return;
-      const prod = products.find(x => (x.code || '').toLowerCase() === code.toLowerCase());
+      const prod = DogoPosExtras.byCode(products, code);
       if (prod) {
         e.preventDefault();
-        if (Number(prod.stock) > 0) {
-          const l = cart.find(x => x.p.id === prod.id);
-          if (l) { if (l.qty < Number(prod.stock)) l.qty++; else { toast('No more stock'); return; } }
-          else cart.push({ p: prod, qty: 1 });
-          drawCart();
-          toast('Added ' + prod.name);
-        } else toast(prod.name + ' is out of stock');
+        if (await addToCart(prod) !== null) toast('Added ' + prod.name);
         $('q').value = '';
       }
       // no exact code match → leave text for the normal search filter
@@ -838,8 +829,28 @@
       `).join('') : '<div class="dogo-card__empty" style="grid-column:1/-1;">No products found matching query.</div>';
     }
 
+    let quantityOpen = false;
+    async function addToCart(p) {
+      if (busy || quantityOpen) return null;
+      const l = cart.find(x => x.p.id === p.id);
+      let q;
+      if (DogoPosExtras.measured(p)) {
+        if (!(Number(p.stock) > 0)) { toast(p.name + ' is out of stock'); return null; }
+        quantityOpen = true;
+        try { q = await DogoPosExtras.pickQuantity(p, l && l.qty); }
+        finally { quantityOpen = false; }
+      } else {
+        q = DogoPosExtras.quantity(p, (l ? l.qty : 0) + 1);
+        if (q === null) toast('No more stock available for ' + p.name);
+      }
+      if (q === null || busy) return null;
+      if (l) { l.qty = q; l.p = p; } else cart.push({ p, qty: q });
+      drawCart();
+      return q;
+    }
+
     function drawCart() {
-      const items = cart.reduce((a, l) => a + l.qty, 0);
+      const items = cart.reduce((a, l) => a + (DogoPosExtras.measured(l.p) ? 1 : l.qty), 0);
       const lineTotal = l => window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks);
       const total = cart.reduce((a, l) => a + lineTotal(l), 0);
       $('cnt').textContent = items + (items === 1 ? ' item' : ' items');
@@ -853,14 +864,14 @@
             <span class="dogo-cart-line__ico" style="${tint(l.p.category)}">${pillSvg()}</span>
             <div>
             <strong>${esc(l.p.name)}</strong>
-            <div class="dogo-muted" style="font-size:12.5px;">${kes(l.p.price)} each${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
+            <div class="dogo-muted" style="font-size:12.5px;">${kes(l.p.price)} / ${esc(l.p.unit || 'piece')}${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
             </div>
           </div>
           <div style="text-align:right;"><strong>${kes(lineTotal(l))}</strong></div>
           <div class="dogo-qty">
-            <button data-dec="${i}">−</button>
-            <span>${l.qty}</span>
-            <button data-inc="${i}">+</button>
+            ${DogoPosExtras.measured(l.p) ? `<button class="dogo-link measured-qty" data-edit="${i}" aria-label="Edit measured quantity">${l.qty} ${esc(l.p.unit)} · Edit</button>` :
+              `<button data-dec="${i}" aria-label="Decrease quantity">−</button><span>${l.qty}</span><button data-inc="${i}" aria-label="Increase quantity">+</button>`}
+
           </div>
           <div style="text-align:right;">
             <button class="dogo-link" data-rm="${i}" style="color:#dc2626;">Remove</button>
@@ -877,23 +888,16 @@
       if (!b) return;
       const pr = products.find(x => String(x.id) === b.dataset.id);
       if (!pr) return;
-      const l = cart.find(x => x.p.id === pr.id);
-      if (l) {
-        if (l.qty < Number(pr.stock)) l.qty++;
-        else toast('No more stock available for ' + pr.name);
-      } else {
-        cart.push({ p: pr, qty: 1 });
-      }
-      drawCart();
+      addToCart(pr);
     };
 
     $('cart').onclick = e => {
-      if (busy) return;
+      if (busy || quantityOpen) return;
       const d = e.target.dataset || {};
-      if (d.inc !== undefined) {
-        const l = cart[+d.inc];
-        if (l.qty < Number(l.p.stock)) l.qty++;
-        else toast('No more stock available');
+      if (d.edit !== undefined || d.inc !== undefined) {
+        const l = cart[+(d.edit ?? d.inc)];
+        if (l) addToCart(products.find(p => p.id === l.p.id) || l.p);
+        return;
       }
       if (d.dec !== undefined) {
         const l = cart[+d.dec];
@@ -964,14 +968,14 @@
     const HOLD_KEY = 'dogo_held_cart_v1_' + ctx.profile.id;
     function holdUi() { let h = null; try { h = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); } catch (e) {} $('btnHold').textContent = h && !cart.length ? 'Recall' : 'Hold'; $('btnHold').classList.toggle('pos-recall', !!(h && !cart.length)); return h; }
     $('btnHold').onclick = () => {
-      if (busy) return;
+      if (busy || quantityOpen) return;
       const h = holdUi();
       if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
       if (!cart.length) return toast('Add items first');
       try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty })))); } catch (e) { return toast('Could not hold this order'); }
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
-    $('btnClear').onclick = () => { if (busy || !cart.length) return; cart = []; drawCart(); holdUi(); };
+    $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; drawCart(); holdUi(); };
     drawTiles(); holdUi();
 
     const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
@@ -1223,7 +1227,9 @@
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
       if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
-      if (!cart.length || busy) return;
+      if (!cart.length || busy || quantityOpen) return;
+      const invalid = cart.find(l => !DogoPosExtras.quantity(products.find(p => p.id === l.p.id) || {stock: 0}, l.qty));
+      if (invalid) return toast('Check available quantity for ' + invalid.p.name + ' before payment.');
       const method = $('payMethod').value;
       let serialPicks = null;
       if (cart.some(l => l.p.track_serials)) {
