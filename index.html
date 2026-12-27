@@ -8639,20 +8639,20 @@
     <div class="cart-box" style="margin-top:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-building-columns" style="color:var(--accent);"></i> KCB Buni / Vooma Gateway</div>
-        <span class="tag tag-active" id="badgeKcbConfig">READY</span>
+        <span class="tag tag-active" id="badgeKcbConfig">NOT AVAILABLE</span>
       </div>
       <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="kcbStatusText">
         Direct Bank STK push, Vooma merchant payment, and B2B bank transfers.
       </p>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <input type="text" id="kcbMerchantCode" placeholder="KCB Merchant Code (e.g. KCB-DEMO-001)">
-        <input type="text" id="kcbAccountNumber" placeholder="Settlement Account Number">
+        <input type="text" id="kcbMerchantCode" disabled placeholder="KCB Merchant Code (e.g. KCB-DEMO-001)">
+        <input type="text" id="kcbAccountNumber" disabled placeholder="Settlement Account Number">
       </div>
-      <input type="text" id="kcbAppKey" placeholder="KCB Buni App Key">
-      <input type="password" id="kcbAppSecret" placeholder="KCB Buni App Secret">
-      <input type="password" id="kcbSharedSecret" placeholder="Webhook Shared Secret (HMAC SHA-256 verification)">
-      <select id="kcbEnv">
+      <input type="text" id="kcbAppKey" disabled placeholder="KCB Buni App Key">
+      <input type="password" id="kcbAppSecret" disabled placeholder="KCB Buni App Secret">
+      <input type="password" id="kcbSharedSecret" disabled placeholder="Webhook Shared Secret (HMAC SHA-256 verification)">
+      <select id="kcbEnv" disabled>
         <option value="false">Sandbox (Buni Test Environment)</option>
         <option value="true">Production (Live KCB Bank APIs)</option>
       </select>
@@ -8669,15 +8669,15 @@
     <div class="cart-box" style="margin-top:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-credit-card" style="color:var(--accent);"></i> Paystack Gateway</div>
-        <span class="tag tag-active" id="badgePaystackConfig">READY</span>
+        <span class="tag tag-active" id="badgePaystackConfig">CHECK SETTINGS</span>
       </div>
       <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="paystackStatusText">
         Accept Visa, Mastercard, Apple Pay, and Pan-African mobile money with automated receipt generation.
       </p>
 
-      <input type="text" id="paystackPublicKey" placeholder="Public Key (pk_test_... or pk_live_...)">
-      <input type="password" id="paystackSecretKey" placeholder="Secret Key (sk_test_... or sk_live_...)">
-      <select id="paystackEnv">
+      <input type="text" id="paystackPublicKey" disabled placeholder="Public Key (pk_test_... or pk_live_...)">
+      <input type="password" id="paystackSecretKey" disabled placeholder="Secret Key (sk_test_... or sk_live_...)">
+      <select id="paystackEnv" disabled>
         <option value="false">Test Mode</option>
         <option value="true">Live Production</option>
       </select>
@@ -8694,19 +8694,19 @@
     <div class="cart-box" style="margin-top:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-tower-broadcast" style="color:var(--accent);"></i> Airtel Money Africa</div>
-        <span class="tag tag-active" id="badgeAirtelConfig">READY</span>
+        <span class="tag tag-active" id="badgeAirtelConfig">NOT AVAILABLE</span>
       </div>
       <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="airtelStatusText">
         Airtel Money STK prompt, Till collections, and merchant settlements across Kenya, Uganda, Tanzania &amp; Rwanda.
       </p>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <input type="text" id="airtelMerchantNumber" placeholder="Merchant Till / Number (e.g. AIRTEL_TILL_882)">
-        <input type="text" id="airtelClientId" placeholder="Airtel Client ID">
+        <input type="text" id="airtelMerchantNumber" disabled placeholder="Merchant Till / Number (e.g. AIRTEL_TILL_882)">
+        <input type="text" id="airtelClientId" disabled placeholder="Airtel Client ID">
       </div>
-      <input type="password" id="airtelClientSecret" placeholder="Airtel Client Secret">
-      <input type="password" id="airtelEncryptionKey" placeholder="Airtel Callback Encryption Key">
-      <select id="airtelEnv">
+      <input type="password" id="airtelClientSecret" disabled placeholder="Airtel Client Secret">
+      <input type="password" id="airtelEncryptionKey" disabled placeholder="Airtel Callback Encryption Key">
+      <select id="airtelEnv" disabled>
         <option value="false">Sandbox Mode</option>
         <option value="true">Production Mode</option>
       </select>
@@ -14758,51 +14758,14 @@ async function loadAllGatewaySettings() {
     }
   }
 
-  // 2. If an Express backend is active, load all configured gateways
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/gateways`);
-      if (res.ok && res.data && res.data.success && res.data.gateways) {
-        res.data.gateways.forEach(gw => {
-          if (gw.gateway === 'kcb') {
-            const statusEl = document.getElementById('kcbStatusText');
-            const badgeEl = document.getElementById('badgeKcbConfig');
-            const intPill = document.getElementById('intKcbStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Merchant ${escapeHtml(gw.merchant_code)} | Webhook HMAC-SHA256 active`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE BANK API' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('kcbMerchantCode')) document.getElementById('kcbMerchantCode').value = gw.merchant_code || '';
-            if (document.getElementById('kcbAccountNumber')) document.getElementById('kcbAccountNumber').value = gw.account_number || '';
-            if (document.getElementById('kcbEnv')) document.getElementById('kcbEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'paystack') {
-            const statusEl = document.getElementById('paystackStatusText');
-            const badgeEl = document.getElementById('badgePaystackConfig');
-            const intPill = document.getElementById('intPaystackStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Pan-African card & mobile terminal enabled`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'LIVE' : 'TEST MODE';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('paystackPublicKey')) document.getElementById('paystackPublicKey').value = gw.public_key || '';
-            if (document.getElementById('paystackEnv')) document.getElementById('paystackEnv').value = String(gw.is_production);
-          } else if (gw.gateway === 'airtel') {
-            const statusEl = document.getElementById('airtelStatusText');
-            const badgeEl = document.getElementById('badgeAirtelConfig');
-            const intPill = document.getElementById('intAirtelStatusPill');
-            if (statusEl) {
-              statusEl.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Active — Till ${escapeHtml(gw.merchant_number)} ready for STK push`;
-            }
-            if (badgeEl) badgeEl.textContent = gw.is_production ? 'PRODUCTION' : 'SANDBOX READY';
-            if (intPill) intPill.textContent = 'Active';
-            if (document.getElementById('airtelMerchantNumber')) document.getElementById('airtelMerchantNumber').value = gw.merchant_number || '';
-            if (document.getElementById('airtelEnv')) document.getElementById('airtelEnv').value = String(gw.is_production);
-          }
-        });
-      }
-    } catch (e) {}
+  // Provider configuration lives on the canonical merchant settings page.
+  for(const provider of ['Kcb','Paystack','Airtel']){
+    const badge=document.getElementById('badge'+provider+'Config');
+    const status=document.getElementById(provider.toLowerCase()+'StatusText');
+    const pill=document.getElementById('int'+provider+'StatusPill');
+    if(badge)badge.textContent=provider==='Paystack'?'CHECK SETTINGS':'NOT AVAILABLE';
+    if(status)status.textContent=provider==='Paystack'?'Review the merchant server configuration in Settings.':'Live collection is not available.';
+    if(pill)pill.textContent='Not verified';
   }
 }
 
@@ -14854,108 +14817,12 @@ async function removeMpesaSettings() {
   loadAllGatewaySettings();
 }
 
-async function saveKcbSettings() {
-  const merchant_code = document.getElementById('kcbMerchantCode').value.trim();
-  const account_number = document.getElementById('kcbAccountNumber').value.trim();
-  const app_key = document.getElementById('kcbAppKey').value.trim();
-  const app_secret = document.getElementById('kcbAppSecret').value.trim();
-  const shared_secret = document.getElementById('kcbSharedSecret').value.trim();
-  const is_production = document.getElementById('kcbEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/kcb`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_code, account_number, app_key, app_secret, shared_secret, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('KCB Buni gateway settings saved successfully');
-        ['kcbAppKey', 'kcbAppSecret', 'kcbSharedSecret'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('KCB Buni settings saved locally');
-  loadAllGatewaySettings();
-}
-
-function resetKcbSettings() {
-  if (confirm('Reset KCB settings?')) {
-    document.getElementById('kcbMerchantCode').value = 'KCB-DEMO-001';
-    showToast('KCB fields reset');
-  }
-}
-
-async function savePaystackSettings() {
-  const public_key = document.getElementById('paystackPublicKey').value.trim();
-  const secret_key = document.getElementById('paystackSecretKey').value.trim();
-  const is_production = document.getElementById('paystackEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/paystack`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ public_key, secret_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Paystack settings updated successfully');
-        const sk = document.getElementById('paystackSecretKey'); if (sk) sk.value = '';
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Paystack settings saved locally');
-  loadAllGatewaySettings();
-}
-
-function resetPaystackSettings() {
-  if (confirm('Reset Paystack configuration?')) {
-    showToast('Paystack fields cleared');
-  }
-}
-
-async function saveAirtelSettings() {
-  const merchant_number = document.getElementById('airtelMerchantNumber').value.trim();
-  const client_id = document.getElementById('airtelClientId').value.trim();
-  const client_secret = document.getElementById('airtelClientSecret').value.trim();
-  const encryption_key = document.getElementById('airtelEncryptionKey').value.trim();
-  const is_production = document.getElementById('airtelEnv').value === 'true';
-
-  const apiBase = getPaymentApiBaseUrl();
-  if (apiBase !== null) {
-    try {
-      const res = await safeFetchJson(`${apiBase}/api/payments/config/airtel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await getAuthHeader()) },
-        body: JSON.stringify({ merchant_number, client_id, client_secret, encryption_key, is_production })
-      });
-      if (res.ok && res.data && res.data.success) {
-        showToast('Airtel Money settings saved successfully');
-        ['airtelClientId', 'airtelClientSecret', 'airtelEncryptionKey'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.value = '';
-        });
-        loadAllGatewaySettings();
-        return;
-      }
-    } catch (e) {}
-  }
-  showToast('Airtel Money settings saved locally');
-  loadAllGatewaySettings();
-}
-
-function resetAirtelSettings() {
-  if (confirm('Reset Airtel Money configuration?')) {
-    showToast('Airtel settings reset');
-  }
-}
+async function saveKcbSettings(){ location.href='settings.html#tab-kcb'; }
+function resetKcbSettings(){ location.href='settings.html#tab-kcb'; }
+async function savePaystackSettings(){ location.href='settings.html#tab-paystack'; }
+function resetPaystackSettings(){ location.href='settings.html#tab-paystack'; }
+async function saveAirtelSettings(){ location.href='settings.html#tab-airtel'; }
+function resetAirtelSettings(){ location.href='settings.html#tab-airtel'; }
 
 async function loadEtimsStatus() {
   const resp = await callEdgeFunction('etims-settings', { action: 'status' });
@@ -14990,7 +14857,7 @@ async function saveEtimsSettings() {
   if (!kra_pin) { showToast('Enter the business KRA PIN (TIN)'); return; }
   const resp = await callEdgeFunction('etims-settings', { action: 'save', kra_pin, bhf_id, is_production });
   if (resp.error) { showToast('Could not save: ' + resp.error); return; }
-  showToast('eTIMS settings saved');
+  showToast('eTIMS status is unverified; no fiscal signing activated.');
   loadEtimsStatus();
 }
 

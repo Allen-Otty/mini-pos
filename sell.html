@@ -205,7 +205,6 @@
           <div class="pos-pay-tiles" id="payTiles"></div>
           <select class="dogo-select" id="payMethod" style="display:none">
             <option value="cash">Cash (Direct Register)</option>
-            <option value="mpesa">M-Pesa Mobile Money</option>
             <option value="card">Card / Bank Terminal</option>
             <option value="credit">Customer Credit / Tab</option>
             <option value="split">Cash + card terminal</option>
@@ -979,7 +978,17 @@
       paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit', split: 'Cash + card' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
-    if (apiBase !== null) ['kcb', 'paystack', 'airtel'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = DIGITAL[k].name; $('payMethod').appendChild(o); });
+    async function loadReadyGateways(){
+      if(apiBase===null||!OFF.isOnline()||typeof paymentApi!=='function')return;
+      try {
+        const result=await paymentApi('/gateways');
+        for(const k of ['mpesa','paystack']){
+          if(!(result.gateways||[]).some(g=>g.gateway===k&&g.ready===true))continue;
+          if(!Array.from($('payMethod').options).some(o=>o.value===k))$('payMethod').add(new Option(DIGITAL[k].name,k));
+        }
+        drawTiles();
+      }catch(e){/* manual tender remains available; never imply readiness */}
+    }
     const paymentScope = ctx.profile.id + ':' + ctx.businessId;
     const PENDING_KEY = 'dogo_pending_payment_v2_' + paymentScope, TIMEOUT_S = 72;
 
@@ -1038,7 +1047,7 @@
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
     $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; drawCart(); holdUi(); };
-    drawTiles(); holdUi();
+    drawTiles(); holdUi(); loadReadyGateways();
 
     const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
     const snapOf = list => list.map(l => ({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }));

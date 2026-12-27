@@ -3,7 +3,7 @@ import { tenantConfig } from './tenant-config.js';
 import {ledgerRequest,fingerprint} from './ledger-claims.js';
 import {captureQuote} from './payment-quote.js';
 import {quotePayment} from './payment-quote.js';
-import {listTenantSettings,saveTenantSettings} from './tenant-settings.js';
+import {listTenantSettings,saveTenantSettings,paystackLiveCredential} from './tenant-settings.js';
 import {claim,complete,validKey} from './ledger-claims.js';
 import { minorUnits, assertLink } from './financial-integrity.js';
 import express from 'express';
@@ -90,7 +90,12 @@ paymentRouter.post('/config/:gateway', requireBusinessAdmin, safe(async (req, re
     return res.status(400).json({ success: false, error: `Unsupported gateway: ${gateway}` });
   }
 
-  const updated = process.env.NODE_ENV==='production' ? await saveTenantSettings(req.admin.business_id,gateway,req.body) : updateGatewayConfig(gateway, req.body);
+  let updated;
+  try { updated = process.env.NODE_ENV==='production' ? await saveTenantSettings(req.admin.business_id,gateway,req.body) : updateGatewayConfig(gateway, req.body); }
+  catch(error) {
+    if(['Invalid gateway settings','Gateway is not ready for live payments'].includes(error.message))return res.status(400).json({success:false,error:error.message});
+    throw error;
+  }
   res.json({ success: true, gateway: updated, message: `${gateway.toUpperCase()} settings updated successfully.` });
 }));
 
@@ -158,6 +163,12 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
       return await rejectBeforeProvider('M-Pesa requires whole shillings.');
     }
     if (durable) {
+      if (['kcb','airtel'].includes(gateway.toLowerCase())) return await rejectBeforeProvider('This provider is not available for live payments.');
+      if (gateway.toLowerCase()==='paystack') {
+        if(!paystackLiveCredential(business))return await rejectBeforeProvider('Live Paystack credentials are not configured for this merchant.');
+        try { await tenantConfig('paystack',business); }
+        catch(error){if(['Merchant gateway disabled','Merchant credentials unavailable'].includes(error.message))return await rejectBeforeProvider('Paystack is not enabled for this merchant.');throw error;}
+      }
       const shiftFilters = new URLSearchParams({ select: 'id', id: 'eq.' + shiftId,
         business_id: 'eq.' + business, user_id: 'eq.' + req.admin.id, status: 'eq.OPEN' });
       if (!isUuid(shiftId) || !(await ledgerRequest('shift_sessions?' + shiftFilters)).length) {
