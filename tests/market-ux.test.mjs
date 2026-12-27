@@ -5,15 +5,15 @@ import vm from 'node:vm';
 import { randomUUID } from 'node:crypto';
 
 const source = fs.readFileSync(new URL('../assets/js/market-ux.js', import.meta.url), 'utf8');
-function load({ config = null, navigator = {} } = {}) {
-  const store = new Map(), sent = [], timers = [];
+function load({ config = null, navigator = {}, consent = true } = {}) {
+  const store = new Map(consent ? [['dogo_ux_consent', 'yes']] : []), sent = [], timers = [];
   const env = {
     window: {}, navigator, crypto: { randomUUID }, addEventListener() {}, setTimeout: f => timers.push(f),
-    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
     fetch: async (url, o) => { sent.push({ url, body: JSON.parse(o.body) }); return { ok: true, json: async () => url.endsWith('config') ? config : 1 }; }
   };
   vm.runInNewContext(source, env);
-  return { ux: env.window.marketUx, sent, run: () => timers.splice(0).forEach(f => f()) };
+  return { ux: env.window.marketUx, store, sent, run: () => timers.splice(0).forEach(f => f()) };
 }
 test('category defaults pick a layout only when most products agree', () => {
   const { ux } = load();
@@ -43,4 +43,24 @@ test('Do Not Track and privacy control send nothing', async () => {
     await ux.ready; ux.track('view'); run();
     assert.equal(sent.length, 0);
   }
+});
+
+test('analytics is off by default and explicit opt-in can be withdrawn', async () => {
+  const { ux, store, sent, run } = load({ consent: false });
+  await ux.ready; ux.track('view'); run();
+  assert.equal(sent.length, 0);
+  assert.equal(store.has('dogo_ux_visitor'), false);
+  await ux.setConsent(true); ux.track('view'); run();
+  assert.ok(sent.some(x => x.url.endsWith('track')));
+  ux.track('detail'); const before = sent.length;
+  await ux.setConsent(false); run();
+  assert.equal(sent.length, before);
+  assert.equal(store.has('dogo_ux_visitor'), false);
+});
+test('privacy signal overrides an explicit opt-in', async () => {
+  const { ux, sent, store, run } = load({ navigator: { globalPrivacyControl: true } });
+  await ux.setConsent(true); ux.track('view'); run();
+  assert.equal(ux.hasConsent(), false);
+  assert.equal(sent.length, 0);
+  assert.equal(store.has('dogo_ux_visitor'), false);
 });
