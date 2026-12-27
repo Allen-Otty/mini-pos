@@ -1,5 +1,7 @@
 name: Isolated B2B release database
 on:
+  push:
+    branches: [feature/dogo-experience-2-completion]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -31,3 +33,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d b2b_test -f tests/sql/b2b-release-fixture.sql
           psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d b2b_test -f supabase/b2b-phase1.sql
           psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d b2b_test -f tests/sql/b2b-release-permissions.sql
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d b2b_test -f supabase/b2b-paystack.sql

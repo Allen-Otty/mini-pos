@@ -1,7 +1,7 @@
 name: Security regression tests
 on:
   push:
-    branches: ['production-readiness/**']
+    branches: ['production-readiness/**', feature/dogo-experience-2-completion]
   pull_request:
     branches: [main]
 permissions:

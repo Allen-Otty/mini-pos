@@ -150,21 +150,9 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
         Hardware
       </button>
-      <button class="settings-tab-btn" data-tab="tab-mpesa">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        Safaricom M-Pesa
-      </button>
-      <button class="settings-tab-btn" data-tab="tab-kcb">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="5 6 12 3 19 6"/><line x1="6" y1="10" x2="6" y2="21"/><line x1="10" y1="10" x2="10" y2="21"/><line x1="14" y1="10" x2="14" y2="21"/><line x1="18" y1="10" x2="18" y2="21"/></svg>
-        KCB Buni &amp; Vooma
-      </button>
       <button class="settings-tab-btn" data-tab="tab-paystack">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
         Paystack
-      </button>
-      <button class="settings-tab-btn" data-tab="tab-airtel">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.93 19.07A10 10 0 0 1 19.07 4.93"/><path d="M7.76 16.24a6 6 0 0 1 8.48-8.48"/><circle cx="12" cy="12" r="2"/></svg>
-        Airtel Money
       </button>
       <button class="settings-tab-btn" data-tab="tab-etims">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -496,142 +484,22 @@
     <!-- TAB 4: KCB Buni & Vooma -->
     <div class="settings-tab-pane" id="tab-kcb">
       <section class="dogo-card" style="max-width:820px;">
-        <div class="gateway-header">
-          <div>
-            <div style="font-weight:800;font-size:18px;">KCB Buni &amp; Vooma Gateway</div>
-            <div class="dogo-muted" style="font-size:13px;">Direct Bank STK push, Vooma merchant payment, and B2B bank settlements</div>
-          </div>
-          <span class="gateway-badge gateway-badge--sandbox" id="badgeKcbConfig">READY</span>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div class="dogo-field">
-            <label>KCB Merchant Code</label>
-            <input class="dogo-input" type="text" id="kcbMerchantCode" placeholder="e.g. KCB-DEMO-001">
-          </div>
-          <div class="dogo-field">
-            <label>Settlement Account Number</label>
-            <input class="dogo-input" type="text" id="kcbAccountNumber" placeholder="1234567890">
-          </div>
-        </div>
-
-        <div class="dogo-field">
-          <label>KCB Buni App Key</label>
-          <input class="dogo-input" type="text" id="kcbAppKey" placeholder="Paste KCB Buni App Key">
-        </div>
-
-        <div class="dogo-field">
-          <label>KCB Buni App Secret</label>
-          <input class="dogo-input" type="password" id="kcbAppSecret" placeholder="Paste KCB Buni App Secret">
-        </div>
-
-        <div class="dogo-field">
-          <label>Webhook Shared Secret (HMAC SHA-256)</label>
-          <input class="dogo-input" type="password" id="kcbSharedSecret" placeholder="HMAC Secret for verifying incoming payment callbacks">
-        </div>
-
-        <div class="dogo-field">
-          <label>Environment</label>
-          <select class="dogo-select" id="kcbEnv">
-            <option value="false">Sandbox (Buni Developer Test Environment)</option>
-            <option value="true">Production (Live KCB Bank APIs)</option>
-          </select>
-        </div>
-
-        <div class="dogo-btn-row" style="margin-top:20px;">
-          <button class="dogo-btn dogo-btn--primary" id="btnSaveKcb">Save KCB Gateway</button>
-          <button class="dogo-btn dogo-btn--outline" id="btnResetKcb">Reset</button>
-        </div>
-
-        <div style="margin-top:16px;padding:12px;border-radius:10px;background:var(--dogo-panel);font-size:12px;color:var(--dogo-text-muted);">
-          <strong>Server Webhook Callback URL:</strong> <code>/api/payments/callbacks/kcb</code> (Secured with timing-safe HMAC-SHA256 signature verification)
-        </div>
+        <div class="gateway-header"><strong>KCB Buni</strong><span class="gateway-badge gateway-badge--sandbox">NOT AVAILABLE</span></div>
+        <p>Live collection is not integrated yet. Record an independently verified card or bank-terminal payment using the register instead.</p>
       </section>
     </div>
-
-    <!-- TAB 5: Paystack Gateway -->
     <div class="settings-tab-pane" id="tab-paystack">
       <section class="dogo-card" style="max-width:820px;">
-        <div class="gateway-header">
-          <div>
-            <div style="font-weight:800;font-size:18px;">Paystack Pan-African Gateway</div>
-            <div class="dogo-muted" style="font-size:13px;">Accept Visa, Mastercard, Apple Pay, and Pan-African mobile money</div>
-          </div>
-          <span class="gateway-badge gateway-badge--sandbox" id="badgePaystackConfig">READY</span>
-        </div>
-
-        <div class="dogo-field">
-          <label>Paystack Public Key</label>
-          <input class="dogo-input" type="text" id="paystackPublicKey" placeholder="pk_test_... or pk_live_...">
-        </div>
-
-        <div class="dogo-field">
-          <label>Paystack Secret Key</label>
-          <input class="dogo-input" type="password" id="paystackSecretKey" placeholder="sk_test_... or sk_live_...">
-        </div>
-
-        <div class="dogo-field">
-          <label>Mode</label>
-          <select class="dogo-select" id="paystackEnv">
-            <option value="false">Test Mode</option>
-            <option value="true">Live Production</option>
-          </select>
-        </div>
-
-        <div class="dogo-btn-row" style="margin-top:20px;">
-          <button class="dogo-btn dogo-btn--primary" id="btnSavePaystack">Save Paystack Gateway</button>
-          <button class="dogo-btn dogo-btn--outline" id="btnResetPaystack">Reset</button>
-        </div>
-
-        <div style="margin-top:16px;padding:12px;border-radius:10px;background:var(--dogo-panel);font-size:12px;color:var(--dogo-text-muted);">
-          <strong>Server Webhook Callback URL:</strong> <code>/api/payments/callbacks/paystack</code> (Cryptographically verified via HMAC-SHA512)
-        </div>
+        <div class="gateway-header"><strong>Paystack — online payments</strong><span class="gateway-badge gateway-badge--sandbox" id="badgePaystackConfig">CHECKING</span></div>
+        <p id="paystackReadiness">Checking the merchant's server-side configuration…</p>
+        <p>Secret keys belong in the authorized server secret store, not in a browser form. Sandbox testing and owner approval must precede live payment activation.</p>
+        <div class="dogo-btn-row"><button class="dogo-btn dogo-btn--primary" id="btnSavePaystack" disabled>Enable live Paystack</button><button class="dogo-btn dogo-btn--outline" id="btnResetPaystack" disabled>Disable Paystack</button></div>
       </section>
     </div>
-
-    <!-- TAB 6: Airtel Money -->
     <div class="settings-tab-pane" id="tab-airtel">
       <section class="dogo-card" style="max-width:820px;">
-        <div class="gateway-header">
-          <div>
-            <div style="font-weight:800;font-size:18px;">Airtel Money Africa</div>
-            <div class="dogo-muted" style="font-size:13px;">Airtel Money STK prompt, Till collections, and merchant settlements</div>
-          </div>
-          <span class="gateway-badge gateway-badge--sandbox" id="badgeAirtelConfig">READY</span>
-        </div>
-
-        <div class="dogo-field">
-          <label>Airtel Merchant Number / Till</label>
-          <input class="dogo-input" type="text" id="airtelMerchantNumber" placeholder="e.g. AIRTEL_TILL_882">
-        </div>
-
-        <div class="dogo-field">
-          <label>Airtel Client ID</label>
-          <input class="dogo-input" type="text" id="airtelClientId" placeholder="Paste Client ID">
-        </div>
-
-        <div class="dogo-field">
-          <label>Airtel Client Secret</label>
-          <input class="dogo-input" type="password" id="airtelClientSecret" placeholder="Paste Client Secret">
-        </div>
-
-        <div class="dogo-field">
-          <label>Callback Encryption Key</label>
-          <input class="dogo-input" type="password" id="airtelEncryptionKey" placeholder="Airtel Callback Encryption Key">
-        </div>
-
-        <div class="dogo-field">
-          <label>Environment</label>
-          <select class="dogo-select" id="airtelEnv">
-            <option value="false">Sandbox Mode</option>
-            <option value="true">Live Production Mode</option>
-          </select>
-        </div>
-
-        <div class="dogo-btn-row" style="margin-top:20px;">
-          <button class="dogo-btn dogo-btn--primary" id="btnSaveAirtel">Save Airtel Gateway</button>
-          <button class="dogo-btn dogo-btn--outline" id="btnResetAirtel">Reset</button>
-        </div>
+        <div class="gateway-header"><strong>Airtel Money</strong><span class="gateway-badge gateway-badge--sandbox">NOT AVAILABLE</span></div>
+        <p>Live collection and transaction verification are not integrated yet. No payment prompt is sent.</p>
       </section>
     </div>
 
@@ -1046,52 +914,29 @@
       loadSavedGatewayConfigs();
     };
 
-    // 5. KCB Gateway
-    $('btnSaveKcb').onclick = () => {
-      toast('KCB Buni gateway settings saved locally.');
-      $('badgeKcbConfig').textContent = 'ACTIVE';
-    };
-    $('btnResetKcb').onclick = () => {
-      $('kcbMerchantCode').value = '';
-      $('kcbAccountNumber').value = '';
-      toast('KCB settings cleared.');
-    };
-
-    // 6. Paystack Gateway
-    $('btnSavePaystack').onclick = () => {
-      toast('Paystack gateway configuration updated.');
-      $('badgePaystackConfig').textContent = 'ACTIVE';
-    };
-    $('btnResetPaystack').onclick = () => {
-      $('paystackPublicKey').value = '';
-      $('paystackSecretKey').value = '';
-      toast('Paystack settings cleared.');
-    };
-
-    // 7. Airtel Money
-    $('btnSaveAirtel').onclick = () => {
-      toast('Airtel Money gateway configuration saved.');
-      $('badgeAirtelConfig').textContent = 'ACTIVE';
-    };
-    $('btnResetAirtel').onclick = () => {
-      $('airtelMerchantNumber').value = '';
-      toast('Airtel settings cleared.');
-    };
-
-    // 8. KRA eTIMS
-    $('btnSaveEtims').onclick = () => {
-      const pin = $('etimsKraPin').value.trim();
-      if (!pin) return toast('Please enter your KRA PIN / TIN');
-      $('badgeEtimsConfig').textContent = 'CONFIGURED';
-      $('badgeEtimsConfig').className = 'gateway-badge gateway-badge--active';
-      toast('eTIMS settings saved and fiscal signing active.');
-    };
-    $('btnRemoveEtims').onclick = () => {
-      $('etimsKraPin').value = '';
-      $('badgeEtimsConfig').textContent = 'INACTIVE';
-      $('badgeEtimsConfig').className = 'gateway-badge gateway-badge--sandbox';
-      toast('eTIMS setup removed.');
-    };
+    // Provider status is real and scoped; unsupported integrations cannot be activated.
+    async function loadPaystackReadiness(){
+      try{
+        const result=await window.DogoData.paymentApi('/gateways');
+        const p=(result.gateways||[]).find(x=>x.gateway==='paystack');
+        $('badgePaystackConfig').textContent=p?.ready?'LIVE ENABLED':p?.configured?'CONFIGURED':'NOT CONFIGURED';
+        $('paystackReadiness').textContent=p?.ready?'Merchant live credentials configured and enabled (not a provider connectivity test).':p?.configured?'Credentials are configured. Enable only after your sandbox acceptance and approval.':'Merchant live credentials are not configured.';
+        $('btnSavePaystack').disabled=!p?.configured||!!p?.enabled;
+        $('btnResetPaystack').disabled=!p?.enabled;
+      }catch(e){$('badgePaystackConfig').textContent='UNVERIFIED';$('paystackReadiness').textContent='Could not verify server settings.';$('btnSavePaystack').disabled=true;$('btnResetPaystack').disabled=true;}
+    }
+    async function changePaystack(enabled){
+      if(enabled&&!confirm('Enable live Paystack payments for this merchant? Only proceed after sandbox verification.'))return;
+      try {await window.DogoData.paymentApi('/config/paystack',{method:'POST',body:{enabled}});await loadPaystackReadiness();}
+      catch(e){toast(e.message);}
+    }
+    $('btnSavePaystack').onclick=()=>changePaystack(true);
+    $('btnResetPaystack').onclick=()=>changePaystack(false);
+    loadPaystackReadiness();
+    // eTIMS is not a verified fiscal integration. Do not report fake activation.
+    $('badgeEtimsConfig').textContent='UNVERIFIED';
+    $('btnSaveEtims').onclick=()=>toast('eTIMS activation requires a verified KRA integration; no fiscal signing was activated.');
+    $('btnRemoveEtims').onclick=()=>{$('etimsKraPin').value='';};
 
     // 9. Account & Admin Platform Switcher
     $('sUser').textContent = ctx.profile.full_name || ctx.session.user.email;

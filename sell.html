@@ -205,11 +205,19 @@
           <div class="pos-pay-tiles" id="payTiles"></div>
           <select class="dogo-select" id="payMethod" style="display:none">
             <option value="cash">Cash (Direct Register)</option>
-            <option value="mpesa">M-Pesa Mobile Money</option>
             <option value="card">Card / Bank Terminal</option>
             <option value="credit">Customer Credit / Tab</option>
+            <option value="split">Cash + card terminal</option>
           </select>
         </div>
+        <details class="dogo-field" id="saleOptions">
+          <summary>Price and delivery options</summary>
+          <label for="priceMode">Price tier</label>
+          <select class="dogo-select" id="priceMode"><option value="retail">Retail</option><option value="wholesale">Wholesale (where configured)</option></select>
+          <div id="discountWrap" hidden><label for="saleDiscount">Discount (%)</label><input class="dogo-input" id="saleDiscount" type="number" value="0" min="0" max="99.99" step="0.01"></div>
+          <label><input type="checkbox" id="saleDelivery"> Delivery</label>
+          <div id="deliveryFields" hidden><label for="deliveryAddress">Address</label><input class="dogo-input" id="deliveryAddress" maxlength="500"><label for="deliveryPhone">Contact phone</label><input class="dogo-input" id="deliveryPhone" type="tel" maxlength="50"></div>
+        </details>
         <div id="payFields"></div>
         <div id="cashBox" class="dogo-field" style="display:none">
           <label style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--dogo-text-muted);">Amount Received</label>
@@ -223,6 +231,7 @@
           <span id="total" style="font-weight:900;font-size:20px;color:var(--dogo-neon-dark);">KES 0.00</span>
         </div>
 
+        <button type="button" class="dogo-btn dogo-btn--outline dogo-btn--block" id="recoverRegister" hidden>Check unresolved sale</button>
         <button class="dogo-btn dogo-btn--primary dogo-btn--block" id="payBtn" disabled style="padding:14px;font-size:15px;margin-top:8px;">
           Complete Sale
         </button>
@@ -253,6 +262,11 @@
         Count the starting cash in your register drawer and record the opening float below.
       </p>
 
+      <div class="dogo-field">
+        <label for="registerTill">Till</label>
+        <select class="dogo-select" id="registerTill"><option value="">Till 1 (default)</option></select>
+        <button type="button" class="dogo-link" id="addRegisterTill" hidden>Add another till</button>
+      </div>
       <div class="dogo-field">
         <label>Opening Cash Float (KES)</label>
         <input class="dogo-input" type="number" id="modalFloatInput" step="0.01" min="0" value="0.00" style="font-size:18px;font-weight:800;padding:12px 14px;">
@@ -403,32 +417,70 @@
     }
     function hoursMsg() { const b = ctx.business || {}; return 'Sales are closed. Trading hours are ' + b.opening_time + ' to ' + b.closing_time + '.'; }
     let catSel = '', lastTotal = 0;
+    const priceMode=()=> $('priceMode').value;
+    const discount=()=> $('saleDiscount').checkValidity() ? Number($('saleDiscount').value || 0) : 0;
+    const adjustedLine=l=>DogoPosExtras.registerTotal(l.p,l.qty,priceMode(),discount(),window.DogoData.bundleTotal);
+    const advanced=()=>priceMode()!=='retail'||discount()>0||$('saleDelivery').checked||$('payMethod').value==='split';
+    $('discountWrap').hidden=!['admin','manager'].includes(ctx.profile.role);
+    $('priceMode').onchange=()=>drawCart();
+    $('saleDiscount').oninput=()=>drawCart();
+    $('saleDelivery').onchange=()=>{$('deliveryFields').hidden=!$('saleDelivery').checked;};
     const TINTS = [['#dff6e7','#15803d'],['#dfe9ff','#3b5bdb'],['#efe3ff','#7c3aed'],['#ffeed8','#d97706'],['#ffe0e6','#db2777'],['#d9f5f7','#0e7490'],['#fff4c9','#a16207']];
     let busy = false, pollTimer = null, tickTimer = null;
 
     const OFF = window.DogoData.Offline, uid = ctx.profile.id;
+    const locationStockKey = 'sell_location_stock_v1:' + ctx.businessId + ':' + (ctx.profile.branch_id || 'main');
+    let stockReady = false;
+    async function locatedProducts(rows, shift) {
+      const r = await sb.rpc('register_stock', {p_shift: shift?.id || null});
+      if (r.error || !Array.isArray(r.data)) throw new Error(r.error?.message || 'Location stock unavailable');
+      const available = new Map(r.data.map(p => [String(p.product_id), p.available]));
+      if (rows.some(p => !available.has(String(p.id)))) throw new Error('Location stock is incomplete');
+      return rows.map(p => ({...p, stock: available.get(String(p.id))}));
+    }
+    async function loadTills() {
+      let q = sb.from('register_tills').select('id,name').eq('business_id',ctx.businessId).eq('active',true);
+      q = ctx.profile.branch_id ? q.eq('branch_id',ctx.profile.branch_id) : q.is('branch_id',null);
+      const r = await q.order('name');
+      if (r.error) throw new Error(r.error.message);
+      const select = $('registerTill'); select.replaceChildren(new Option('Till 1 (default)',''));
+      for (const t of r.data || []) select.add(new Option(t.name,t.id));
+      $('addRegisterTill').hidden = !['admin','manager'].includes(ctx.profile.role);
+    }
+    $('addRegisterTill').onclick = async () => {
+      const name = prompt('New till name');
+      if (!name || !name.trim() || name.trim().length>60) return;
+      const r = await sb.from('register_tills').insert({business_id:ctx.businessId,branch_id:ctx.profile.branch_id||null,name:name.trim()});
+      if (r.error) return toast(r.error.message);
+      await loadTills();
+    };
 
     // Load initial data (falls back to what this device saved last time when there is no connection)
     let pRes, cRes, shRes;
     try {
       // No connection: go straight to the copy saved on this device. Weak signal: give up after 4s and use it.
-      if (!OFF.isOnline() && OFF.cacheGet('sell_products', uid)) throw new Error('offline');
+      if (!OFF.isOnline() && OFF.cacheGet(locationStockKey, uid)) throw new Error('offline');
       [pRes, cRes, shRes] = await window.DogoData.withTimeout(Promise.all([
         sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'),
         sb.from('customers').select('id,name').eq('business_id', ctx.businessId).order('name'),
-        sb.from('shift_sessions').select('*').eq('business_id', ctx.businessId).order('created_at', { ascending: false }).limit(20)
-      ]), OFF.cacheGet('sell_products', uid) ? 4000 : 20000);
+        sb.from('shift_sessions').select('*').eq('business_id', ctx.businessId).eq('user_id',ctx.profile.id).order('created_at', { ascending: false }).limit(20)
+      ]), OFF.cacheGet(locationStockKey, uid) ? 4000 : 20000);
       const netErr = [pRes, cRes, shRes].find(r => r.error && OFF.isNetworkErr(r.error));
       if (netErr) throw netErr.error;
-      OFF.cacheSet('sell_products', uid, pRes.data || []);
+      if (pRes.error || shRes.error) throw new Error('Unable to load catalogue or shift');
+      const shift = (shRes.data || []).find(s => s.status==='OPEN');
+      pRes.data = await locatedProducts(pRes.data || [],shift);
+      OFF.cacheSet(locationStockKey, uid, pRes.data);
+      stockReady = true;
       OFF.cacheSet('sell_customers', uid, cRes.data || []);
       OFF.cacheSet('sell_shifts', uid, shRes.data || []);
     } catch (e) {
-      const cp = OFF.cacheGet('sell_products', uid);
-      pRes = { data: cp || [] };
+      const cp = OFF.cacheGet(locationStockKey, uid);
+      pRes = { data: !OFF.isOnline() ? cp || [] : [] };
+      stockReady = !!cp && !OFF.isOnline();
       cRes = { data: OFF.cacheGet('sell_customers', uid) || [] };
       shRes = { data: OFF.cacheGet('sell_shifts', uid) || [] };
-      toast(cp ? 'Offline — using the products saved on this device.' : 'No connection and nothing saved on this device yet. Open the till once while online first.');
+      toast(stockReady ? 'Offline — using this location’s saved stock.' : 'Location stock is unavailable. Reconnect and check the register database before selling.');
     }
 
     products = (pRes.data || []).filter(x => !x.archived);
@@ -453,6 +505,7 @@
     // Determine active open shift
     const allShifts = shRes.data || [];
     currentShift = allShifts.find(s => s.status === 'OPEN' && s.user_id === ctx.profile.id) || null;
+    if (OFF.isOnline()) loadTills().catch(e => toast('Till setup: '+e.message));
 
     async function loadShiftSales() {
       if (!currentShift) {
@@ -462,7 +515,7 @@
       let base = OFF.cacheGet('sell_shiftsales_' + currentShift.id, uid) || [];
       try {
         const { data, error } = await sb.from('sales')
-          .select('id,total,payment_method,created_at')
+          .select('id,total,payment_method,created_at,register_cash_amount')
           .eq('shift_id', currentShift.id);
         if (error) throw error;
         base = data || [];
@@ -481,8 +534,7 @@
       if (currentShift) {
         const floatVal = Number(currentShift.opening_float || 0);
         const cashSalesTotal = shiftSales
-          .filter(s => (s.payment_method || 'cash') === 'cash')
-          .reduce((sum, s) => sum + Number(s.total || 0), 0);
+          .reduce((sum,s)=>sum+Number(s.register_cash_amount ?? ((s.payment_method||'cash')==='cash'?s.total:0)),0);
         const expectedCash = floatVal + cashSalesTotal;
         const openedTime = new Date(currentShift.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -553,7 +605,7 @@
     $('btnConfirmOpenShift').onclick = async () => {
       const floatVal = parseFloat($('modalFloatInput').value) || 0;
       const row = { id: crypto.randomUUID(), business_id: ctx.businessId, user_id: ctx.profile.id,
-        opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
+        till_id: $('registerTill').value || null, opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
       $('btnConfirmOpenShift').disabled = true;
 
       try {
@@ -565,6 +617,8 @@
         }
         OFF.cacheSet('sell_shifts', uid, [data].concat(OFF.cacheGet('sell_shifts', uid) || []));
         currentShift = data;
+        stockReady=false;
+        await refreshStock(true);
         refreshOfflinePricing();
         shiftSales = [];
         closeOpenShiftModal();
@@ -583,8 +637,7 @@
       if (!currentShift) return;
       const floatVal = Number(currentShift.opening_float || 0);
       const cashSalesTotal = shiftSales
-        .filter(s => (s.payment_method || 'cash') === 'cash')
-        .reduce((sum, s) => sum + Number(s.total || 0), 0);
+        .reduce((sum,s)=>sum+Number(s.register_cash_amount ?? ((s.payment_method||'cash')==='cash'?s.total:0)),0);
       const expectedCash = floatVal + cashSalesTotal;
 
       $('reconCashier').textContent = ctx.profile.full_name || 'Cashier';
@@ -632,8 +685,7 @@
       if (OFF.queue(uid).length || OFF.shiftQueue(uid).length) return toast('Sync the offline sale(s) / shift first (tap the bar at the bottom), then close the shift so the cash count is right.');
       const floatVal = Number(currentShift.opening_float || 0);
       const cashSalesTotal = shiftSales
-        .filter(s => (s.payment_method || 'cash') === 'cash')
-        .reduce((sum, s) => sum + Number(s.total || 0), 0);
+        .reduce((sum,s)=>sum+Number(s.register_cash_amount ?? ((s.payment_method||'cash')==='cash'?s.total:0)),0);
       const expected = +(floatVal + cashSalesTotal).toFixed(2);
       const actual = parseFloat($('reconActualInput').value) || 0;
       const variance = +(actual - expected).toFixed(2);
@@ -715,12 +767,11 @@
     let qrScanner = null, scanRunning = false, scanStarting = false;
     let lastScan = '', lastScanAt = 0;
 
-    function onScan(decodedText) {
+    async function onScan(decodedText) {
       const now = Date.now();
       if (decodedText === lastScan && now - lastScanAt < 1500) return;
       lastScan = decodedText; lastScanAt = now;
-      const prod = products.find(x => (x.code || '').toLowerCase() === decodedText.toLowerCase()) ||
-                   products.find(x => (x.code || '').length === 13 && x.code.slice(1) === decodedText && /^\d{12}$/.test(decodedText));
+      const prod = DogoPosExtras.byCode(products, decodedText);
       const msg = $('scanMsg');
       if (!prod) {
         if (msg) { msg.textContent = 'Unknown code: ' + decodedText + ' — no product with that barcode.'; msg.style.color = '#dc2626'; }
@@ -730,11 +781,9 @@
         if (msg) { msg.textContent = prod.name + ' is out of stock.'; msg.style.color = '#dc2626'; }
         return;
       }
-      const l = cart.find(x => x.p.id === prod.id);
-      if (l) { if (l.qty < Number(prod.stock)) l.qty++; else { toast('No more stock for ' + prod.name); return; } }
-      else cart.push({ p: prod, qty: 1 });
-      drawCart();
-      if (msg) { msg.textContent = 'Added: ' + prod.name + ' × ' + (l ? l.qty : 1); msg.style.color = 'var(--dogo-neon-dark)'; }
+      const qty = await addToCart(prod);
+      if (qty === null) return;
+      if (msg) { msg.textContent = 'Added: ' + prod.name + ' × ' + qty; msg.style.color = 'var(--dogo-neon-dark)'; }
       if (navigator.vibrate) navigator.vibrate(80);
     }
 
@@ -790,16 +839,10 @@
       if (e.key !== 'Enter') return;
       const code = $('q').value.trim();
       if (!code) return;
-      const prod = products.find(x => (x.code || '').toLowerCase() === code.toLowerCase());
+      const prod = DogoPosExtras.byCode(products, code);
       if (prod) {
         e.preventDefault();
-        if (Number(prod.stock) > 0) {
-          const l = cart.find(x => x.p.id === prod.id);
-          if (l) { if (l.qty < Number(prod.stock)) l.qty++; else { toast('No more stock'); return; } }
-          else cart.push({ p: prod, qty: 1 });
-          drawCart();
-          toast('Added ' + prod.name);
-        } else toast(prod.name + ' is out of stock');
+        if (await addToCart(prod) !== null) toast('Added ' + prod.name);
         $('q').value = '';
       }
       // no exact code match → leave text for the normal search filter
@@ -838,10 +881,30 @@
       `).join('') : '<div class="dogo-card__empty" style="grid-column:1/-1;">No products found matching query.</div>';
     }
 
+    let quantityOpen = false;
+    async function addToCart(p) {
+      if (busy || quantityOpen) return null;
+      const l = cart.find(x => x.p.id === p.id);
+      let q;
+      if (DogoPosExtras.measured(p)) {
+        if (!(Number(p.stock) > 0)) { toast(p.name + ' is out of stock'); return null; }
+        quantityOpen = true;
+        try { q = await DogoPosExtras.pickQuantity(p, l && l.qty); }
+        finally { quantityOpen = false; }
+      } else {
+        q = DogoPosExtras.quantity(p, (l ? l.qty : 0) + 1);
+        if (q === null) toast('No more stock available for ' + p.name);
+      }
+      if (q === null || busy) return null;
+      if (l) { l.qty = q; l.p = p; } else cart.push({ p, qty: q });
+      drawCart();
+      return q;
+    }
+
     function drawCart() {
-      const items = cart.reduce((a, l) => a + l.qty, 0);
-      const lineTotal = l => window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks);
-      const total = cart.reduce((a, l) => a + lineTotal(l), 0);
+      const items = cart.reduce((a, l) => a + (DogoPosExtras.measured(l.p) ? 1 : l.qty), 0);
+      const lineTotal = adjustedLine;
+      const total = +cart.reduce((a, l) => a + lineTotal(l), 0).toFixed(2);
       $('cnt').textContent = items + (items === 1 ? ' item' : ' items');
       $('coSub').textContent = items + (items === 1 ? ' item' : ' items') + ' · ' + cart.length + (cart.length === 1 ? ' line' : ' lines');
       lastTotal = total; drawCash();
@@ -853,14 +916,14 @@
             <span class="dogo-cart-line__ico" style="${tint(l.p.category)}">${pillSvg()}</span>
             <div>
             <strong>${esc(l.p.name)}</strong>
-            <div class="dogo-muted" style="font-size:12.5px;">${kes(l.p.price)} each${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
+            <div class="dogo-muted" style="font-size:12.5px;">${kes(priceMode()==='wholesale' && l.p.wholesale_price!=null ? l.p.wholesale_price : l.p.price)} / ${esc(l.p.unit || 'piece')}${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
             </div>
           </div>
           <div style="text-align:right;"><strong>${kes(lineTotal(l))}</strong></div>
           <div class="dogo-qty">
-            <button data-dec="${i}">−</button>
-            <span>${l.qty}</span>
-            <button data-inc="${i}">+</button>
+            ${DogoPosExtras.measured(l.p) ? `<button class="dogo-link measured-qty" data-edit="${i}" aria-label="Edit measured quantity">${l.qty} ${esc(l.p.unit)} · Edit</button>` :
+              `<button data-dec="${i}" aria-label="Decrease quantity">−</button><span>${l.qty}</span><button data-inc="${i}" aria-label="Increase quantity">+</button>`}
+
           </div>
           <div style="text-align:right;">
             <button class="dogo-link" data-rm="${i}" style="color:#dc2626;">Remove</button>
@@ -868,7 +931,7 @@
         </div>
       `).join('') : '<div class="dogo-card__empty">Cart is empty. Tap a product to add it.</div>';
 
-      $('payBtn').disabled = busy || !cart.length || !currentShift || !tradingOpen();
+      $('payBtn').disabled = busy || !stockReady || !cart.length || !currentShift || !tradingOpen();
     }
 
     $('grid').onclick = e => {
@@ -877,23 +940,16 @@
       if (!b) return;
       const pr = products.find(x => String(x.id) === b.dataset.id);
       if (!pr) return;
-      const l = cart.find(x => x.p.id === pr.id);
-      if (l) {
-        if (l.qty < Number(pr.stock)) l.qty++;
-        else toast('No more stock available for ' + pr.name);
-      } else {
-        cart.push({ p: pr, qty: 1 });
-      }
-      drawCart();
+      addToCart(pr);
     };
 
     $('cart').onclick = e => {
-      if (busy) return;
+      if (busy || quantityOpen) return;
       const d = e.target.dataset || {};
-      if (d.inc !== undefined) {
-        const l = cart[+d.inc];
-        if (l.qty < Number(l.p.stock)) l.qty++;
-        else toast('No more stock available');
+      if (d.edit !== undefined || d.inc !== undefined) {
+        const l = cart[+(d.edit ?? d.inc)];
+        if (l) addToCart(products.find(p => p.id === l.p.id) || l.p);
+        return;
       }
       if (d.dec !== undefined) {
         const l = cart[+d.dec];
@@ -920,10 +976,20 @@
     const { paymentApiBase: apiBase, paymentApi, initiatePayment, retrievePaymentSale } = window.DogoData;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
-      paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
+      paystack: { name: 'Paystack', label: 'Customer email', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
-    const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
-    if (apiBase !== null) ['kcb', 'paystack', 'airtel'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = DIGITAL[k].name; $('payMethod').appendChild(o); });
+    const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit', split: 'Cash + card' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
+    async function loadReadyGateways(){
+      if(apiBase===null||!OFF.isOnline()||typeof paymentApi!=='function')return;
+      try {
+        const result=await paymentApi('/gateways');
+        for(const k of ['paystack']){
+          if(!(result.gateways||[]).some(g=>g.gateway===k&&g.ready===true))continue;
+          if(!Array.from($('payMethod').options).some(o=>o.value===k))$('payMethod').add(new Option(DIGITAL[k].name,k));
+        }
+        drawTiles();
+      }catch(e){/* manual tender remains available; never imply readiness */}
+    }
     const paymentScope = ctx.profile.id + ':' + ctx.businessId;
     const PENDING_KEY = 'dogo_pending_payment_v2_' + paymentScope, TIMEOUT_S = 72;
 
@@ -932,6 +998,12 @@
     if (POCHI) { const o = document.createElement('option'); o.value = 'pochi'; o.textContent = 'Pochi la Biashara'; $('payMethod').appendChild(o); }
     NAMES.pochi = 'Pochi la Biashara';
     function drawPayFields() {
+      if ($('payMethod').value==='split') {
+        $('payFields').innerHTML='<div class="dogo-field"><label for="splitCash">Cash amount</label><input class="dogo-input" id="splitCash" type="number" step="0.01" min="0.01"><p id="splitRemainder"></p></div>';
+        $('splitCash').oninput=drawCash;
+        $('payBtn').textContent='Record cash + card';
+        return;
+      }
       if ($('payMethod').value === 'pochi') {
         $('payFields').innerHTML = `<div class="dogo-field"><div style="background:#fef9c3;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px;">Ask the customer to send the total to Pochi <strong>${esc(POCHI)}</strong>, then type the M-Pesa code from their confirmation SMS.</div>
           <label style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--dogo-text-muted);">M-Pesa confirmation code</label>
@@ -943,11 +1015,15 @@
       $('payFields').innerHTML = m ? `<div class="dogo-field"><label style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--dogo-text-muted);">${esc(m.label)}</label><input class="dogo-input" id="payContact" placeholder="${esc(m.ph)}" inputmode="${$('payMethod').value === 'paystack' ? 'email' : 'tel'}"></div>` : '';
       $('payBtn').textContent = m ? 'Send ' + m.name + ' request' : 'Complete Sale';
     }
-    const TILE = { cash: 'Cash', mpesa: 'M-Pesa', card: 'Card', credit: 'Credit', pochi: 'Pochi', kcb: 'KCB', paystack: 'Paystack', airtel: 'Airtel' };
+    const TILE = { cash: 'Cash', mpesa: 'M-Pesa', card: 'Card', credit: 'Credit', split: 'Split', pochi: 'Pochi', kcb: 'KCB', paystack: 'Paystack', airtel: 'Airtel' };
     function drawTiles() {
       $('payTiles').innerHTML = [...$('payMethod').options].map(o => `<button type="button" class="pos-pay ${o.value === $('payMethod').value ? 'is-on' : ''}" data-m="${esc(o.value)}"><b>${esc(TILE[o.value] || o.text)}</b><small>${esc(o.text)}</small></button>`).join('');
     }
     function drawCash() {
+      if ($('splitRemainder')) {
+        const parts=DogoPosExtras.splitTender(lastTotal,Number($('splitCash').value));
+        $('splitRemainder').textContent=parts?'Card terminal: '+kes(parts[1].amount):'Enter the cash portion; the rest is paid by card terminal.';
+      }
       const cash = $('payMethod').value === 'cash';
       $('cashBox').style.display = cash && cart.length ? '' : 'none';
       if (!cash || !cart.length) return;
@@ -964,15 +1040,16 @@
     const HOLD_KEY = 'dogo_held_cart_v1_' + ctx.profile.id;
     function holdUi() { let h = null; try { h = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); } catch (e) {} $('btnHold').textContent = h && !cart.length ? 'Recall' : 'Hold'; $('btnHold').classList.toggle('pos-recall', !!(h && !cart.length)); return h; }
     $('btnHold').onclick = () => {
-      if (busy) return;
+      if (busy || quantityOpen) return;
+      if (advanced()) return toast('Finish or clear the price and delivery options before holding this order.');
       const h = holdUi();
       if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
       if (!cart.length) return toast('Add items first');
       try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty })))); } catch (e) { return toast('Could not hold this order'); }
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
-    $('btnClear').onclick = () => { if (busy || !cart.length) return; cart = []; drawCart(); holdUi(); };
-    drawTiles(); holdUi();
+    $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; $('priceMode').value='retail'; $('saleDiscount').value='0'; $('saleDelivery').checked=false; $('saleDelivery').onchange(); $('deliveryAddress').value=''; $('deliveryPhone').value=''; drawCart(); holdUi(); };
+    drawTiles(); holdUi(); loadReadyGateways();
 
     const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
     const snapOf = list => list.map(l => ({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }));
@@ -1053,12 +1130,12 @@
           p_total: args.p_total, p_net: args.p_subtotal_excl_vat, p_tax: args.p_vat_total };
         if (!OFF.enqueueSale(uid, { args, authorization, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
-        const saved = OFF.cacheGet('sell_products', uid) || [];
+        const saved = OFF.cacheGet(locationStockKey, uid) || [];
         items.forEach(i => {
           const mp = products.find(x => String(x.id) === String(i.product_id)); if (mp && mp.stock != null) mp.stock = Number(mp.stock) - i.qty;
           const cp = saved.find(x => String(x.id) === String(i.product_id)); if (cp && cp.stock != null) cp.stock = Number(cp.stock) - i.qty;
         });
-        OFF.cacheSet('sell_products', uid, saved);
+        OFF.cacheSet(locationStockKey, uid, saved);
         OFF.refreshBar();
         return { id: uuid, receipt: 'OFF-' + uuid, grand, sub, vat, items, offline: true };
       };
@@ -1085,8 +1162,9 @@
     async function afterSale() {
       if (!OFF.isOnline()) { await loadShiftSales(); drawGrid(); drawCart(); renderShiftBar(); return; }   // stock already adjusted locally
       const [r] = await Promise.all([sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'), loadShiftSales()]);
-      if (r.error) { drawGrid(); drawCart(); renderShiftBar(); return; }
-      OFF.cacheSet('sell_products', uid, r.data || []);
+      if (r.error) { stockReady=false; drawGrid(); drawCart(); renderShiftBar(); return; }
+      try { r.data=await locatedProducts(r.data || [],currentShift); stockReady=true; } catch(e) { stockReady=false; drawCart(); toast(e.message); return; }
+      OFF.cacheSet(locationStockKey, uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : (r.data ? live : products);
       drawGrid(); drawCart(); renderShiftBar();
@@ -1101,7 +1179,8 @@
       lastStockPull = Date.now();
       let r; try { r = await sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'); } catch (e) { return; }
       if (!r || r.error) return;
-      OFF.cacheSet('sell_products', uid, r.data || []);
+      try { r.data=await locatedProducts(r.data || [],currentShift); stockReady=true; } catch(e) { stockReady=false; drawCart(); return; }
+      OFF.cacheSet(locationStockKey, uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : live;
       refreshOfflinePricing();
@@ -1111,7 +1190,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
     window.addEventListener('focus', () => refreshStock());
     window.addEventListener('online', () => refreshStock(true));
-    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
+    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (stockReady && cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
     window.addEventListener('storage', e => { if (e.key === 'dogo_products_changed') refreshStock(true); });
     setInterval(() => refreshStock(), 90000);
     window.addEventListener('dogo:synced', e => {
@@ -1122,7 +1201,7 @@
     });
     function showReceipt(r, pay, ref) {
       let rcHtml = '';
-      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
+      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
         items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit })) }); } catch (e) { rcHtml = ''; }
       $('receiptBox').innerHTML = `<h2>Sale complete</h2><div class="dogo-muted" style="font-size:13px;margin-bottom:10px;">${esc(r.receipt)} · ${esc(new Date().toLocaleString())}</div>
         ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, with this receipt number.</div>' : ''}
@@ -1132,6 +1211,7 @@
         <div class="dogo-total-row"><span>Total</span><span>${kes(r.grand)}</span></div>
         `}
         <div class="dogo-list-row"><span class="dogo-muted">Paid by</span><strong>${esc(NAMES[pay] || pay)}</strong></div>
+        ${r.tenders && r.tenders.length===2 ? r.tenders.map(t=>`<div class="dogo-list-row"><span>${esc(NAMES[t.method]||t.method)}</span><strong>${kes(t.amount)}</strong></div>`).join('') : ''}
         ${ref ? `<div class="dogo-list-row"><span class="dogo-muted">Reference</span><strong>${esc(ref)}</strong></div>` : ''}
         <div class="dogo-btn-row" style="justify-content:flex-end;margin-top:16px;"><button class="dogo-btn dogo-btn--outline" id="rcPrintBtn" onclick="window.print()">Print</button><button class="dogo-btn dogo-btn--primary" id="rcClose">Done</button></div>`;
       $('receiptModal').classList.add('open'); $('rcClose').onclick = () => $('receiptModal').classList.remove('open');
@@ -1140,7 +1220,7 @@
       if (HW && hs.mode !== 'browser') {
         const extra = (window.DogoReceipt && window.DogoReceipt.getExtra(ctx.business && ctx.business.id)) || {};
         const opts = { business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, extra, payMethod: pay,
-          mpesaReceipt: ref || '', gatewayName: NAMES[pay] || pay,
+          mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
           items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit, line_total: i.line_total })), grand: r.grand };
         const go = async () => { const x = await HW.printReceipt(opts); if (!x.ok) toast('Could not print: ' + x.error); };
         $('rcPrintBtn').textContent = 'Print receipt'; $('rcPrintBtn').onclick = go;
@@ -1179,8 +1259,9 @@
     }
     function startPolling(pd) {
       const left = () => Math.max(0, TIMEOUT_S - Math.floor((Date.now() - pd.startedAt) / 1000));
-      setWaiting(`<div class="dogo-card" style="background:var(--dogo-gold-light);box-shadow:none;"><strong>Waiting for ${esc(NAMES[pd.method])} confirmation…</strong><div style="font-size:13.5px;margin:6px 0 12px;">${kes(pd.grand)} requested. Ask the customer to enter their PIN. <span id="secs">${left()}</span>s left.</div><button class="dogo-btn dogo-btn--outline dogo-btn--block" id="cancelWait">Cancel</button></div>`);
-      $('cancelWait').onclick = () => { toast('Cancelled. If the customer was already charged, check the ' + NAMES[pd.method] + ' statement.'); endBusy(); };
+      setWaiting(`<div class="dogo-card" style="background:var(--dogo-gold-light);box-shadow:none;"><strong>Waiting for ${esc(NAMES[pd.method])} confirmation…</strong><div style="font-size:13.5px;margin:6px 0 12px;">${kes(pd.grand)} requested. Ask the customer to complete the secure checkout. <span id="secs">${left()}</span>s left.</div><button class="dogo-btn dogo-btn--outline dogo-btn--block" id="cancelWait">Cancel</button></div>`);
+      const pause=()=>{stopTimers();setWaiting(`<div class="dogo-card"><strong>Payment not yet confirmed</strong><p>Keep the original payment reference. Do not charge again until it is reconciled.</p><button class="dogo-btn dogo-btn--primary" id="checkAgain">Check payment again</button></div>`);$('checkAgain').onclick=()=>{pd.startedAt=Date.now();localStorage.setItem(PENDING_KEY,JSON.stringify(pd));startPolling(pd);};};
+      $('cancelWait').textContent='Pause checking';$('cancelWait').onclick = pause;
       tickTimer = setInterval(() => { const el = $('secs'); if (el) el.textContent = left(); }, 1000);
       let checking = false;
       pollTimer = setInterval(async () => {
@@ -1192,7 +1273,7 @@
             window.DogoPaymentAttempt.clear(localStorage, paymentScope);
             failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
           }
-          else if (left() <= 0) failPanel('No confirmation within ' + TIMEOUT_S + ' seconds.');
+          else if (left() <= 0) pause();
         } finally { checking = false; }
       }, 2000);
     }
@@ -1200,6 +1281,7 @@
       let contact = ($('payContact') && $('payContact').value.trim()) || '';
       if (method !== 'paystack') contact = contact.replace(/\s+/g, '');
       if (!contact) return toast('Enter the customer contact first');
+      if(method==='paystack'&&!/^\S+@\S+\.\S+$/.test(contact))return toast('Enter a valid customer email');
       if (method === 'mpesa' && !/^(\+?254|0)?[71]\d{8}$/.test(contact)) return toast('Enter a valid Safaricom number, e.g. 0712345678');
       const snap = snapOf(cart), grand = +totalOf(cart).toFixed(2), customerId = $('cust').value || null;
       busy = true; drawCart(); $('payMethod').disabled = true;
@@ -1220,15 +1302,66 @@
         busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); toast(error.message);
       }
     }
+    const registerPendingKey='dogo_register_pending:'+ctx.businessId+':'+ctx.profile.id;
+    let pendingRegister=null;
+    try { pendingRegister=JSON.parse(sessionStorage.getItem(registerPendingKey)||'null'); }catch(e){}
+    function saveRegisterPending(value){
+      pendingRegister=value; $('recoverRegister').hidden=!value;
+      try{if(value)sessionStorage.setItem(registerPendingKey,JSON.stringify(value));else sessionStorage.removeItem(registerPendingKey);}catch(e){}
+    }
+    $('recoverRegister').hidden=!pendingRegister;
+    $('recoverRegister').onclick=async()=>{
+      if(!pendingRegister||busy||!OFF.isOnline())return toast('Connect to check the previous sale.');
+      try{
+        const r=await sb.rpc('register_sale_status',{p_key:pendingRegister.key});
+        if(r.error)throw new Error(r.error.message);
+        if(r.data?.found){
+          if(confirm('Previous sale recorded: '+r.data.receipt+' · '+kes(r.data.total)+'. Clear unresolved checkout?')){
+            saveRegisterPending(null);cart=[];drawCart();afterSale();
+          }
+        }else if(confirm('No recorded sale found. Only clear if you have personally reconciled any cash or terminal payment taken. Clear this unresolved checkout?'))saveRegisterPending(null);
+      }catch(e){toast('Could not verify previous sale: '+e.message);}
+    };
+    async function registerFingerprint(args){
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(args)));
+      return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+    }
+    async function recordRegister(method,serials) {
+      const grand=+cart.reduce((a,l)=>a+adjustedLine(l),0).toFixed(2);
+      const parts=method==='split'?DogoPosExtras.splitTender(grand,Number($('splitCash').value)):[{method,amount:grand}];
+      if(!parts||grand<=0)return {error:{message:'Enter a valid full tender amount.'}};
+      const delivery=$('saleDelivery').checked?{address:$('deliveryAddress').value.trim(),phone:$('deliveryPhone').value.trim()}:null;
+      if(delivery&&(!delivery.address||!delivery.phone))return {error:{message:'Enter delivery address and contact phone.'}};
+      const items=cart.map(l=>({product_id:l.p.id,qty:l.qty}));
+      const args={p_shift:currentShift.id,p_customer:$('cust').value||null,p_items:items,p_mode:priceMode(),p_discount:discount(),p_tenders:parts,p_delivery:delivery,p_total:grand,p_serials:serials||[]};
+      const fingerprint=await registerFingerprint(args);
+      if(pendingRegister&&pendingRegister.fingerprint!==fingerprint)return {error:{message:'A previous checkout is unresolved. Restore its original details and retry before creating another sale.'}};
+      if(!pendingRegister)saveRegisterPending({fingerprint,key:crypto.randomUUID()});
+      let result;
+      try { result=await sb.rpc('process_register_sale',{...args,p_key:pendingRegister.key}); }
+      catch(e){return {error:{message:'Connection interrupted; retry the same checkout to reconcile.'}};}
+      if(result.error){if(!OFF.isNetworkErr(result.error)&&/^[0-9A-Z]{5}$/.test(result.error.code||''))saveRegisterPending(null);return {error:result.error};}
+      saveRegisterPending(null);
+      const lines=cart.map(l=>({product_id:l.p.id,name:l.p.name,qty:l.qty,price:l.p.price,vat_rate:Number(l.p.vat_rate||0),unit:l.p.unit||'piece',line_total:adjustedLine(l)}));
+      const net=lines.reduce((a,l)=>a+l.line_total/(1+l.vat_rate),0);
+      let receipt='RC-'+result.data;
+      try{const r=await sb.from('sales').select('receipt_no').eq('id',result.data).single();if(r.data)receipt=r.data.receipt_no;}catch(e){}
+      return {id:result.data,receipt,grand,sub:+net.toFixed(2),vat:+(grand-net).toFixed(2),items:lines,serials,tenders:parts};
+    }
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
       if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
-      if (!cart.length || busy) return;
+      if (!cart.length || busy || quantityOpen || !stockReady) return;
+      const invalid = cart.find(l => !DogoPosExtras.quantity(products.find(p => p.id === l.p.id) || {stock: 0}, l.qty));
+      if (invalid) return toast('Check available quantity for ' + invalid.p.name + ' before payment.');
       const method = $('payMethod').value;
+      if (!$('saleDiscount').checkValidity()) return toast('Enter a valid discount percentage.');
+      if (advanced() && (!OFF.isOnline() || DIGITAL[method] || method==='pochi')) return toast('Price options, delivery and split tender require an online cash, card or credit checkout.');
+      if (method==='cash' && $('amtRecv').value && Number($('amtRecv').value)<lastTotal) return toast('Cash received is below the total.');
       let serialPicks = null;
       if (cart.some(l => l.p.track_serials)) {
         if (!OFF.isOnline()) return toast('Serial-number items need a connection to pick the units.');
-        if (DIGITAL[method]) return toast('Serial-number items: take cash, card or M-Pesa till for now so the units can be recorded.');
+        if (DIGITAL[method] || method==='pochi') return toast('Serial-number items require online cash, card or credit checkout.');
         serialPicks = await pickSerials(cart);
         if (!serialPicks) return;
       }
@@ -1250,15 +1383,16 @@
       }
       $('payBtn').disabled = true;
       busy = true;
-      const r = await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
+      const useRegister=OFF.isOnline() && method!=='pochi';
+      const r = useRegister ? await recordRegister(method,serialPicks) : await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
       busy = false;
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
-      if (serialPicks && !r.offline) {
+      if (serialPicks && !r.offline && !useRegister) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });
         if (sv.error) toast('Sale saved, but the serial numbers could not be recorded: ' + sv.error.message + '. Mark them sold in Inventory > Lots & Expiry.');
         else r.serials = serialPicks;
       }
-      cart = []; $('cust').value = ''; $('amtRecv').value = ''; if ($('pochiCode')) $('pochiCode').value = ''; showReceipt(r, method, pochiRef || undefined); afterSale();
+      cart = []; $('priceMode').value='retail'; $('saleDiscount').value='0'; $('saleDelivery').checked=false; $('saleDelivery').onchange(); $('deliveryAddress').value=''; $('deliveryPhone').value=''; $('cust').value = ''; $('amtRecv').value = ''; if ($('pochiCode')) $('pochiCode').value = ''; showReceipt(r, method, pochiRef || undefined); afterSale();
     };
 
     renderShiftBar();
@@ -1274,6 +1408,7 @@
       if (saved && saved.channel && saved.channel !== 'express') {
         toast('A legacy payment is awaiting manual reconciliation.');
       } else if (saved && saved.id && currentShift && saved.shiftId === currentShift.id && DIGITAL[saved.method]) {
+        if(!Array.from($('payMethod').options).some(o=>o.value===saved.method))$('payMethod').add(new Option(DIGITAL[saved.method].name,saved.method));
         busy = true; $('payMethod').value = saved.method; $('payMethod').disabled = true; drawPayFields(); drawCart(); startPolling(saved);
         toast('Resumed a payment that was waiting for confirmation.');
       } else localStorage.removeItem(PENDING_KEY);

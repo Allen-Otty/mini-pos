@@ -118,6 +118,7 @@ export async function requireBuyer(req, res, next) {
     const user = await response.json();
     if (!user.id || user.is_anonymous !== false || !user.email_confirmed_at) return reject(403);
     req.buyerId = user.id;
+    req.buyerEmail = user.email;
   } catch { return reject(503); }
   next();
 }

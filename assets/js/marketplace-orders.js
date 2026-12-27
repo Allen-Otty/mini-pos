@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id),D=window.DogoData,el=(tag,text)=>{const e=document.createElement(tag);if(text!==null)e.textContent=text;return e;},money=v=>v===null||v===undefined?'Quotation required':D.kes(v);
 let page=0;
 const status=v=>$('orders-status').textContent=v;
-const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting Pesapal verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
+const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting payment provider verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
 async function call(path,data){
 async function api(path,body){const {data}=await D.sb.auth.getSession();const r=await fetch('/api/marketplace/merchant/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
  const {data:{session}}=await D.sb.auth.getSession();if(!session?.access_token)throw Error('Sign in again.');
@@ -32,10 +32,31 @@ async function loadIssues(){
    box.append(c);}
  }catch{$('issue-section').hidden=true;}
 }
+async function loadRegisterDeliveries(){
+  const statusEl=$('register-delivery-status'),box=$('register-delivery-cards');
+  statusEl.textContent='Loading register deliveries…';
+  try{
+    const r=await D.sb.rpc('register_list_deliveries');
+    if(r.error)throw Error(r.error.message);
+    box.replaceChildren(...(r.data||[]).map(o=>{
+      const c=el('section',null);c.className='dogo-card';
+      c.append(el('h3',o.receipt_no+' · '+money(o.total)),el('p',o.delivery?.address||''),el('p',o.delivery?.phone||''),el('p',o.status.replaceAll('_',' ')));
+      if(o.status!=='completed'){
+        const next=o.status==='preparing'?'out_for_delivery':'completed',b=el('button',next==='completed'?'Confirm delivery':'Dispatch delivery');
+        b.type='button';b.className='dogo-btn dogo-btn--outline';
+        b.onclick=async()=>{b.disabled=true;try{const result=await D.sb.rpc('register_update_delivery',{p_sale:o.id,p_status:next});if(result.error)throw Error(result.error.message);await loadRegisterDeliveries();}catch(e){statusEl.textContent=e.message;b.disabled=false;}};
+        c.append(b);
+      }
+      return c;
+    }));
+    statusEl.textContent=(r.data||[]).length?'Register deliveries updated.':'No register deliveries.';
+  }catch(e){box.replaceChildren();statusEl.textContent='Register deliveries unavailable: '+e.message;}
+}
+$('reload-register-deliveries').onclick=loadRegisterDeliveries;
 async function load(){loadIssues();status('Loading orders…');try{const d=await call('orders?page='+page);$('order-cards').replaceChildren(...d.orders.map(card));$('prev-orders').disabled=page===0;$('next-orders').disabled=!d.more;
  const paid=d.orders.filter(o=>o.receipt&&['paid','preparing','ready_for_pickup','out_for_delivery','completed'].includes(o.status));$('collection-summary').textContent='This page: '+d.orders.length+' orders · '+paid.length+' verified payments · '+money(paid.reduce((n,o)=>n+Number(o.total),0))+' collected.';status(d.orders.length?'Orders updated.':'No orders on this page.');}
  catch(e){$('order-cards').replaceChildren();status(e.message||'Could not load orders.');}}
 $('prev-orders').onclick=()=>{page=Math.max(0,page-1);load();};$('next-orders').onclick=()=>{page++;load();};$('reload-orders').onclick=load;
-(async()=>{const ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet.');return;}await load();})().catch(()=>status('Unable to open online orders.'));
+(async()=>{const ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet.');return;}await Promise.all([load(),loadRegisterDeliveries()]);})().catch(()=>status('Unable to open orders.'));
 })();
 

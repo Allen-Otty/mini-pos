@@ -19,8 +19,11 @@
 
   const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-  let visitor = read('dogo_ux_visitor');
-  if (!visitor) { try { visitor = crypto.randomUUID(); write('dogo_ux_visitor', visitor); } catch (e) { visitor = null; } }
+  let visitor = null;
+  const ensureVisitor = () => {
+    visitor = read('dogo_ux_visitor');
+    if (!visitor) { try { visitor = crypto.randomUUID(); write('dogo_ux_visitor', visitor); } catch (e) { visitor = null; } }
+  };
 
   const endpoint = 'https://uzwomzkzqrpiumtnniik.supabase.co/rest/v1/rpc/';
   const key = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
@@ -29,8 +32,14 @@
 
   let experiment = null, queue = [], timer = null, current = 'grid';
   // Do Not Track and Global Privacy Control switch collection off entirely.
-  const optedOut = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
-  const flush = () => { timer = null; if (!queue.length || !visitor) return; const batch = queue.splice(0, 20); call('dogo_ux_track', { p_visitor: visitor, p_events: batch }); if (queue.length) timer = setTimeout(flush, 500); };
+  const browserOptOut = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
+  let consent = !browserOptOut && read('dogo_ux_consent') === 'yes';
+  let generation = 0;
+  if (consent) ensureVisitor();
+  const loadConfig = () => { const version = ++generation; return (consent ? call('dogo_ux_config', {}) : Promise.resolve(null)).then(x => {
+    if (version === generation) experiment = consent && x && LAYOUTS.includes(x.control) && LAYOUTS.includes(x.treatment) ? x : null;
+  }); };
+  const flush = () => { timer = null; if (!consent || !queue.length || !visitor) return; const batch = queue.splice(0, 20); call('dogo_ux_track', { p_visitor: visitor, p_events: batch }); if (queue.length) timer = setTimeout(flush, 500); };
 
   const ux = {
     LAYOUTS, categoryLayout, assign,
@@ -44,7 +53,7 @@
       return (current = categoryLayout(categories) || 'grid');
     },
     track(event, extra) {
-      if (optedOut || !visitor) return;
+      if (!consent || !visitor) return;
       let id; try { id = crypto.randomUUID(); } catch (e) { return; }
       const e = Object.assign({ id, event, layout: current }, extra);
       if (experiment && !ux.saved()) { e.experiment = experiment.id; e.variant = assign(visitor, experiment); }
@@ -52,7 +61,15 @@
       if (!timer) timer = setTimeout(flush, event === 'order_placed' ? 0 : 1500);
     },
     flush,
-    ready: (optedOut ? Promise.resolve(null) : call('dogo_ux_config', {})).then(x => { experiment = x && LAYOUTS.includes(x.control) && LAYOUTS.includes(x.treatment) ? x : null; })
+    hasConsent: () => consent,
+    setConsent(enabled) {
+      consent = !browserOptOut && enabled === true;
+      write('dogo_ux_consent', consent ? 'yes' : 'no');
+      if (consent) ensureVisitor();
+      else { queue = []; experiment = null; visitor = null; try { localStorage.removeItem('dogo_ux_visitor'); } catch (e) {} }
+      return (ux.ready = loadConfig());
+    },
+    ready: loadConfig()
   };
   addEventListener('pagehide', flush);
   try {
@@ -61,4 +78,12 @@
     addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && lcp) { ux.track('lcp', { value: Math.min(lcp, 3600000) }); lcp = 0; flush(); } });
   } catch (e) {}
   window.marketUx = ux;
+  if (typeof document !== 'undefined') {
+    const checkbox = document.getElementById('market-analytics-consent');
+    if (checkbox) {
+      checkbox.checked = consent;
+      checkbox.disabled = browserOptOut;
+      checkbox.addEventListener('change', () => { ux.setConsent(checkbox.checked); });
+    }
+  }
 })();

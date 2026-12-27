@@ -1,12 +1,59 @@
-/* Register helpers that never touch checkout: price check, recent sales and the phone cart bar. */
+/* Shared register quantity, scan, price check and navigation helpers. */
 (function () {
   'use strict';
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const matches = (products, query) => {
     const q = String(query || '').trim().toLowerCase();
     if (!q) return [];
-    return products.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.code || '').toLowerCase().includes(q)).slice(0, 8);
+    return products.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.code || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q)).slice(0, 8);
   };
+  const measured = p => !p.track_serials && !p.portion_size && ['kg', 'g', 'litre', 'ml', 'metre'].includes(String(p.unit || '').toLowerCase());
+  const quantity = (p, value) => {
+    const raw = String(value).trim();
+    if (!/^\d+(?:\.\d{1,3})?$/.test(raw)) return null;
+    const q = Number(raw);
+    return q > 0 && q <= 20000 && Number.isFinite(Number(p.stock)) && q <= Number(p.stock) &&
+      (measured(p) || Number.isInteger(q)) ? q : null;
+  };
+  const byCode = (products, code) => {
+    const q = String(code || '').trim().toLowerCase();
+    if (!q) return undefined;
+    const codes = p => [p.code, p.barcode].filter(Boolean).map(x => String(x).toLowerCase());
+    return products.find(p => codes(p).includes(q)) ||
+      (/^\d{12}$/.test(q) ? products.find(p => codes(p).includes('0' + q)) : undefined);
+  };
+  const moneyRound = x => Math.round((x + Number.EPSILON) * 100) / 100;
+  function registerTotal(p, qty, mode, discount, bundleTotal) {
+    const base = mode === 'wholesale' && p.wholesale_price != null
+      ? moneyRound(qty * Number(p.wholesale_price)) : bundleTotal(qty, p.price, p.price_breaks);
+    return moneyRound(base * (100 - discount) / 100);
+  }
+  function splitTender(total, cash) {
+    if (!Number.isFinite(cash) || cash <= 0 || cash >= total || moneyRound(cash) !== cash) return null;
+    return [{method:'cash',amount:cash},{method:'card',amount:moneyRound(total-cash)}];
+  }
+  function pickQuantity(p, current) {
+    return new Promise(resolve => {
+      const body = dialog('Quantity: ' + p.name);
+      const d = body.parentElement, input = el('input', null, 'dogo-input');
+      const error = el('p'), save = el('button', 'Confirm quantity', 'dogo-btn dogo-btn--primary');
+      error.setAttribute('role', 'alert');
+      input.type = 'number'; input.min = '0.001'; input.max = String(Math.min(20000, Number(p.stock)));
+      input.step = '0.001'; input.inputMode = 'decimal'; input.value = current ? String(current) : '';
+      input.setAttribute('aria-label', 'Quantity in ' + p.unit);
+      let result = null;
+      save.type = 'button';
+      save.onclick = () => {
+        result = quantity(p, input.value);
+        if (result === null) { error.textContent = 'Enter a positive quantity up to ' + input.max + ' ' + p.unit + ' (3 decimal places).'; return; }
+        d.close();
+      };
+      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
+      d.addEventListener('close', () => resolve(result), { once: true });
+      body.append(el('p', 'Available: ' + p.stock + ' ' + p.unit), input, error, save);
+      input.focus(); input.select();
+    });
+  }
   function dialog(title) {
     const d = el('dialog', null, 'dogo-card pos-dialog'), close = el('button', 'Close', 'dogo-btn dogo-btn--outline'), body = el('div');
     close.type = 'button'; close.onclick = () => d.close(); d.addEventListener('close', () => d.remove());
@@ -38,5 +85,5 @@
     new IntersectionObserver(([x]) => bar.classList.toggle('is-away', x.isIntersecting)).observe(cartEl);
     update(); document.body.append(bar);
   }
-  window.DogoPosExtras = { matches, priceCheck, recentSales, cartBar };
+  window.DogoPosExtras = { matches, measured, quantity, byCode, registerTotal, splitTender, pickQuantity, priceCheck, recentSales, cartBar };
 })();

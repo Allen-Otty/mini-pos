@@ -24,3 +24,5 @@ Default OFF. Server credentials for each approved seller are configured via `DOG
 - Confirm retail checkout uses the same reviewed catalogue and shared stock rules before turning it on.
 - Finance and global requests remain internal until lender/freight/manufacturer agreements, compliance checks, customer consent/data-sharing, quotes and service SLAs are in place. Competitive RFQs, group procurement, predictive AI, customs/landed-cost calculators and shipment integrations remain future work.
 - Prepare reversible deployment and merchant onboarding; validate actual data in staging with a pilot and approve release. This SQL and these pages have NOT been deployed.
+
+> Payment provider cutover: new automated payments use Paystack only; older Pesapal instructions below apply solely to historical reconciliation. See [Experience 2.0 payment cutover](experience-2.md#single-provider-payment-cutover-paystack) for current setup and migration order.

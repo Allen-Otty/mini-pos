@@ -1254,3 +1254,5 @@ body.dogo-shell-v3, body.dogo-market-shell {
   .pos-cartbar { display: block; position: fixed; left: 12px; right: 84px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 40; min-height: 52px; border: 0; border-radius: 14px; background: var(--dogo-side-bg, #123c2e); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
   .pos-cartbar[hidden], .pos-cartbar.is-away { display: none; }
 }
+
+.dogo-qty .measured-qty, .dogo-clay .dogo-qty .measured-qty { width: auto; min-height: 44px; height:auto; padding: 4px 10px; border-radius: 8px; }
