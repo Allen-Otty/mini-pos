@@ -322,10 +322,14 @@
   var xf = { branches: [], alloc: {}, lines: [] };
   async function renderTransfers() {
     var v = $('view_transfers'); if (!v) return;
-    v.innerHTML = head('Branch Transfers', 'Move stock between your main store and branches. Your business total does not change; this tracks where it is held.') +
+    v.innerHTML = head('Branch Transfers', 'Dispatch stock, then receive it at the destination or cancel it back to the source. In-transit stock cannot be sold.') +
       '<div id="xfBody"><div class="dogo-card" style="padding:22px;color:var(--dogo-text-muted);">Loading…</div></div>';
     var b = await sb.from('branches').select('id,name').eq('active', true).order('name');
     var a = await sb.from('branch_stock').select('branch_id,product_id,qty');
+    var transit = await sb.from('stock_transfers').select('stock_transfer_items(product_id,qty)').eq('status','in_transit');
+    if(transit.error) { notice($('xfBody'),'Transfer upgrade unavailable: '+transit.error.message); return; }
+    var inTransit={};
+    (transit.data||[]).forEach(function(t){(t.stock_transfer_items||[]).forEach(function(i){inTransit[i.product_id]=(inTransit[i.product_id]||0)+Number(i.qty);});});
     if (a.error) { notice($('xfBody'), missing(a.error) ? 'Not available yet.' : 'Could not load: ' + a.error.message); return; }
     xf.branches = b.data || []; xf.alloc = {}; xf.lines = [];
     (a.data || []).forEach(function (r) { (xf.alloc[r.product_id] = xf.alloc[r.product_id] || {})[r.branch_id] = Number(r.qty); });
@@ -334,14 +338,14 @@
     var cols = xf.branches.map(function (x) { return '<th style="text-align:right;">' + esc(x.name) + '</th>'; }).join('');
     var rows = getProducts().map(function (p) {
       var al = xf.alloc[p.id] || {}, sum = 0, cells = xf.branches.map(function (x) { var q = al[x.id] || 0; sum += q; return '<td style="text-align:right;">' + (q ? fmt(q) : '—') + '</td>'; }).join('');
-      return '<tr><td><strong>' + esc(p.name) + '</strong></td><td style="text-align:right;">' + fmt(Math.max(0, Number(p.stock) - sum)) + '</td>' + cells + '<td style="text-align:right;font-weight:700;">' + fmt(p.stock) + '</td></tr>';
+      return '<tr><td><strong>' + esc(p.name) + '</strong></td><td style="text-align:right;">' + fmt(Math.max(0, Number(p.stock) - sum - (inTransit[p.id] || 0))) + '</td>' + cells + '<td style="text-align:right;">' + fmt(inTransit[p.id] || 0) + '</td>' + '<td style="text-align:right;font-weight:700;">' + fmt(p.stock) + '</td></tr>';
     }).join('');
     $('xfBody').innerHTML =
       (canManage ? '<section class="dogo-card" style="padding:16px 20px;margin-bottom:12px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">' +
         '<select class="dogo-select" id="xfFrom">' + locOpts('Main store') + '</select><span>&rarr;</span><select class="dogo-select" id="xfTo">' + locOpts('Main store') + '</select>' +
         '<select class="dogo-select" id="xfProd" style="min-width:200px;flex:1;">' + prodOptions('Add a product…') + '</select></div>' +
-        '<div id="xfLines"></div><input class="dogo-input" id="xfNote" placeholder="Note (optional)" style="margin:10px 0;max-width:420px;"><br><button class="dogo-btn dogo-btn--primary" id="xfGo">Move stock</button></section>' : '') +
-      '<section class="dogo-card" style="padding:20px;"><div class="dogo-table-wrap"><table class="dogo-table"><thead><tr><th>Product</th><th style="text-align:right;">Main store</th>' + cols + '<th style="text-align:right;">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
+        '<div id="xfLines"></div><input class="dogo-input" id="xfNote" placeholder="Note (optional)" style="margin:10px 0;max-width:420px;"><br><button class="dogo-btn dogo-btn--primary" id="xfGo">Dispatch stock</button></section>' : '') +
+      '<section class="dogo-card" style="padding:20px;"><div class="dogo-table-wrap"><table class="dogo-table"><thead><tr><th>Product</th><th style="text-align:right;">Main store</th>' + cols + '<th style="text-align:right;">In transit</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
       '<section class="dogo-card" style="padding:20px;margin-top:12px;"><h3 style="margin:0 0 10px;font-size:16px;">Recent transfers</h3><div id="xfHist" style="color:var(--dogo-text-muted);">Loading…</div></section>';
     if (canManage) {
       $('xfProd').onchange = function () { var id = $('xfProd').value; if (id && !xf.lines.some(function (l) { return l.id === id; })) { xf.lines.push({ id: id, qty: 1 }); drawXfLines(); } $('xfProd').value = ''; };
@@ -364,18 +368,27 @@
     var items = xf.lines.filter(function (l) { return l.qty > 0; }).map(function (l) { return { product_id: l.id, qty: l.qty }; });
     if (!items.length) return toast('Add a product and a quantity');
     var btn = $('xfGo'); btn.disabled = true;
-    var r = await sb.rpc('transfer_stock', { p_from: from, p_to: to, p_items: items, p_note: $('xfNote').value || null });
+    var r = await sb.rpc('dispatch_register_stock', { p_from: from, p_to: to, p_items: items, p_note: $('xfNote').value || null });
     btn.disabled = false;
     if (r.error) return toast(r.error.message);
-    toast('Stock moved'); renderTransfers();
+    toast('Stock dispatched'); renderTransfers();
   }
   async function loadXfHist() {
-    var r = await sb.from('stock_transfers').select('created_at,from_name,to_name,note,stock_transfer_items(qty,products(name))').order('created_at', { ascending: false }).limit(30);
+    var r = await sb.from('stock_transfers').select('id,status,created_at,from_name,to_name,note,stock_transfer_items(qty,products(name))').order('created_at', { ascending: false }).limit(30);
     var el = $('xfHist'); if (!el) return;
     if (r.error) { el.textContent = 'Could not load: ' + r.error.message; return; }
-    el.innerHTML = (r.data || []).length ? '<div class="dogo-table-wrap"><table class="dogo-table"><thead><tr><th>Date</th><th>From</th><th>To</th><th>Items</th><th>Note</th></tr></thead><tbody>' + r.data.map(function (t) {
-      return '<tr><td style="white-space:nowrap;">' + esc(when(t.created_at)) + '</td><td>' + esc(t.from_name) + '</td><td>' + esc(t.to_name) + '</td><td>' + (t.stock_transfer_items || []).map(function (i) { return esc((i.products && i.products.name) || '?') + ' &times; ' + fmt(i.qty); }).join(', ') + '</td><td>' + esc(t.note || '') + '</td></tr>';
+    el.innerHTML = (r.data || []).length ? '<div class="dogo-table-wrap"><table class="dogo-table"><thead><tr><th>Date</th><th>From</th><th>To</th><th>Items</th><th>Note</th><th>Status</th></tr></thead><tbody>' + r.data.map(function (t) {
+      return '<tr><td style="white-space:nowrap;">' + esc(when(t.created_at)) + '</td><td>' + esc(t.from_name) + '</td><td>' + esc(t.to_name) + '</td><td>' + (t.stock_transfer_items || []).map(function (i) { return esc((i.products && i.products.name) || '?') + ' &times; ' + fmt(i.qty); }).join(', ') + '</td><td>' + esc(t.note || '') + '</td><td>' + esc(t.status) + (canManage && t.status==='in_transit' ? ' <button class="dogo-btn dogo-btn--sm" data-receive="'+esc(t.id)+'">Receive</button> <button class="dogo-btn dogo-btn--sm" data-cancel-transfer="'+esc(t.id)+'">Cancel</button>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : 'No transfers yet.';
+    el.onclick=async function(e){
+      var btn=e.target.closest('[data-receive],[data-cancel-transfer]'); if(!btn)return;
+      var receive=!!btn.dataset.receive;
+      if(!confirm(receive?'Confirm stock physically received?':'Return stock to the source?'))return;
+      btn.disabled=true;
+      var result=await sb.rpc('finish_register_transfer',{p_transfer:btn.dataset.receive||btn.dataset.cancelTransfer,p_receive:receive});
+      if(result.error){btn.disabled=false;return toast(result.error.message);}
+      renderTransfers();
+    };
   }
 
   /* ------------------------------------------------------------------ reorder suggestions */

@@ -32,3 +32,15 @@ test('measured quantities respect precision, stock, maximum and serial constrain
   assert.equal(byCode([p], p.barcode), p);
   assert.equal(env.window.DogoPosExtras.matches([p], p.barcode)[0], p);
 });
+
+test('register pricing applies wholesale or existing bundles, then discount; split tender balances exactly', () => {
+  const { registerTotal, splitTender } = env.window.DogoPosExtras;
+  const p = { price: 100, wholesale_price: 80 };
+  const bundle = (q, amount) => q * amount;
+  assert.equal(registerTotal(p, 2, 'wholesale', 10, bundle), 144);
+  assert.equal(registerTotal(p, 2, 'retail', 10, bundle), 180);
+  assert.equal(registerTotal({price:100}, 2, 'wholesale', 0, bundle), 200);
+  assert.equal(splitTender(160, 60)[1].amount, 100);
+  assert.equal(splitTender(160, 160), null);
+  assert.equal(splitTender(160, 0.001), null);
+});

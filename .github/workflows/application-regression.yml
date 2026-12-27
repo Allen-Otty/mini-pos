@@ -2,7 +2,7 @@ name: Isolated application regression
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feature/dogo-experience-2-completion]
   workflow_dispatch:
 permissions:
   contents: read

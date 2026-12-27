@@ -1,5 +1,7 @@
 name: Dogo commerce database
 on:
+  push:
+    branches: [feature/dogo-experience-2-completion]
   pull_request:
   workflow_dispatch:
 permissions:

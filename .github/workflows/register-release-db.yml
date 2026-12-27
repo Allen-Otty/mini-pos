@@ -1,0 +1,38 @@
+name: Register release database tests
+on:
+  push:
+    branches: ['feature/dogo-experience-2-completion']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: register_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: register_test
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          for file in tests/sql/financial-fixture.sql tests/sql/sales-fixture.sql tests/sql/register-release-fixture.sql \
+            supabase/migrations/20260929_branches_and_manager_role.sql \
+            supabase/migrations/20261023_stock_transfers_serials_reorder.sql \
+            supabase/migrations/20261213_authoritative_sales.sql \
+            supabase/migrations/20261223_manual_sale_boundary.sql \
+            supabase/migrations/20261227010000_register_locations.sql \
+            supabase/migrations/20261227020000_register_finance.sql tests/sql/register-release.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done

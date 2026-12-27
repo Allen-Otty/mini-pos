@@ -353,8 +353,13 @@
     const rawType = (ctx.business && ctx.business.business_type || '').toLowerCase();
     ctx.isHotelOrRestaurant = rawType.includes('hotel') || rawType.includes('restaurant');
     if (name) {
-      DogoShell.render({ active, businessName: name, onLogout: logout, showTables: ctx.isHotelOrRestaurant, businessType: ctx.business && ctx.business.business_type, userName: (ctx.profile && (ctx.profile.full_name || ctx.profile.name)) || (ctx.session && ctx.session.user && ctx.session.user.email) || name, roleLabel: ctx.isAdmin ? 'Owner / Admin' : ((ctx.profile && ctx.profile.role) || 'Staff'), isAdmin: ctx.isAdmin, themeColor: ctx.business && ctx.business.theme_color, logoUrl: ctx.business && ctx.business.logo_url, platform: ctx.platform, onSwitch: platformSwitch, avatarUrl: ctx.profile && ctx.profile.avatar_url });
+      DogoShell.render({ active, businessName: name, onLogout: logout, showTables: ctx.isHotelOrRestaurant, businessType: ctx.business && ctx.business.business_type, userName: (ctx.profile && (ctx.profile.full_name || ctx.profile.name)) || (ctx.session && ctx.session.user && ctx.session.user.email) || name, roleLabel: ctx.isAdmin ? 'Owner / Admin' : ((ctx.profile && ctx.profile.role) || 'Staff'), isAdmin: ctx.isAdmin, role: ctx.profile && ctx.profile.role, themeColor: ctx.business && ctx.business.theme_color, logoUrl: ctx.business && ctx.business.logo_url, platform: ctx.platform, onSwitch: platformSwitch, avatarUrl: ctx.profile && ctx.profile.avatar_url });
       const sub = document.getElementById('bizName'); if (sub) sub.textContent = name;
+    }
+    const managerPages = new Set(['reports','purchases','expenses','fixedassets','loans','equity']);
+    if (managerPages.has(active) && !['admin','manager'].includes(ctx.profile?.role)) {
+      document.querySelector('main').textContent = 'This page requires a business manager or admin.';
+      return null;
     }
     if (opts.adminOnly && !ctx.isAdmin) {
       document.querySelector('main').innerHTML = '<div class="dogo-card"><div class="dogo-card__empty">This page is for the business Admin only.</div></div>';

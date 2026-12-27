@@ -22,6 +22,16 @@
     return products.find(p => codes(p).includes(q)) ||
       (/^\d{12}$/.test(q) ? products.find(p => codes(p).includes('0' + q)) : undefined);
   };
+  const moneyRound = x => Math.round((x + Number.EPSILON) * 100) / 100;
+  function registerTotal(p, qty, mode, discount, bundleTotal) {
+    const base = mode === 'wholesale' && p.wholesale_price != null
+      ? moneyRound(qty * Number(p.wholesale_price)) : bundleTotal(qty, p.price, p.price_breaks);
+    return moneyRound(base * (100 - discount) / 100);
+  }
+  function splitTender(total, cash) {
+    if (!Number.isFinite(cash) || cash <= 0 || cash >= total || moneyRound(cash) !== cash) return null;
+    return [{method:'cash',amount:cash},{method:'card',amount:moneyRound(total-cash)}];
+  }
   function pickQuantity(p, current) {
     return new Promise(resolve => {
       const body = dialog('Quantity: ' + p.name);
@@ -75,5 +85,5 @@
     new IntersectionObserver(([x]) => bar.classList.toggle('is-away', x.isIntersecting)).observe(cartEl);
     update(); document.body.append(bar);
   }
-  window.DogoPosExtras = { matches, measured, quantity, byCode, pickQuantity, priceCheck, recentSales, cartBar };
+  window.DogoPosExtras = { matches, measured, quantity, byCode, registerTotal, splitTender, pickQuantity, priceCheck, recentSales, cartBar };
 })();

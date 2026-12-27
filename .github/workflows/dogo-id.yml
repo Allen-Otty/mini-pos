@@ -1,7 +1,7 @@
 name: Dogo ID database boundaries
 on:
   push:
-    branches: [main]
+    branches: [main, feature/dogo-experience-2-completion]
   pull_request:
   workflow_dispatch:
 permissions:
