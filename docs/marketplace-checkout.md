@@ -24,3 +24,5 @@
 - https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/submitorderrequest
 - https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/gettransactionstatus
 - https://www.pesapal.com/support/business-account/how-do-i-withdraw-money-from-my-pesapal-business-account
+
+> Payment provider cutover: new automated payments use Paystack only; older Pesapal instructions below apply solely to historical reconciliation. See [Experience 2.0 payment cutover](experience-2.md#single-provider-payment-cutover-paystack) for current setup and migration order.

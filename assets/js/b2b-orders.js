@@ -9,7 +9,7 @@ let ctx,products=[],itemMap=new Map();
 const btn=(label,fn,primary)=>{const b=el('button',label);b.type='button';b.className='dogo-btn dogo-btn--'+(primary?'primary':'outline')+' dogo-btn--sm';b.onclick=async()=>{b.disabled=true;try{await fn();await load();}catch(e){status(e.message||'That did not work.');b.disabled=false;}};return b;};
 const rpc=async(name,args)=>checked(await sb.rpc(name,args));
 async function gateway(path,body){const {data:{session}}=await sb.auth.getSession();const r=await fetch('/api/b2b/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});const d=await r.json();if(d.error)throw Error(d.error);return d;}
-function openPayment(d){if(!d.payment_url)return;const u=new URL(d.payment_url);if(u.protocol!=='https:'||u.username||u.password||u.port||!['pay.pesapal.com','cybqa.pesapal.com'].includes(u.hostname))throw Error('Invalid payment link');if(d.sandbox&&!confirm('Sandbox payment only; no real balance will change. Continue?'))return;location.href=u.href;}
+function openPayment(d){if(!d.payment_url)return;const u=new URL(d.payment_url);if(u.protocol!=='https:'||u.username||u.password||u.port||!['pay.pesapal.com','cybqa.pesapal.com','checkout.paystack.com'].includes(u.hostname))throw Error('Invalid payment link');if(d.sandbox&&!confirm('Sandbox payment only; no real balance will change. Continue?'))return;location.href=u.href;}
 
 function card(o,role){
   const c=el('div',null);c.className='dogo-card';

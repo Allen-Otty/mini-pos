@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id),D=window.DogoData,el=(tag,text)=>{const e=document.createElement(tag);if(text!==null)e.textContent=text;return e;},money=v=>v===null||v===undefined?'Quotation required':D.kes(v);
 let page=0;
 const status=v=>$('orders-status').textContent=v;
-const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting Pesapal verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
+const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting payment provider verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
 async function call(path,data){
 async function api(path,body){const {data}=await D.sb.auth.getSession();const r=await fetch('/api/marketplace/merchant/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
  const {data:{session}}=await D.sb.auth.getSession();if(!session?.access_token)throw Error('Sign in again.');

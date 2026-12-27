@@ -1,3 +1,5 @@
+import {marketplacePaystackWebhook} from './marketplace-router.js';
+import {b2bPaystackWebhook} from './b2b-router.js';
 import { darajaToken, publicMpesaSettings, saveMpesaSettings } from './mpesa-settings.js';
 import { tenantConfig } from './tenant-config.js';
 import {ledgerRequest,fingerprint} from './ledger-claims.js';
@@ -162,8 +164,8 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
     if (gateway.toLowerCase() === 'mpesa' && !Number.isSafeInteger(Number(amount))) {
       return await rejectBeforeProvider('M-Pesa requires whole shillings.');
     }
+    if (gateway.toLowerCase()!=='paystack') return await rejectBeforeProvider('Use Paystack for all new automated payments.');
     if (durable) {
-      if (['kcb','airtel'].includes(gateway.toLowerCase())) return await rejectBeforeProvider('This provider is not available for live payments.');
       if (gateway.toLowerCase()==='paystack') {
         if(!paystackLiveCredential(business))return await rejectBeforeProvider('Live Paystack credentials are not configured for this merchant.');
         try { await tenantConfig('paystack',business); }
@@ -179,15 +181,6 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
         if (!isUuid(customerId) || !(await ledgerRequest('customers?' + filters)).length) {
           return await rejectBeforeProvider('Customer does not belong to this business.');
         }
-      }
-      if (gateway.toLowerCase() === 'mpesa') {
-        let config;
-        try { config = await tenantConfig('mpesa', business); }
-        catch (error) {
-          if (!['Merchant gateway disabled', 'Merchant credentials unavailable'].includes(error.message)) throw error;
-        }
-        if (!config?.is_production) return await rejectBeforeProvider('Configure live M-Pesa credentials before taking payment.');
-        if (!/^(?:\+?254|0)?[71]\d{8}$/.test(phone || '')) return await rejectBeforeProvider('Invalid Safaricom number.');
       }
       let reservation;
       try {
@@ -405,6 +398,9 @@ paymentRouter.post('/callbacks/kcb', callbackLimiter, safe(async (req, res) => {
  * Paystack Webhook
  */
 paymentRouter.post('/callbacks/paystack', callbackLimiter, safe(async (req, res) => {
+  const ref=req.body?.data?.reference;
+  if(typeof ref==='string'&&ref.startsWith('market-'))return marketplacePaystackWebhook(req,res);
+  if(typeof ref==='string'&&ref.startsWith('b2b-'))return b2bPaystackWebhook(req,res);
   console.log('[Paystack Webhook Received]');
   const outcome = await verifyAndProcessPaystackCallback(req.body, req.rawBody, req.headers);
   res.status(outcome.statusCode).json(outcome.response);

@@ -1,7 +1,7 @@
 import {ledgerRequest} from './ledger-claims.js';
 import {tenantConfig} from './tenant-config.js';
 const gateways=['mpesa','kcb','paystack','airtel'];
-const supported=new Set(['mpesa','paystack']);
+const supported=new Set(['paystack']);
 export function paystackLiveCredential(business,env=process.env){
   try {
     const tenants=JSON.parse(env.DOGO_MERCHANT_CREDENTIALS||'{}');

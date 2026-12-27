@@ -37,7 +37,7 @@ language plpgsql stable security definer set search_path='' as $$
 declare b uuid:=public.current_business_id(); actor record;
 begin
  if not coalesce(public.register_can_manage(b),false) then raise exception 'Manager required' using errcode='42501'; end if;
- select * into strict actor from public.profiles where id=auth.uid() and business_id=b;
+ select p.* into strict actor from public.profiles p where p.id=auth.uid() and p.business_id=b;
  return query select s.id,s.receipt_no::text,s.total,s.register_delivery,s.register_delivery_status
    from public.sales s where s.business_id=b and s.register_delivery is not null
      and (actor.role='admin' or actor.branch_id is not distinct from s.branch_id)
@@ -48,7 +48,7 @@ language plpgsql security definer set search_path='' as $$
 declare b uuid:=public.current_business_id(); actor record; s record;
 begin
  if not coalesce(public.register_can_manage(b),false) then raise exception 'Manager required' using errcode='42501'; end if;
- select * into strict actor from public.profiles where id=auth.uid() and business_id=b;
+ select p.* into strict actor from public.profiles p where p.id=auth.uid() and p.business_id=b;
  select * into strict s from public.sales where id=p_sale and business_id=b and register_delivery is not null for update;
  if actor.role<>'admin' and actor.branch_id is distinct from s.branch_id then raise exception 'Wrong location' using errcode='42501'; end if;
  if not coalesce((s.register_delivery_status='preparing' and p_status='out_for_delivery')

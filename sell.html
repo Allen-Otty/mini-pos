@@ -983,7 +983,7 @@
       if(apiBase===null||!OFF.isOnline()||typeof paymentApi!=='function')return;
       try {
         const result=await paymentApi('/gateways');
-        for(const k of ['mpesa','paystack']){
+        for(const k of ['paystack']){
           if(!(result.gateways||[]).some(g=>g.gateway===k&&g.ready===true))continue;
           if(!Array.from($('payMethod').options).some(o=>o.value===k))$('payMethod').add(new Option(DIGITAL[k].name,k));
         }

@@ -1,6 +1,7 @@
 import express from 'express';
 import { ledgerRequest, fingerprint } from './ledger-claims.js';
-import { pesapalConfig, approvedPesapal, authenticatePesapal, submitPesapal, getPesapalStatus } from './marketplace-pesapal.js';
+import { pesapalConfig, authenticatePesapal, getPesapalStatus } from './marketplace-pesapal.js';
+import {marketPaystackConfig,approvedPaystack,matchingPaystack,submitMarketPaystack,getMarketPaystackStatus,verifiedMarketPaystack,validPaystackRedirect,signedMarketPaystack,paystackReference} from './marketplace-paystack.js';
 import { requireBusinessAdmin, requireBuyer } from './auth.js';
 import { rateLimit } from './rate-limit.js';
 import { isUuid, validToken, tokenHash, sanitizeOrder, shopperView, merchantView, canTransition, minorAmount, verifiedPesapalStatus, validPesapalRedirect } from './marketplace-core.js';
@@ -8,7 +9,7 @@ import { isUuid, validToken, tokenHash, sanitizeOrder, shopperView, merchantView
 const api=express.Router();
 export const marketplaceRouter=api;
 const enabled=()=>process.env.DOGO_MARKETPLACE_CHECKOUT_ENABLED==='true';
-const payEnabled=()=>process.env.DOGO_MARKETPLACE_PESAPAL_ENABLED==='true';
+const payEnabled=()=>process.env.DOGO_MARKETPLACE_PAYSTACK_ENABLED==='true';
 const safe=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const respond=(res,status,error)=>res.status(status).json({success:false,error});
 const rpc=(name,body)=>ledgerRequest('rpc/'+name,{method:'POST',body:JSON.stringify(body)});
@@ -22,6 +23,7 @@ const orderByToken=(id,token)=>validToken(token)?first('marketplace_orders',{tok
 const orderById=id=>first('marketplace_orders',{id:'eq.'+id});
 const attemptFor=id=>first('marketplace_payment_attempts',{order_id:'eq.'+id});
 const configFor=business=>pesapalConfig(business);
+const paystackFor=business=>marketPaystackConfig(business,process.env.DOGO_MARKETPLACE_PAYSTACK_MODE);
 const destinationFor=business=>first('marketplace_payment_destinations',{business_id:'eq.'+business,enabled:'eq.true'});
 const activeBusiness=async business=>!!await first('businesses',{id:'eq.'+business,active:'eq.true',select:'id'});
 const tokenKey=req=>validToken(req.body?.token)?tokenHash(req.body.token):'invalid';
@@ -85,7 +87,17 @@ async function reviewAttempt(a){
  await patch('marketplace_orders',{id:'eq.'+a.order_id,status:'eq.payment_pending'},{status:'payment_review',updated_at:timestamp()});
 }
 async function reconcile(a){
- if(!a||!['pending','review','success'].includes(a.status)||!a.checkout_id)return;
+ if(!a||!['pending','review','success'].includes(a.status))return;
+ if(a.provider==='paystack'){
+  const c=paystackFor(a.business_id);if(!matchingPaystack(c,a))return;
+  const v=verifiedMarketPaystack(a,await getMarketPaystackStatus(c,paystackReference(a)));
+  if(!v)return;
+  if(!a.checkout_id){const [bound]=await patch('marketplace_payment_attempts',{id:'eq.'+a.id,checkout_id:'is.null',status:'in.(initiating,review)'},{checkout_id:a.id,status:'pending',updated_at:timestamp()});a=bound||await first('marketplace_payment_attempts',{id:'eq.'+a.id,checkout_id:'eq.'+a.id});if(!a)return;}
+  if(v.status==='success'&&a.status!=='success')await rpc('marketplace_settle_payment',{p_attempt:a.id,p_checkout:a.id,p_receipt:v.receipt,p_amount:Number(a.amount)});
+  else if(v.status==='failed'||v.status==='reversed')await rpc('marketplace_terminal_payment',{p_attempt:a.id,p_checkout:a.id,p_status:v.status});
+  return;
+ }
+ if(!a.checkout_id)return;
  const config=configFor(a.business_id);
  // Keep the original, verified merchant account binding even after onboarding changes.
  if(config.account_ref!==a.account_ref||config.is_live!==a.is_live||config.notification_id!==a.notification_id)return;
@@ -105,7 +117,7 @@ api.post('/track',requireBuyer,ipLimit('track',180),tokenLimit('track',6),safe(a
  // Status query on demand, bounded by rate limits; no duplicate prompt.
  if(['payment_pending','payment_review'].includes(order.status)){
   const a=await attemptFor(order.id);
-  if(a&&a.checkout_id){
+  if(a&&(a.checkout_id||a.provider==='paystack')){
    // Compare-and-set a polling lease to avoid simultaneous provider queries.
    const now=Date.now();
    if(now-Date.parse(a.updated_at)>20000){
@@ -115,7 +127,7 @@ api.post('/track',requireBuyer,ipLimit('track',180),tokenLimit('track',6),safe(a
   }
  }
  const fresh=await orderById(order.id),a=await attemptFor(order.id);
- const redirect= fresh.status==='payment_pending'&&a?.status==='pending'&&validPesapalRedirect(a.redirect_url,a.is_live)?a.redirect_url:null;
+ const redirect= fresh.status==='payment_pending'&&a?.status==='pending'&&(a.provider==='paystack'?validPaystackRedirect(a.redirect_url):validPesapalRedirect(a.redirect_url,a.is_live))?a.redirect_url:null;
  return res.json({success:true,order:shopperView(fresh),payment_url:redirect});
 }));
 
@@ -125,21 +137,22 @@ api.post('/pay',requireBuyer,guard,ipLimit('pay',20),tokenLimit('pay',3),safe(as
  if(!order)return respond(res,404,'Order not found.');
  if(order.status!=='awaiting_payment')return respond(res,409,'Order is not awaiting payment. Check tracking.');
  if(minorAmount(order.total)===null||minorAmount(order.total)<100)return respond(res,409,'Invalid payable total.');
- let dest,config,access,origin;
+ let dest,config,origin;
  try{
    origin=new URL(process.env.APP_URL);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)return respond(res,503,'Payment service unavailable.');
-   dest=await destinationFor(order.business_id);config=configFor(order.business_id);
-   if(!approvedPesapal(config,dest))return respond(res,503,'Merchant payment account has not been verified.');
-   access=await authenticatePesapal(config);
+   dest=await destinationFor(order.business_id);config=paystackFor(order.business_id);
+   if(!approvedPaystack(config,dest))return respond(res,503,'Merchant Paystack account has not been verified.');
+   if(typeof req.buyerEmail!=='string'||!/^\S+@\S+\.\S+$/.test(req.buyerEmail))return respond(res,400,'A verified Dogo ID email is required for Paystack.');
  }catch{return respond(res,503,'Merchant payment service unavailable.');}
  let a;
  try{a=one(await rpc('marketplace_claim_payment',{p_order:order.id,p_token_hash:buyerHash(req.buyerId,req.body.token),p_account_ref:dest.account_ref,p_notification_id:dest.notification_id,p_is_live:dest.is_live}));}
  catch{return respond(res,409,'Payment cannot start. Refresh tracking and verify inventory with the merchant.');}
  try{
-  const d=await submitPesapal(config,access,a,order,origin);
-  const changed=await patch('marketplace_payment_attempts',{id:'eq.'+a.id,status:'eq.initiating'},{status:'pending',checkout_id:d.order_tracking_id,redirect_url:d.redirect_url,updated_at:timestamp()});
-  if(!changed.length){const recovered=await first('marketplace_payment_attempts',{id:'eq.'+a.id});if(recovered?.checkout_id!==d.order_tracking_id)throw Error('Payment acknowledgement not saved');}
-  return res.json({success:true,order:shopperView(await orderById(order.id)),payment_url:d.redirect_url,message:config.is_live?'Continue to Pesapal to pay securely.':'SANDBOX: test payment only.'});
+  if(a.provider!=='paystack')throw Error('Invalid provider binding');
+  const d=await submitMarketPaystack(config,a,req.buyerEmail,new URL('/marketplace-order.html',origin).href);
+  const changed=await patch('marketplace_payment_attempts',{id:'eq.'+a.id,status:'eq.initiating'},{status:'pending',checkout_id:a.id,redirect_url:d.redirect_url,updated_at:timestamp()});
+  if(!changed.length){const recovered=await first('marketplace_payment_attempts',{id:'eq.'+a.id});if(recovered?.checkout_id!==a.id)throw Error('Payment acknowledgement not saved');}
+  return res.json({success:true,order:shopperView(await orderById(order.id)),payment_url:d.redirect_url,message:config.is_live?'Continue to Paystack to pay securely.':'SANDBOX: test payment only.'});
  }catch{
   await reviewAttempt(a).catch(()=>{});
   return res.status(202).json({success:false,error:'Payment initiation is uncertain. Do not create another payment. Check tracking or contact your merchant.'});
@@ -153,7 +166,7 @@ async function ipn(req,res){
  const tracking=data?.OrderTrackingId,reference=data?.OrderMerchantReference;
  if(!isUuid(tracking)||!isUuid(reference))return respond(res,400,'Invalid notification');
  let a=await first('marketplace_payment_attempts',{id:'eq.'+reference});
- if(!a||(a.checkout_id&&a.checkout_id!==tracking))return res.status(409).json({orderNotificationType:'IPNCHANGE',orderTrackingId:tracking,orderMerchantReference:reference,status:500});
+ if(!a||a.provider==='paystack'||(a.checkout_id&&a.checkout_id!==tracking))return res.status(409).json({orderNotificationType:'IPNCHANGE',orderTrackingId:tracking,orderMerchantReference:reference,status:500});
  try{
   if(!a.checkout_id){
    // Recover a response lost in transit only when the provider independently
@@ -171,6 +184,14 @@ async function ipn(req,res){
  catch{return res.status(503).json({orderNotificationType:'IPNCHANGE',orderTrackingId:tracking,orderMerchantReference:reference,status:500});}
  return res.json({orderNotificationType:'IPNCHANGE',orderTrackingId:tracking,orderMerchantReference:reference,status:200});
 }
+export async function marketplacePaystackWebhook(req,res){
+ const ref=req.body?.data?.reference,reference=typeof ref==='string'&&ref.startsWith('market-')?ref.slice(7):null;if(!isUuid(reference))return respond(res,400,'Invalid notification');
+ const a=await first('marketplace_payment_attempts',{id:'eq.'+reference,provider:'eq.paystack'});if(!a)return respond(res,404,'Unknown reference');
+ try{const c=paystackFor(a.business_id);if(!matchingPaystack(c,a)||!signedMarketPaystack(c,req.rawBody,req.headers['x-paystack-signature']))return respond(res,403,'Invalid notification signature');
+ if(a.status==='initiating'){await reviewAttempt(a);a.status='review';}
+ await reconcile(a);return res.json({success:true});}catch{return respond(res,503,'Verification pending');}
+}
+api.post('/callbacks/paystack',ipLimit('paystack-callback',300),safe(marketplacePaystackWebhook));
 api.post('/callbacks/pesapal',ipLimit('callback',300),safe(ipn));
 api.get('/callbacks/pesapal',ipLimit('callback-get',300),safe(ipn));
 

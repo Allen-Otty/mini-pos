@@ -7277,7 +7277,7 @@
           <span style="font-weight:800; font-size:14px;">KCB BUNI / VOOMA</span>
           <div style="font-size:12px; color:var(--text-secondary);">Direct Bank STK Push, Vooma &amp; Merchant Till validation</div>
         </div>
-        <span class="branch-active-pill" id="intKcbStatusPill">Active</span>
+        <span class="branch-active-pill" id="intKcbStatusPill">Not available</span>
       </div>
 
       <div class="int-row-channel">
@@ -7285,7 +7285,7 @@
           <span style="font-weight:800; font-size:14px;">PAYSTACK</span>
           <div style="font-size:12px; color:var(--text-secondary);">Debit/Credit Cards &amp; Pan-African Gateway with HMAC-SHA512 Webhook</div>
         </div>
-        <span class="branch-active-pill" id="intPaystackStatusPill">Active</span>
+        <span class="branch-active-pill" id="intPaystackStatusPill">Check settings</span>
       </div>
 
       <div class="int-row-channel">
@@ -7293,7 +7293,7 @@
           <span style="font-weight:800; font-size:14px;">AIRTEL MONEY</span>
           <div style="font-size:12px; color:var(--text-secondary);">Airtel Money STK Push &amp; East Africa Mobile Collections</div>
         </div>
-        <span class="branch-active-pill" id="intAirtelStatusPill">Active</span>
+        <span class="branch-active-pill" id="intAirtelStatusPill">Not available</span>
       </div>
 
       <div class="int-row-channel">
@@ -7938,13 +7938,13 @@
             <button type="button" class="pos-pay-method-pill" id="payMethodMpesa" onclick="selectPaymentMethod('mpesa')">
               <i class="fa-solid fa-mobile-screen-button"></i> <span>M-Pesa STK</span>
             </button>
-            <button type="button" class="pos-pay-method-pill" id="payMethodKcb" onclick="selectPaymentMethod('kcb')">
+            <button type="button" class="pos-pay-method-pill" id="payMethodKcb" disabled title="Live collection unavailable" onclick="selectPaymentMethod('kcb')">
               <i class="fa-solid fa-building-columns"></i> <span>KCB Buni</span>
             </button>
             <button type="button" class="pos-pay-method-pill" id="payMethodPaystack" onclick="selectPaymentMethod('paystack')">
               <i class="fa-solid fa-credit-card"></i> <span>Paystack</span>
             </button>
-            <button type="button" class="pos-pay-method-pill" id="payMethodAirtel" onclick="selectPaymentMethod('airtel')">
+            <button type="button" class="pos-pay-method-pill" id="payMethodAirtel" disabled title="Live collection unavailable" onclick="selectPaymentMethod('airtel')">
               <i class="fa-solid fa-tower-broadcast"></i> <span>Airtel Money</span>
             </button>
           </div>
@@ -8635,88 +8635,10 @@
       </p>
     </div>
 
-    <!-- KCB Buni / Vooma Settings -->
     <div class="cart-box" style="margin-top:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-building-columns" style="color:var(--accent);"></i> KCB Buni / Vooma Gateway</div>
-        <span class="tag tag-active" id="badgeKcbConfig">NOT AVAILABLE</span>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="kcbStatusText">
-        Direct Bank STK push, Vooma merchant payment, and B2B bank transfers.
-      </p>
-
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <input type="text" id="kcbMerchantCode" disabled placeholder="KCB Merchant Code (e.g. KCB-DEMO-001)">
-        <input type="text" id="kcbAccountNumber" disabled placeholder="Settlement Account Number">
-      </div>
-      <input type="text" id="kcbAppKey" disabled placeholder="KCB Buni App Key">
-      <input type="password" id="kcbAppSecret" disabled placeholder="KCB Buni App Secret">
-      <input type="password" id="kcbSharedSecret" disabled placeholder="Webhook Shared Secret (HMAC SHA-256 verification)">
-      <select id="kcbEnv" disabled>
-        <option value="false">Sandbox (Buni Test Environment)</option>
-        <option value="true">Production (Live KCB Bank APIs)</option>
-      </select>
-      <div style="display:flex; gap:8px; margin-top:6px;">
-        <button class="btn-green" style="flex:1;" onclick="saveKcbSettings()">Save KCB Gateway</button>
-        <button class="btn-red" style="padding:0 16px;" onclick="resetKcbSettings()">Reset</button>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; font-size:11px; margin-top:8px;">
-        Server Webhook URL: <code>/api/payments/callbacks/kcb</code> (Secured with timing-safe HMAC-SHA256 signature verification)
-      </p>
-    </div>
-
-    <!-- Paystack Gateway Settings -->
-    <div class="cart-box" style="margin-top:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-credit-card" style="color:var(--accent);"></i> Paystack Gateway</div>
-        <span class="tag tag-active" id="badgePaystackConfig">CHECK SETTINGS</span>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="paystackStatusText">
-        Accept Visa, Mastercard, Apple Pay, and Pan-African mobile money with automated receipt generation.
-      </p>
-
-      <input type="text" id="paystackPublicKey" disabled placeholder="Public Key (pk_test_... or pk_live_...)">
-      <input type="password" id="paystackSecretKey" disabled placeholder="Secret Key (sk_test_... or sk_live_...)">
-      <select id="paystackEnv" disabled>
-        <option value="false">Test Mode</option>
-        <option value="true">Live Production</option>
-      </select>
-      <div style="display:flex; gap:8px; margin-top:6px;">
-        <button class="btn-green" style="flex:1;" onclick="savePaystackSettings()">Save Paystack Gateway</button>
-        <button class="btn-red" style="padding:0 16px;" onclick="resetPaystackSettings()">Reset</button>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; font-size:11px; margin-top:8px;">
-        Webhook URL: <code>/api/payments/callbacks/paystack</code> (Cryptographically verified via HMAC-SHA512)
-      </p>
-    </div>
-
-    <!-- Airtel Money Settings -->
-    <div class="cart-box" style="margin-top:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div style="font-weight:800; font-size:15px;"><i class="fa-solid fa-tower-broadcast" style="color:var(--accent);"></i> Airtel Money Africa</div>
-        <span class="tag tag-active" id="badgeAirtelConfig">NOT AVAILABLE</span>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; margin-bottom:10px;" id="airtelStatusText">
-        Airtel Money STK prompt, Till collections, and merchant settlements across Kenya, Uganda, Tanzania &amp; Rwanda.
-      </p>
-
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <input type="text" id="airtelMerchantNumber" disabled placeholder="Merchant Till / Number (e.g. AIRTEL_TILL_882)">
-        <input type="text" id="airtelClientId" disabled placeholder="Airtel Client ID">
-      </div>
-      <input type="password" id="airtelClientSecret" disabled placeholder="Airtel Client Secret">
-      <input type="password" id="airtelEncryptionKey" disabled placeholder="Airtel Callback Encryption Key">
-      <select id="airtelEnv" disabled>
-        <option value="false">Sandbox Mode</option>
-        <option value="true">Production Mode</option>
-      </select>
-      <div style="display:flex; gap:8px; margin-top:6px;">
-        <button class="btn-green" style="flex:1;" onclick="saveAirtelSettings()">Save Airtel Gateway</button>
-        <button class="btn-red" style="padding:0 16px;" onclick="resetAirtelSettings()">Reset</button>
-      </div>
-      <p class="catalog-note" style="color:var(--text-secondary); text-align:left; padding:0; font-size:11px; margin-top:8px;">
-        Webhook URL: <code>/api/payments/callbacks/airtel</code>
-      </p>
+      <div style="font-weight:800; margin-bottom:8px;">Other payment providers</div>
+      <p>Payment availability and server-side activation are managed in the new Settings page. KCB and Airtel live collections are unavailable.</p>
+      <a class="btn-green" href="settings.html#tab-paystack">Open payment settings</a>
     </div>
 
     <div class="cart-box" style="margin-top:14px;">
@@ -14278,6 +14200,7 @@ const gatewayConfigLabels = {
 };
 
 function selectPaymentMethod(method) {
+  if (['kcb','airtel'].includes(method)) { showToast('This provider is not available for live collection.'); return; }
   if (method !== 'cash') {
     const planInfo = getCurrentBusinessPlan();
     if (!planInfo.features.mpesaStk) {
@@ -14816,13 +14739,6 @@ async function removeMpesaSettings() {
   showToast('M-Pesa disabled.');
   loadAllGatewaySettings();
 }
-
-async function saveKcbSettings(){ location.href='settings.html#tab-kcb'; }
-function resetKcbSettings(){ location.href='settings.html#tab-kcb'; }
-async function savePaystackSettings(){ location.href='settings.html#tab-paystack'; }
-function resetPaystackSettings(){ location.href='settings.html#tab-paystack'; }
-async function saveAirtelSettings(){ location.href='settings.html#tab-airtel'; }
-function resetAirtelSettings(){ location.href='settings.html#tab-airtel'; }
 
 async function loadEtimsStatus() {
   const resp = await callEdgeFunction('etims-settings', { action: 'status' });
