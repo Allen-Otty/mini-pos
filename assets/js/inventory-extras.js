@@ -115,7 +115,7 @@
   async function renderCounts() {
     var v = $('view_counts'); if (!v) return;
     if (state.countId) return renderCountDetail();
-    v.innerHTML = head('Stock Counts', 'Count what is really on the shelf and compare it with the system.') + '<div id="cntBody">Loading…</div>';
+    v.innerHTML = head('Stock Counts', 'Count physical stock at your assigned location. Batch and serial tracked stock is reconciled separately under Lots & Expiry.') + '<div id="cntBody">Loading…</div>';
     var r = await sb.from('stock_counts').select('id,name,status,created_at,finalized_at').order('created_at', { ascending: false }).limit(50);
     var body = $('cntBody');
     if (r.error) return notice(body, missing(r.error) ? MISSING : 'Could not load: ' + r.error.message);
@@ -133,7 +133,7 @@
     };
   }
   async function startCount() {
-    var name = prompt('Name this count', 'Stock count ' + new Date().toISOString().slice(0, 10));
+    var name = prompt('Name this location count', 'Stock count ' + new Date().toISOString().slice(0, 10));
     if (name === null) return;
     var r = await sb.rpc('start_stock_count', { p_business_id: ctx.businessId, p_name: name, p_product_ids: null, p_created_by: ctx.profile ? ctx.profile.id : null });
     if (r.error) return toast(missing(r.error) ? MISSING : 'Could not start the count: ' + r.error.message);

@@ -50,3 +50,16 @@ begin
  exception when raise_exception then if sqlerrm='Oversold branch' then raise; end if; end;
  if (select stock from public.products where id=product)<>8 then raise exception 'Rejected sale reduced stock'; end if;
 end $$;
+-- Count a branch with a manager after the sale; aggregate and location both change.
+do $$
+declare b uuid:=public.current_business_id(); product uuid:='00000000-0000-0000-0000-000000000021';
+ branch uuid:='00000000-0000-0000-0000-000000000101'; cashier uuid:='00000000-0000-0000-0000-000000000012'; cid uuid;
+begin
+ update public.profiles set role='manager' where id=cashier;
+ perform set_config('test.cashier',cashier::text,true);
+ cid:=public.start_stock_count(b,'Branch count',array[product],cashier);
+ if (select system_qty from public.stock_count_items where count_id=cid)<>2 then raise exception 'Wrong location count snapshot'; end if;
+ update public.stock_count_items set counted_qty=1 where count_id=cid;
+ perform public.finalize_stock_count(cid,cashier);
+ if (select stock from public.products where id=product)<>7 or public.register_available_qty(b,product,branch,7)<>1 then raise exception 'Branch count incorrect'; end if;
+end $$;

@@ -1289,7 +1289,17 @@
         busy = false; $('payMethod').disabled = false; setWaiting(''); drawCart(); toast(error.message);
       }
     }
+    const registerPendingKey='dogo_register_pending:'+ctx.businessId+':'+ctx.profile.id;
     let pendingRegister=null;
+    try { pendingRegister=JSON.parse(sessionStorage.getItem(registerPendingKey)||'null'); }catch(e){}
+    function saveRegisterPending(value){
+      pendingRegister=value;
+      try{if(value)sessionStorage.setItem(registerPendingKey,JSON.stringify(value));else sessionStorage.removeItem(registerPendingKey);}catch(e){}
+    }
+    async function registerFingerprint(args){
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(args)));
+      return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+    }
     async function recordRegister(method,serials) {
       const grand=+cart.reduce((a,l)=>a+adjustedLine(l),0).toFixed(2);
       const parts=method==='split'?DogoPosExtras.splitTender(grand,Number($('splitCash').value)):[{method,amount:grand}];
@@ -1298,14 +1308,14 @@
       if(delivery&&(!delivery.address||!delivery.phone))return {error:{message:'Enter delivery address and contact phone.'}};
       const items=cart.map(l=>({product_id:l.p.id,qty:l.qty}));
       const args={p_shift:currentShift.id,p_customer:$('cust').value||null,p_items:items,p_mode:priceMode(),p_discount:discount(),p_tenders:parts,p_delivery:delivery,p_total:grand,p_serials:serials||[]};
-      const fingerprint=JSON.stringify(args);
+      const fingerprint=await registerFingerprint(args);
       if(pendingRegister&&pendingRegister.fingerprint!==fingerprint)return {error:{message:'A previous checkout is unresolved. Restore its original details and retry before creating another sale.'}};
-      pendingRegister=pendingRegister||{fingerprint,key:crypto.randomUUID()};
+      if(!pendingRegister)saveRegisterPending({fingerprint,key:crypto.randomUUID()});
       let result;
       try { result=await sb.rpc('process_register_sale',{...args,p_key:pendingRegister.key}); }
       catch(e){return {error:{message:'Connection interrupted; retry the same checkout to reconcile.'}};}
-      if(result.error){if(!OFF.isNetworkErr(result.error)&&result.error.code)pendingRegister=null;return {error:result.error};}
-      pendingRegister=null;
+      if(result.error){if(!OFF.isNetworkErr(result.error)&&/^[0-9A-Z]{5}$/.test(result.error.code||''))saveRegisterPending(null);return {error:result.error};}
+      saveRegisterPending(null);
       const lines=cart.map(l=>({product_id:l.p.id,name:l.p.name,qty:l.qty,price:l.p.price,vat_rate:Number(l.p.vat_rate||0),unit:l.p.unit||'piece',line_total:adjustedLine(l)}));
       const net=lines.reduce((a,l)=>a+l.line_total/(1+l.vat_rate),0);
       let receipt='RC-'+result.data;
