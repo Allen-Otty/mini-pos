@@ -34,3 +34,10 @@ test('Paystack notification signature is scoped to raw bytes and merchant key',(
  assert.equal(signedMarketPaystack(c,Buffer.from('tampered'),sig),false);
  assert.equal(signedMarketPaystack({...c,secret_key:'another'},raw,sig),false);
 });
+import {verifiedPosPaystack} from '../payments/paystack.js';
+test('POS Paystack evidence rejects mismatched reference, mode, amount and currency',()=>{
+ const request={checkout_request_id:'CHK-test',amount:125.5};
+ const tx={reference:'CHK-test',domain:'live',status:'success',amount:12550,currency:'KES'};
+ assert.equal(verifiedPosPaystack(request,tx,'sk_live_example'),true);
+ for(const bad of [{reference:'foreign'},{domain:'test'},{amount:12549},{currency:'USD'},{status:'pending'}])assert.equal(verifiedPosPaystack(request,{...tx,...bad},'sk_live_example'),false);
+});

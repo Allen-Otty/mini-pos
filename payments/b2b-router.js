@@ -3,7 +3,7 @@ import {ledgerRequest} from './ledger-claims.js';
 import {requireSession} from './auth.js';
 import {rateLimit} from './rate-limit.js';
 import {pesapalConfig,authenticatePesapal,getPesapalStatus} from './marketplace-pesapal.js';
-import {isUuid,normalizePhone,validPesapalRedirect,minorAmount,verifiedPesapalStatus} from './marketplace-core.js';
+import {isUuid,validPesapalRedirect,minorAmount,verifiedPesapalStatus} from './marketplace-core.js';
 import {marketPaystackConfig,approvedPaystack,matchingPaystack,submitMarketPaystack,getMarketPaystackStatus,verifiedMarketPaystack,validPaystackRedirect,signedMarketPaystack,paystackReference} from './marketplace-paystack.js';
 export const b2bRouter=express.Router();
 const enabled=()=>process.env.DOGO_B2B_PAYSTACK_ENABLED==='true';
@@ -32,8 +32,8 @@ async function reconcile(a,tracking){
  await rpc('b2b_settle_gateway',{p_attempt:a.id,p_checkout:tracking,p_state:verified.status,p_amount:Number(a.amount),p_receipt:verified.receipt||null});return true;
 }
 b2bRouter.post('/pay',guard,requireSession,rateLimit({scope:'b2b-pay',max:6,windowMs:60000}),safe(async(req,res)=>{
- const id=req.body?.order_id,phone=normalizePhone(req.body?.phone);
- if(!isUuid(id)||!phone)return res.status(400).json({error:'Order and valid Kenyan payment contact required'});
+ const id=req.body?.order_id;
+ if(!isUuid(id))return res.status(400).json({error:'Valid order required'});
  // The service-only claim independently rechecks the caller identity, active grant, business and payable balance.
  const order=await query('b2b_orders',{id:'eq.'+id,buyer_business_id:'eq.'+req.admin.business_id});
  if(!order)return res.status(404).json({error:'Order unavailable'});

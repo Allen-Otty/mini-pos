@@ -165,6 +165,7 @@ paymentRouter.post('/initiate', requireSession, initiateLimiter, safe(async (req
       return await rejectBeforeProvider('M-Pesa requires whole shillings.');
     }
     if (gateway.toLowerCase()!=='paystack') return await rejectBeforeProvider('Use Paystack for all new automated payments.');
+    if(!/^\S+@\S+\.\S+$/.test(String(email||''))||String(email).length>254)return await rejectBeforeProvider('Enter a valid customer email for Paystack.');
     if (durable) {
       if (gateway.toLowerCase()==='paystack') {
         if(!paystackLiveCredential(business))return await rejectBeforeProvider('Live Paystack credentials are not configured for this merchant.');

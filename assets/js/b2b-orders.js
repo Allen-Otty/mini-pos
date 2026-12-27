@@ -30,7 +30,7 @@ function card(o,role){
   }else{
     if(['placed','accepted'].includes(o.status)&&Number(o.paid_amount)===0&&!o.b2b_payments.some(p=>!p.confirmed&&!p.rejected_at))row.append(btn('Cancel order',async()=>{if(!confirm('Cancel this order?'))throw new Error('Not cancelled.');await rpc('b2b_update_order',{p_order:o.id,p_status:'cancelled',p_note:'',p_expected:null});}));
     const balance=Number(o.total)-Number(o.paid_amount);
-    if(['accepted','packed','dispatched','delivered'].includes(o.status)&&balance>=1)row.append(btn('Pay securely (if enabled)',async()=>{const phone=prompt('M-Pesa phone number (no PIN)');if(!phone)throw Error('Payment cancelled');openPayment(await gateway('pay',{order_id:o.id,phone}));},true));
+    if(['accepted','packed','dispatched','delivered'].includes(o.status)&&balance>=1)row.append(btn('Pay with Paystack (if enabled)',async()=>{openPayment(await gateway('pay',{order_id:o.id}));},true));
     row.append(btn('Check online payment',async()=>{const d=await gateway('status',{order_id:o.id});if(d.payment_url&&confirm('Resume the existing provider payment?'))openPayment(d);else alert('Payment: '+d.status+(d.sandbox?' (sandbox, not real money)':''));}));
     const pending=o.b2b_payments.filter(p=>!p.confirmed&&!p.rejected_at).reduce((a,p)=>a+Number(p.amount),0);
     if(!['rejected','cancelled'].includes(o.status)&&balance-pending>0){

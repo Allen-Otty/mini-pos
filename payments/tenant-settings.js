@@ -6,7 +6,8 @@ export function paystackLiveCredential(business,env=process.env){
   try {
     const tenants=JSON.parse(env.DOGO_MERCHANT_CREDENTIALS||'{}');
     return Object.hasOwn(tenants,business)&&typeof tenants[business]?.paystack?.secret_key==='string'&&
-      /^sk_live_[A-Za-z0-9]+$/.test(tenants[business].paystack.secret_key);
+      /^sk_live_[A-Za-z0-9]+$/.test(tenants[business].paystack.secret_key)&&
+      !Object.entries(tenants).some(([id,v])=>id!==business&&v?.paystack?.secret_key===tenants[business].paystack.secret_key);
   } catch {return false;}
 }
 export async function listTenantSettings(business,request=ledgerRequest,env=process.env){

@@ -976,7 +976,7 @@
     const { paymentApiBase: apiBase, paymentApi, initiatePayment, retrievePaymentSale } = window.DogoData;
     const DIGITAL = { mpesa: { name: 'M-Pesa', label: 'Customer phone (Safaricom)', ph: '07XX XXX XXX' },
       kcb: { name: 'KCB Buni', label: 'Customer phone', ph: '07XX XXX XXX' },
-      paystack: { name: 'Paystack', label: 'Customer email or phone', ph: 'name@email.com' },
+      paystack: { name: 'Paystack', label: 'Customer email', ph: 'name@email.com' },
       airtel: { name: 'Airtel Money', label: 'Customer Airtel phone', ph: '073X XXX XXX' } };
     const NAMES = Object.assign({ cash: 'Cash', card: 'Card / Bank Terminal', credit: 'Customer Credit', split: 'Cash + card' }, Object.fromEntries(Object.entries(DIGITAL).map(([k, v]) => [k, v.name])));
     async function loadReadyGateways(){
@@ -1259,8 +1259,9 @@
     }
     function startPolling(pd) {
       const left = () => Math.max(0, TIMEOUT_S - Math.floor((Date.now() - pd.startedAt) / 1000));
-      setWaiting(`<div class="dogo-card" style="background:var(--dogo-gold-light);box-shadow:none;"><strong>Waiting for ${esc(NAMES[pd.method])} confirmation…</strong><div style="font-size:13.5px;margin:6px 0 12px;">${kes(pd.grand)} requested. Ask the customer to enter their PIN. <span id="secs">${left()}</span>s left.</div><button class="dogo-btn dogo-btn--outline dogo-btn--block" id="cancelWait">Cancel</button></div>`);
-      $('cancelWait').onclick = () => { toast('Cancelled. If the customer was already charged, check the ' + NAMES[pd.method] + ' statement.'); endBusy(); };
+      setWaiting(`<div class="dogo-card" style="background:var(--dogo-gold-light);box-shadow:none;"><strong>Waiting for ${esc(NAMES[pd.method])} confirmation…</strong><div style="font-size:13.5px;margin:6px 0 12px;">${kes(pd.grand)} requested. Ask the customer to complete the secure checkout. <span id="secs">${left()}</span>s left.</div><button class="dogo-btn dogo-btn--outline dogo-btn--block" id="cancelWait">Cancel</button></div>`);
+      const pause=()=>{stopTimers();setWaiting(`<div class="dogo-card"><strong>Payment not yet confirmed</strong><p>Keep the original payment reference. Do not charge again until it is reconciled.</p><button class="dogo-btn dogo-btn--primary" id="checkAgain">Check payment again</button></div>`);$('checkAgain').onclick=()=>{pd.startedAt=Date.now();localStorage.setItem(PENDING_KEY,JSON.stringify(pd));startPolling(pd);};};
+      $('cancelWait').textContent='Pause checking';$('cancelWait').onclick = pause;
       tickTimer = setInterval(() => { const el = $('secs'); if (el) el.textContent = left(); }, 1000);
       let checking = false;
       pollTimer = setInterval(async () => {
@@ -1272,7 +1273,7 @@
             window.DogoPaymentAttempt.clear(localStorage, paymentScope);
             failPanel(st.desc || 'The customer cancelled or entered a wrong PIN.');
           }
-          else if (left() <= 0) failPanel('No confirmation within ' + TIMEOUT_S + ' seconds.');
+          else if (left() <= 0) pause();
         } finally { checking = false; }
       }, 2000);
     }
@@ -1280,6 +1281,7 @@
       let contact = ($('payContact') && $('payContact').value.trim()) || '';
       if (method !== 'paystack') contact = contact.replace(/\s+/g, '');
       if (!contact) return toast('Enter the customer contact first');
+      if(method==='paystack'&&!/^\S+@\S+\.\S+$/.test(contact))return toast('Enter a valid customer email');
       if (method === 'mpesa' && !/^(\+?254|0)?[71]\d{8}$/.test(contact)) return toast('Enter a valid Safaricom number, e.g. 0712345678');
       const snap = snapOf(cart), grand = +totalOf(cart).toFixed(2), customerId = $('cust').value || null;
       busy = true; drawCart(); $('payMethod').disabled = true;
