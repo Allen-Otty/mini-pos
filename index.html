@@ -5775,7 +5775,7 @@
   @media (max-width: 480px) { #authScreen .nav-btn-signin { padding:0 8px; font-size:14px; } #authScreen .nav-btn-start { padding:0 12px; font-size:14px; } #authScreen .dogo-brand span { font-size:16px !important; } }
 </style>
 <link rel="stylesheet" href="assets/css/ecosystem-home.css">
-</head>
+<script src="assets/js/dogo-theme.js"></script></head>
 <body>
 
 <div id="installBanner">
@@ -5836,8 +5836,8 @@
           <h1>Run your business.<br><span>Grow beyond<br class="eco-desktop-break"> your shop.</span></h1>
           <p class="eco-intro">Manage sales, stock and customers. Reach new buyers, source wholesale and discover opportunities for growth — in one business ecosystem.</p>
           <div class="eco-actions">
-            <button type="button" class="eco-btn eco-primary" onclick="openAuthModal('signup')">Start with DogoPOS <span aria-hidden="true">→</span></button>
-            <a class="eco-btn eco-outline" href="marketplace.html">Explore Market</a>
+            <a class="eco-btn eco-primary" href="my-dogo.html?path=business">Sell with Dogo <span aria-hidden="true">→</span></a>
+            <a class="eco-btn eco-outline" href="marketplace.html">Shop on Dogo</a>
           </div>
         </div>
         <div class="eco-visual">
@@ -16656,17 +16656,16 @@ async function saveNewProductFromPage() {
   };
   var _sap = window.selectPlanAndSignup;
   window.selectPlanAndSignup = function (plan) {
-    if (typeof setSignupPlan === 'function') setSignupPlan(plan);
-    showAuthTab('signup'); window.siteGo('signin');
+    location.assign('my-dogo.html?path=business');
   };
   var _sat = window.showAuthTab;
   if (typeof _sat === 'function') window.showAuthTab = function (name) {
+    if (name === 'signup') { location.assign('my-dogo.html?join=1'); return; }
     if (name === 'reset' || name === 'verify' || name === 'forgot') setView('signin');
     return _sat.apply(this, arguments);
   };
   window.addEventListener('hashchange', function () { route(true); });
-  /* Landing is light only: keep the clay palette even if a dark theme was saved earlier (not stored). */
-  try { document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}
+  /* Preserve the saved appearance on the classic entry point. */
   route(false);
   if (location.hash === '#signup') showAuthTab('signup');
   if (location.hash === '#forgot') showAuthTab('forgot');

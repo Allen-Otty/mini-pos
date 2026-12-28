@@ -1,28 +1,46 @@
 *{box-sizing:border-box}
-body{margin:0;background:#f6f7ef;color:#103e33;font:16px/1.5 system-ui,sans-serif}
+body{margin:0;background:var(--dogo-brand-cream);color:var(--dogo-brand-forest);font:16px/1.5 var(--dogo-brand-font)}
 [hidden]{display:none!important}
 header,header a,nav{display:flex;align-items:center;gap:12px}
-header{padding:18px 6%;justify-content:space-between;background:white;border-bottom:1px solid #dce4d9}
+header{padding:18px 6%;justify-content:space-between;background:var(--dogo-brand-surface);border-bottom:1px solid var(--dogo-brand-border)}
 a{color:inherit;text-decoration:none;font-weight:650}
 header>a{font-size:21px;letter-spacing:-1px}
 main{width:min(1080px,90%);margin:clamp(35px,7vw,95px) auto}
-small{letter-spacing:2px;font-weight:750;color:#387059}
+small{letter-spacing:2px;font-weight:750;color:var(--dogo-brand-forest-hover)}
 h1{font-size:clamp(34px,5vw,62px);line-height:1.08;letter-spacing:-.05em;margin:18px 0}
-p,span{color:#51665e;overflow-wrap:anywhere}
+p,span{color:var(--dogo-brand-muted);overflow-wrap:anywhere}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(305px,100%),1fr));gap:16px;margin:35px 0}
-.cards a,form,#applications p{border:1px solid #dae2d6;border-radius:20px;background:white;padding:25px}
+.cards a,form,#applications p{border:1px solid var(--dogo-brand-border);border-radius:20px;background:var(--dogo-brand-surface);padding:25px}
 .cards a{font-size:20px;letter-spacing:-.5px;position:relative;padding-right:45px}
-.cards a:before{content:'↗';position:absolute;right:20px;color:#538168}
-.cards a:hover,.cards a:focus-visible{border-color:#17664c;box-shadow:0 6px 12px #17362910}
-.cards a:first-child{background:#103e33;color:#c7f684}
+.cards a:before{content:'↗';position:absolute;right:20px;color:var(--dogo-brand-forest-hover)}
+.cards a:hover,.cards a:focus-visible{border-color:var(--dogo-brand-forest-hover);box-shadow:0 6px 12px #17362910}
+.cards a:first-child{background:var(--dogo-brand-forest);color:var(--dogo-brand-lime)}
 .cards a:first-child span,.cards a:first-child:before{color:white}
 span{display:block;letter-spacing:normal;font-size:15px;font-weight:400;margin-top:10px}
 form{max-width:505px}
 label,input,form button{display:block;width:100%;margin:10px 0 18px}
-input,button{border-radius:11px;padding:13px 16px;font:inherit;border:1px solid #bccabf}
-button{background:#103e33;color:white;border:none;cursor:pointer;font-weight:650}
-.secondary{background:#e9f4dc;color:#103e33}
+input,button{border-radius:11px;padding:13px 16px;font:inherit;border:1px solid var(--dogo-brand-border)}
+button{background:var(--dogo-brand-forest);color:white;border:none;cursor:pointer;font-weight:650}
+.secondary{background:var(--dogo-brand-tint);color:var(--dogo-brand-forest)}
 #message{color:#8b4325;font-weight:600}
 @media(max-width:600px){header{padding:12px 4%}nav,header a{gap:6px;font-size:13px}header>a{font-size:17px}header button{padding:11px}img{width:29px;height:29px}.cards{gap:10px;margin-top:20px}.cards a{padding:18px 42px 18px 18px;font-size:18px}}
-article{background:white;border-radius:18px;padding:20px;overflow-wrap:anywhere}article button{margin:3px}
-select{display:block;width:100%;margin:10px 0 18px;border:1px solid #bccabf;border-radius:11px;padding:13px 16px;background:white;font:inherit;color:inherit}
+article{background:var(--dogo-brand-surface);border-radius:18px;padding:20px;overflow-wrap:anywhere}article button{margin:3px}
+select{display:block;width:100%;margin:10px 0 18px;border:1px solid var(--dogo-brand-border);border-radius:11px;padding:13px 16px;background:var(--dogo-brand-surface);font:inherit;color:inherit}
+
+.dogo-account-shell .cards a,.dogo-account-shell form,.dogo-account-shell article{box-shadow:var(--clay-out);border:1px solid var(--dogo-border)}
+.dogo-account-shell :is(input,select){min-height:44px;box-shadow:var(--clay-in);color:var(--dogo-ink)}
+.dogo-account-shell button{min-height:44px} .dogo-account-shell :is(a,button,input,select):focus-visible{outline:2px solid var(--dogo-brand-forest-hover);outline-offset:3px}
+.dogo-account-shell header nav{flex-wrap:wrap;justify-content:flex-end}
+.dogo-account-shell header a{min-height:44px}
+.dogo-account-shell .cards a:first-child{color:var(--dogo-brand-lime)}
+#signupRoles{border:0;margin:0 0 16px;padding:0}
+#signupRoles legend{font-weight:800;margin-bottom:8px}
+.dogo-role-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dogo-role-options label{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:115px;margin:0;padding:12px;border-radius:16px;border:2px solid var(--dogo-brand-border);background:var(--dogo-brand-surface);cursor:pointer;box-shadow:var(--clay-out-sm)}
+.dogo-role-options input{width:20px;height:20px;min-height:0;margin:0 0 4px;accent-color:var(--dogo-brand-forest)}
+.dogo-role-options label:has(input:checked){border-color:var(--dogo-brand-forest);background:var(--dogo-brand-tint)}
+.dogo-role-options label span{font-size:13px;margin:0}
+.dogo-browse-link{display:inline-flex;align-items:center;min-height:44px;margin-top:14px}
+.dogo-partner-options{margin-top:20px;padding:16px;border:1px solid var(--dogo-brand-border);border-radius:16px;background:var(--dogo-brand-surface)}
+.dogo-partner-options summary{cursor:pointer;font-weight:700}
+.dogo-partner-links{display:grid;gap:8px;margin-top:10px}.dogo-partner-links a{padding:10px 0}

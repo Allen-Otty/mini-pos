@@ -244,3 +244,5 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
   .products[data-layout="grid"] .product-card { padding: 10px; }
   .products[data-layout="grid"] .product-actions { flex-wrap: wrap; }
 }
+
+@media(max-width:767px){.market-mobile-nav :is(a,button){flex:1;min-width:0;white-space:normal;text-align:center}.market-header-inner:not(:has(.market-search)) .market-nav{flex-wrap:wrap}.market-header-inner:not(:has(.market-search)) .market-nav a{min-height:44px}}
