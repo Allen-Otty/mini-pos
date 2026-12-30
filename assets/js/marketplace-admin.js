@@ -4,24 +4,43 @@ const $=id=>document.getElementById(id), D=window.DogoData, sb=D.sb;
 const el=(tag,text)=>{const a=document.createElement(tag);if(text!==null)a.textContent=text;return a;};
 let bid,ctx,store=null,products=[],listings=new Map(),moderation=new Map(),page=0,modPage=0,moreProducts=false;
 const selected=new Set(),listingStates=new Map();
-let locationReady=false;
+let locationReady=false,locationInitialized=false,experienceReady=false,operatorAuthorized=null,checkingAccess=false,storeCheckIssue='';
 const platformMode=new URLSearchParams(location.search).get("scope")==="platform";
 const status=s=>{$('market-status').textContent=s;};
 function checked(result){if(result.error)throw result.error;return result.data;}
+const missingSchema=error=>['PGRST202','PGRST204','PGRST205','42P01','42703','42883'].includes(error?.code);
+function syncWriteAccess(){
+ const denied=operatorAuthorized===false;
+ const message=denied?'Editing is unavailable for this Dogo ID. Ask the platform owner to verify your marketplace operator access for this business, then retry.':!experienceReady?(storeCheckIssue||'Checking publication access. Your selection and POS stock are unchanged.'):'';
+ $('store-write-status').textContent=denied?message:'';
+ $('listing-write-status').textContent=message;
+ document.querySelectorAll('[data-market-write]').forEach(button=>{
+  button.disabled=checkingAccess||denied||(button.dataset.marketWrite==='bulk'&&(!experienceReady||operatorAuthorized!==true))||(button.dataset.marketWrite==='pricing'&&button.dataset.listed!=='true');
+ });
+ $('retry-store-access').disabled=checkingAccess;
+}
+function allowWrite(bulk=false){
+ if(checkingAccess||operatorAuthorized===false||(bulk&&(!experienceReady||operatorAuthorized!==true))){syncWriteAccess();return false;}
+ return true;
+}
 function saveError(error, fallback) {
  if (error?.code === '42501') {
+  operatorAuthorized=false;syncWriteAccess();
   return 'Save denied. Use an active business admin account authorized as a marketplace operator for this shop. Store approval alone does not grant editing access.';
  }
  return fallback;
 }
 async function loadReadiness(){
  $('store-setup').hidden=false;
+ checkingAccess=true;syncWriteAccess();
+ try{
  const result=await sb.rpc('marketplace_merchant_readiness');
- if(result.error){$('setup-status').textContent=result.error.code==='PGRST202'?'Store diagnostics require the reviewed Experience migration. Existing store controls remain available.':'Store readiness could not be verified. Retry after checking your account.';return;}
+ if(result.error)throw result.error;
  const r=result.data;
+ experienceReady=true;storeCheckIssue='';operatorAuthorized=r.operator_authorized===true;
  locationReady=r.location_schema_available===true;
  $('store-location').hidden=!locationReady;
- if(locationReady){const branches=checked(await sb.from('branches').select('id,name').eq('business_id',bid).eq('active',true));$('m-branch').replaceChildren(el('option','Main store'));$('m-branch').firstElementChild.value='';for(const b of branches){const option=el('option',b.name);option.value=b.id;$('m-branch').append(option);}$('m-branch').value=r.branch_id||'';}
+ if(locationReady){const draftBranch=locationInitialized?$('m-branch').value:r.branch_id||'';const branches=checked(await sb.from('branches').select('id,name').eq('business_id',bid).eq('active',true));$('m-branch').replaceChildren(el('option','Main store'));$('m-branch').firstElementChild.value='';for(const b of branches){const option=el('option',b.name);option.value=b.id;$('m-branch').append(option);}$('m-branch').value=draftBranch;locationInitialized=true;}
  const steps=[['Business profile',r.profile_complete],['Select catalogue products',r.selected_count>0],['Publish storefront and complete approval',r.published&&r.approved&&r.reviewed_count>0&&r.operator_authorized]];
  $('setup-checklist').replaceChildren(...steps.map(([name,done])=>el('li',(done?'Complete: ':'To do: ')+name)));
  let payment=false;
@@ -30,13 +49,23 @@ async function loadReadiness(){
  $('setup-checklist').hidden=complete;
  $('store-setup').querySelector('h2').textContent=complete?'Store operations':'Store setup';
  $('setup-status').textContent=!r.operator_authorized?'This account needs marketplace operator verification by the platform owner. Store approval does not authorize editing.':!r.payment_schema_available?'Checkout schema is missing; catalogue publishing remains independent.':r.selected_count>r.reviewed_count?'Some selected products await approval or have changed since review.':'Store publication and account checks updated.';
+ }catch(error){
+  experienceReady=false;locationReady=false;$('store-location').hidden=true;
+  storeCheckIssue=missingSchema(error)?'Bulk publishing is unavailable until Dogo completes the store update. Your selection and POS stock are unchanged.':'Publication access could not be checked. Retry store checks; your selection is retained.';
+  if(error?.code==='42501')operatorAuthorized=false;
+  else if(operatorAuthorized!==false)operatorAuthorized=null;
+  $('setup-checklist').replaceChildren();
+  $('setup-checklist').hidden=false;
+  $('store-setup').querySelector('h2').textContent='Store setup';
+  $('setup-status').textContent=missingSchema(error)?'Store checks are unavailable until Dogo completes the store update. Store approval and operator access are separate checks.':error?.code==='42501'?'An active business admin account is required. Ask the platform owner to check your access.':'Store checks could not be loaded. Retry to verify your account and publication status.';
+ }finally{checkingAccess=false;syncWriteAccess();}
 }
 async function loadStore(){
  store=checked(await sb.from('marketplace_stores').select('business_id,slug,name,town,about,whatsapp,published').eq('business_id',bid).maybeSingle());
  const approval=checked(await sb.from('marketplace_moderation').select('approved').eq('business_id',bid).maybeSingle());
  if(store){$('m-name').value=store.name;$('m-slug').value=store.slug;$('m-town').value=store.town;$('m-phone').value=store.whatsapp;$('m-about').value=store.about;$('m-publish').checked=store.published;}
  else {$('m-name').value=ctx.business?.name||'';$('m-slug').value=(ctx.business?.name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,63);}
- $('approval-status').textContent=store?(approval?.approved?'Approved by Dogo Market.':'Not approved yet. Contact the Dogo Market team to request review.'):'Save your storefront to choose products.';
+ $('approval-status').textContent=store?(approval?.approved?'Store approval: approved. '+(store.published?'Store is opted in.':'Store is unpublished.')+' Public visibility also requires a verified operator and approved product listings.':'Store approval: awaiting review. Contact the Dogo Market team to request review.'):'Save your storefront to choose products.';
  $('store-link').hidden=!(store?.published&&approval?.approved);if(store)$('store-link').href='marketplace.html?shop='+encodeURIComponent(store.slug);
  await loadShare(store&&store.published&&approval?.approved);
  $('listings-section').hidden=!store;if(store)await loadProducts();
@@ -75,7 +104,7 @@ async function loadProducts() {
  const {data,error}=await sb.from('products').select('id,name,price,category').eq('business_id',bid).eq('archived',false).order('name').order('id').range(page*50,page*50+50);
  if(error)throw error;moreProducts=data.length>50;products=data.slice(0,50);listings=new Map();
  if(products.length){const rows=checked(await sb.from('marketplace_listings').select('product_id,show_price').eq('business_id',bid).in('product_id',products.map(p=>p.id)));rows.forEach(l=>listings.set(l.product_id,l));
- listingStates.clear();const states=await sb.rpc('marketplace_my_listing_statuses',{p_products:products.map(p=>p.id)});if(!states.error)for(const s of states.data||[])listingStates.set(s.product_id,s.status);}
+ listingStates.clear();const states=await sb.rpc('marketplace_my_listing_statuses',{p_products:products.map(p=>p.id)});if(!states.error)for(const s of states.data||[])listingStates.set(s.product_id,s.status);else if(states.error.code==='42501')saveError(states.error);else if(missingSchema(states.error)){experienceReady=false;storeCheckIssue='Product review checks are unavailable until Dogo completes the store update. Your selection is retained.';}}
  renderProducts();
 }
 function renderProducts(){
@@ -83,10 +112,12 @@ function renderProducts(){
  const q=$('product-filter').value.toLowerCase();
  for(const p of products.filter(p=>(p.name+' '+(p.category||'')).toLowerCase().includes(q))){
  const tr=el('tr',null), selection=el('td',null),checkbox=el('input',null);checkbox.type='checkbox';checkbox.checked=selected.has(p.id);checkbox.setAttribute('aria-label','Select '+p.name);checkbox.onchange=()=>{if(checkbox.checked)selected.add(p.id);else selected.delete(p.id);$('selection-status').textContent=selected.size+' selected';};selection.append(checkbox);const listing=listings.get(p.id),toggle=el('button',listing?'Unlist':'List product'),mode=el('button',listing?.show_price===false?'Quote only':'Show price');toggle.className=mode.className='dogo-btn dogo-btn--outline dogo-btn--sm';mode.disabled=!listing;
- toggle.onclick=async()=>{toggle.disabled=true;try{if(listing)checked(await sb.from('marketplace_listings').delete().eq('business_id',bid).eq('product_id',p.id));else checked(await sb.from('marketplace_listings').insert({business_id:bid,product_id:p.id,show_price:true}));await loadProducts();status('Listing saved.');}catch(e){status(saveError(e, 'Could not save listing.'));toggle.disabled=false;}};
- mode.onclick=async()=>{mode.disabled=true;try{checked(await sb.from('marketplace_listings').update({show_price:!listing.show_price}).eq('business_id',bid).eq('product_id',p.id));await loadProducts();status('Pricing mode saved.');}catch(e){status(saveError(e, 'Could not update pricing.'));mode.disabled=false;}};
+ toggle.dataset.marketWrite='listing';mode.dataset.marketWrite='pricing';mode.dataset.listed=String(!!listing);
+ toggle.onclick=async()=>{if(!allowWrite())return;toggle.disabled=true;try{if(listing)checked(await sb.from('marketplace_listings').delete().eq('business_id',bid).eq('product_id',p.id));else checked(await sb.from('marketplace_listings').insert({business_id:bid,product_id:p.id,show_price:true}));await loadProducts();status('Listing saved.');}catch(e){status(saveError(e, 'Could not save listing.'));}finally{syncWriteAccess();}};
+ mode.onclick=async()=>{if(!listing||!allowWrite())return;mode.disabled=true;try{checked(await sb.from('marketplace_listings').update({show_price:!listing.show_price}).eq('business_id',bid).eq('product_id',p.id));await loadProducts();status('Pricing mode saved.');}catch(e){status(saveError(e, 'Could not update pricing.'));}finally{syncWriteAccess();}};
  const action=el('td',null),pricing=el('td',null);action.append(el('span',listingStates.get(p.id)||(listing?'Selected — review unverified':'POS only')),toggle);pricing.append(mode);tr.append(selection,el('td',p.name),el('td',D.kes(p.price)),action,pricing);['Select','Product','Price','Public listing','Pricing'].forEach((label,i)=>tr.children[i].dataset.label=label);body.append(tr);
  }
+ syncWriteAccess();
 }
 async function loadModeration(){
  const rows=checked(await sb.from('marketplace_stores').select('business_id,name,town,about,whatsapp,slug,published').order('name').order('business_id').range(modPage*25,modPage*25+25)), more=rows.length>25;rows.splice(25);
@@ -115,17 +146,19 @@ $('store-preview').onclick=()=>{$('store-preview-body').replaceChildren(el('h3',
 $('store-preview-close').onclick=()=>$('store-preview-dialog').close();
 $('select-products').onclick=()=>{for(const p of products.filter(p=>(p.name+' '+(p.category||'')).toLowerCase().includes($('product-filter').value.toLowerCase())))selected.add(p.id);renderProducts();$('selection-status').textContent=selected.size+' selected';};
 async function publishSelection(publish){
+ if(!allowWrite(true))return;
  if(!selected.size){status('Select catalogue products first.');return;}
  if(selected.size>50){status('Select at most 50 products per batch.');return;}
  const buttons=[$('publish-products'),$('unpublish-products')];buttons.forEach(b=>b.disabled=true);
- try{checked(await sb.rpc('marketplace_publish_products',{p_products:[...selected],p_publish:publish}));selected.clear();$('selection-status').textContent='Selection saved. Publication still requires store and product approval.';await loadProducts();await loadReadiness();}catch(e){status(e.code==='PGRST202'?'Bulk publishing requires the reviewed Experience migration. Individual controls remain available.':saveError(e,e.message||'Could not save selection.'));}finally{buttons.forEach(b=>b.disabled=false);}
+ try{checked(await sb.rpc('marketplace_publish_products',{p_products:[...selected],p_publish:publish}));selected.clear();$('selection-status').textContent='Selection saved. Publication still requires store and product approval.';await loadReadiness();await loadProducts();}catch(e){if(missingSchema(e)){experienceReady=false;storeCheckIssue='Bulk publishing is unavailable until Dogo completes the store update. Your selection is retained.';status(storeCheckIssue);}else status(saveError(e,e.message||'Could not save selection.'));}finally{syncWriteAccess();}
 }
 $('publish-products').onclick=()=>publishSelection(true);$('unpublish-products').onclick=()=>publishSelection(false);
-$('store-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{
+$('store-form').onsubmit=async e=>{e.preventDefault();if(!allowWrite())return;const b=e.submitter;if(b)b.disabled=true;try{
  const payload={business_id:bid,name:$('m-name').value.trim(),slug:$('m-slug').value.trim(),town:$('m-town').value.trim(),whatsapp:$('m-phone').value.trim(),about:$('m-about').value.trim(),published:$('m-publish').checked};
  if(locationReady)payload.branch_id=$('m-branch').value||null;
- checked(await sb.from('marketplace_stores').upsert(payload,{onConflict:'business_id'}));await loadStore();await loadReadiness();status('Storefront saved.');if(platformMode&&ctx.platform?.isPrimaryOwner)await loadModeration();
- }catch(e){status(e.code==='23505'?'This store link is already in use. Choose another slug.':saveError(e, 'Could not save storefront. Check the details and try again.'));}finally{if(b)b.disabled=false;}};
+ checked(await sb.from('marketplace_stores').upsert(payload,{onConflict:'business_id'}));await loadReadiness();await loadStore();status('Storefront saved.');if(platformMode&&ctx.platform?.isPrimaryOwner)await loadModeration();
+ }catch(e){status(e.code==='23505'?'This store link is already in use. Choose another slug.':saveError(e, 'Could not save storefront. Check the details and try again.'));}finally{syncWriteAccess();}};
+$('retry-store-access').onclick=async()=>{await loadReadiness();if(store)try{await loadProducts();}catch{status('Could not refresh listing status. Your selection is retained.');}};
 $('product-filter').oninput=renderProducts;$('prev-product').onclick=()=>{page=Math.max(0,page-1);loadProducts().catch(()=>status('Could not load products.'));};$('next-product').onclick=()=>{page++;loadProducts().catch(()=>status('Could not load products.'));};
 $('mod-prev').onclick=()=>{modPage=Math.max(0,modPage-1);loadModeration().catch(()=>status('Could not load moderation.'));};$('mod-next').onclick=()=>{modPage++;loadModeration().catch(()=>status('Could not load moderation.'));};
 (async()=>{try{ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet to manage your public store.');return;}bid=ctx.businessId;if(platformMode&&!ctx.platform?.isPrimaryOwner){status('Platform owner access required.');return;}if(platformMode&&ctx.platform?.isPrimaryOwner){$('moderation').hidden=false;await loadPlan();await loadEscalations();await loadModeration();}if(!platformMode&&ctx.profile?.role==='admin'&&bid){try{await loadReadiness();await loadStore();$('merchant-section').hidden=false;}catch(e){if(!ctx.platform)throw e;}}status('');}catch(e){status('Marketplace is not available. Confirm database setup and sign-in.');}})();
