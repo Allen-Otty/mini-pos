@@ -43,6 +43,10 @@ begin
  if exists(select 1 from unnest(p_products) x(id) where not exists(select 1 from public.products p where p.id=x.id and p.business_id=bid and not p.archived)) then
   raise exception 'Selection contains unavailable products' using errcode='42501';
  end if;
+ if p_publish and exists(select 1 from public.products p where p.business_id=bid and p.id=any(p_products)
+  and (coalesce((to_jsonb(p)->>'track_lots')::boolean,false) or coalesce((to_jsonb(p)->>'track_serials')::boolean,false))) then
+  raise exception 'Lot/serial products require authoritative POS fulfilment; online publication is unavailable';
+ end if;
  if p_publish then
   insert into public.marketplace_listings(business_id,product_id,show_price)
   select bid,id,true from (select distinct unnest(p_products) id) chosen on conflict(business_id,product_id) do nothing;
@@ -61,7 +65,8 @@ begin
  select p.business_id into bid from public.profiles p where p.id=auth.uid() and p.active and p.role='admin';
  if bid is null or not marketplace_private.merchant_admin(bid) then raise exception 'Verified merchant operator required' using errcode='42501'; end if;
  if coalesce(cardinality(p_products),0)>50 then raise exception 'At most 50 products'; end if;
- return query select p.id,case when l.product_id is null then 'POS only' when r.product_id is null then 'Awaiting review'
+ return query select p.id,case when coalesce((to_jsonb(p)->>'track_lots')::boolean,false) or coalesce((to_jsonb(p)->>'track_serials')::boolean,false) then 'POS only — lot/serial fulfilment'
+ when l.product_id is null then 'POS only' when r.product_id is null then 'Awaiting review'
  when not r.approved then 'Not approved' when r.fingerprint<>marketplace_private.catalogue_fingerprint(p.name,p.category,p.description,p.photo_url) then 'Changed — review required' else 'Approved listing' end
  from public.products p left join public.marketplace_listings l on l.business_id=p.business_id and l.product_id=p.id
  left join public.marketplace_listing_reviews r on r.business_id=l.business_id and r.product_id=l.product_id

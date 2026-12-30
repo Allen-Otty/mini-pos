@@ -1,10 +1,14 @@
 -- Run after the complete disposable commerce fixture and Experience migrations.
 begin;
+alter table public.products add column track_lots boolean default false,add column track_serials boolean default false;
+update public.products set track_lots=true where id='00000000-0000-0000-0000-000000000302';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 do $$ declare before_stock numeric; r jsonb; begin
  r:=public.marketplace_merchant_readiness();
  assert r->>'operator_authorized'='true','verified operator readiness';
+ begin perform public.marketplace_publish_products(array['00000000-0000-0000-0000-000000000302'::uuid],true);raise exception 'tracked product published without fulfilment' using errcode='XX000';exception when raise_exception then assert sqlerrm like 'Lot/serial products require%',sqlerrm;end;
+ assert (select status from public.marketplace_my_listing_statuses(array['00000000-0000-0000-0000-000000000302'::uuid]))='POS only — lot/serial fulfilment','tracked status must be clear';
  select stock into before_stock from public.products where id='00000000-0000-0000-0000-000000000303';
  perform public.marketplace_publish_products(array['00000000-0000-0000-0000-000000000303'::uuid],true);
  perform public.marketplace_publish_products(array['00000000-0000-0000-0000-000000000303'::uuid],true);

@@ -45,6 +45,8 @@ returns jsonb language sql stable security definer set search_path='' as $$
   join public.marketplace_listing_reviews r on r.business_id=l.business_id and r.product_id=l.product_id and r.approved
    and r.fingerprint=marketplace_private.catalogue_fingerprint(p.name,p.category,p.description,p.photo_url)
   where c.enabled and now()>=c.starts_at and now()<c.ends_at
+   -- Sponsorship cannot bypass the canonical catalogue's location/stock/type gates.
+   and exists(select 1 from marketplace_private.products(p.name,s.slug,60,0) eligible where eligible.product_id=p.id)
    and exists(select 1 from marketplace_private.merchant_authorizations a join public.profiles u on u.id=a.user_id and u.business_id=a.business_id and u.active and u.role='admin' where a.business_id=s.business_id)
    and (coalesce(p_query,'')='' or strpos(lower(p.name||' '||coalesce(p.category,'')||' '||s.town),lower(left(p_query,100)))>0)
   order by c.starts_at,c.id limit 3
