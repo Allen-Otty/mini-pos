@@ -151,7 +151,10 @@
     </div>
 
     <!-- Active / Inactive Shift Bar -->
-    <div id="shiftStatusBar"></div>
+    <section id="registerReadiness" class="dogo-card" role="status" hidden>
+      <h2 id="registerReadinessTitle">Register unavailable</h2><p id="registerReadinessMessage"></p>
+      <button id="retryRegisterReadiness" type="button" class="dogo-btn dogo-btn--outline">Check register again</button>
+    </section><div id="shiftStatusBar"></div>
 
     <div class="dogo-pos">
       <!-- Product Catalog / Register Grid -->
@@ -430,22 +433,45 @@
 
     const OFF = window.DogoData.Offline, uid = ctx.profile.id;
     const locationStockKey = 'sell_location_stock_v1:' + ctx.businessId + ':' + (ctx.profile.branch_id || 'main');
-    let stockReady = false;
+    let stockReady = false, tillsReady = false;
+    const registerIssues = new Map();
+    function readinessIssue(part,error) {
+      if(error)registerIssues.set(part,error);else registerIssues.delete(part);
+      const errors=[...registerIssues.values()];
+      const schema=errors.some(e=>['PGRST202','PGRST204','PGRST205','42P01','42703'].includes(e.code)||/schema cache|does not exist/i.test(e.message||''));
+      $('registerReadiness').hidden=!errors.length;
+      $('registerReadinessTitle').textContent=schema?'Register update required':'Register unavailable';
+      $('registerReadinessMessage').textContent=schema?'The register database update is incomplete. Sales and new shifts are blocked until the deployment owner verifies the register location/till migrations. Your catalogue and existing shift records have not been deleted.':errors.length?'Register stock or till access could not be verified. Sales are blocked. Check your account or service availability, then retry.':'';
+      $('registerTill').disabled=!tillsReady;
+      $('addRegisterTill').disabled=!tillsReady;
+      if($('btnTriggerOpenShift'))$('btnTriggerOpenShift').disabled=!stockReady||!tillsReady||!OFF.isOnline();
+      $('btnConfirmOpenShift').disabled=!stockReady||!tillsReady||!OFF.isOnline();
+    }
+    $('retryRegisterReadiness').onclick=async()=>{
+      const b=$('retryRegisterReadiness');b.disabled=true;
+      try{await Promise.allSettled([loadTills(),refreshStock(true)]);drawGrid();drawCart();}finally{b.disabled=false;}
+    };
     async function locatedProducts(rows, shift) {
       const r = await sb.rpc('register_stock', {p_shift: shift?.id || null});
-      if (r.error || !Array.isArray(r.data)) throw new Error(r.error?.message || 'Location stock unavailable');
+      if (r.error || !Array.isArray(r.data)) throw Object.assign(new Error(r.error?.message || 'Location stock unavailable'),r.error||{});
       const available = new Map(r.data.map(p => [String(p.product_id), p.available]));
       if (rows.some(p => !available.has(String(p.id)))) throw new Error('Location stock is incomplete');
       return rows.map(p => ({...p, stock: available.get(String(p.id))}));
     }
     async function loadTills() {
+      tillsReady=false;
+      try{
       let q = sb.from('register_tills').select('id,name').eq('business_id',ctx.businessId).eq('active',true);
       q = ctx.profile.branch_id ? q.eq('branch_id',ctx.profile.branch_id) : q.is('branch_id',null);
       const r = await q.order('name');
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw Object.assign(new Error(r.error.message),r.error);
+      const columns=await sb.from('shift_sessions').select('till_id').eq('business_id',ctx.businessId).limit(1);
+      if(columns.error)throw Object.assign(new Error(columns.error.message),columns.error);
       const select = $('registerTill'); select.replaceChildren(new Option('Till 1 (default)',''));
       for (const t of r.data || []) select.add(new Option(t.name,t.id));
       $('addRegisterTill').hidden = !['admin','manager'].includes(ctx.profile.role);
+      tillsReady=true;readinessIssue('tills',null);drawCart();
+      }catch(e){readinessIssue('tills',e);drawCart();throw e;}
     }
     $('addRegisterTill').onclick = async () => {
       const name = prompt('New till name');
@@ -476,11 +502,11 @@
       OFF.cacheSet('sell_shifts', uid, shRes.data || []);
     } catch (e) {
       const cp = OFF.cacheGet(locationStockKey, uid);
-      pRes = { data: !OFF.isOnline() ? cp || [] : [] };
+      pRes = { data: !OFF.isOnline() ? cp || [] : (pRes&&!pRes.error?pRes.data||[]:[]) };
       stockReady = !!cp && !OFF.isOnline();
-      cRes = { data: OFF.cacheGet('sell_customers', uid) || [] };
-      shRes = { data: OFF.cacheGet('sell_shifts', uid) || [] };
-      toast(stockReady ? 'Offline — using this location’s saved stock.' : 'Location stock is unavailable. Reconnect and check the register database before selling.');
+      cRes = { data: cRes&&!cRes.error?cRes.data||[]:OFF.cacheGet('sell_customers',uid)||[] };
+      shRes = { data: shRes&&!shRes.error?shRes.data||[]:OFF.cacheGet('sell_shifts',uid)||[] };
+      if(stockReady)toast('Offline — using this location’s saved stock.');else readinessIssue('stock',e);
     }
 
     products = (pRes.data || []).filter(x => !x.archived);
@@ -505,7 +531,7 @@
     // Determine active open shift
     const allShifts = shRes.data || [];
     currentShift = allShifts.find(s => s.status === 'OPEN' && s.user_id === ctx.profile.id) || null;
-    if (OFF.isOnline()) loadTills().catch(e => toast('Till setup: '+e.message));
+    if (OFF.isOnline()) loadTills().catch(()=>{});
 
     async function loadShiftSales() {
       if (!currentShift) {
@@ -566,7 +592,7 @@
           </div>
         `;
         $('shiftLockNotice').style.display = 'none';
-        $('payBtn').disabled = !cart.length;
+        $('payBtn').disabled = !stockReady || (OFF.isOnline()&&!tillsReady) || !cart.length;
 
         $('btnTriggerCloseShift').onclick = openCloseShiftModal;
       } else {
@@ -591,7 +617,9 @@
         $('shiftLockNotice').style.display = 'block';
         $('payBtn').disabled = true;
 
+        $('btnTriggerOpenShift').disabled=!stockReady||!tillsReady||!OFF.isOnline();
         $('btnTriggerOpenShift').onclick = () => {
+          if(!stockReady||!tillsReady||!OFF.isOnline())return;
           $('openShiftModal').classList.add('is-active');
           $('modalFloatInput').focus();
         };
@@ -603,6 +631,7 @@
     };
 
     $('btnConfirmOpenShift').onclick = async () => {
+      if(!stockReady||!tillsReady||!OFF.isOnline())return;
       const floatVal = parseFloat($('modalFloatInput').value) || 0;
       const row = { id: crypto.randomUUID(), business_id: ctx.businessId, user_id: ctx.profile.id,
         till_id: $('registerTill').value || null, opening_float: floatVal, status: 'OPEN', created_at: new Date().toISOString() };
@@ -628,7 +657,7 @@
       } catch (err) {
         toast('Could not confirm the shift. Reconnect and refresh: ' + err.message);
       } finally {
-        $('btnConfirmOpenShift').disabled = false;
+        $('btnConfirmOpenShift').disabled = !stockReady||!tillsReady||!OFF.isOnline();
       }
     };
 
@@ -868,21 +897,22 @@
       const q = $('q').value.trim().toLowerCase();
       drawCats();
       const list = products.filter(x => (!catSel || (x.category || 'Other') === catSel) && (!q || (x.name || '').toLowerCase().includes(q) || (x.code || '').toLowerCase().includes(q)));
-      $('prodCountBadge').textContent = list.length + (list.length === 1 ? ' product' : ' products');
+      $('prodCountBadge').textContent = list.length + (list.length === 1 ? ' product' : ' products') + (!stockReady?' · stock unverified':'');
 
       $('grid').innerHTML = list.length ? list.map(x => `
-        <button class="dogo-prod" data-id="${esc(x.id)}" ${Number(x.stock) <= 0 ? 'disabled' : ''}>
-          <span class="dogo-prod__img" style="${tint(x.category)}">${x.photo_url ? `<img src="${esc(x.photo_url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">` : pillSvg()}${Number(x.stock) > 0 && Number(x.stock) <= Number(x.reorder_level || x.min_stock || 5) ? '<i class="dogo-prod__low">Low</i>' : ''}</span>
+        <button class="dogo-prod" data-id="${esc(x.id)}" ${!stockReady || Number(x.stock) <= 0 ? 'disabled' : ''}>
+          <span class="dogo-prod__img" style="${tint(x.category)}">${x.photo_url ? `<img src="${esc(x.photo_url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">` : pillSvg()}${stockReady && Number(x.stock) > 0 && Number(x.stock) <= Number(x.reorder_level || x.min_stock || 5) ? '<i class="dogo-prod__low">Low</i>' : ''}</span>
           <span class="dogo-prod__name">${esc(x.name)}</span>
           <span class="dogo-prod__cat">${esc([x.unit, x.category].filter(Boolean).join(' · '))}</span>
           <span class="dogo-prod__price">${kes(x.price)}</span>${(x.price_breaks || []).length ? '<span class="dogo-badge dogo-badge--ok">' + x.price_breaks.map(b => b.qty + ' for ' + b.price).join(' · ') + '</span>' : ''}
-          <span class="dogo-prod__left">${Number(x.stock) <= 0 ? 'Out of stock' : x.stock + ' left'}</span>
+          <span class="dogo-prod__left">${!stockReady ? 'Stock unverified' : Number(x.stock) <= 0 ? 'Out of stock' : x.stock + ' left'}</span>
         </button>
-      `).join('') : '<div class="dogo-card__empty" style="grid-column:1/-1;">No products found matching query.</div>';
+      `).join('') : '<div class="dogo-card__empty" style="grid-column:1/-1;">'+(!stockReady?'Register stock could not be verified. Check the register notice above.':q||catSel?'No products found matching query.':'No active products in this catalogue.')+'</div>';
     }
 
     let quantityOpen = false;
     async function addToCart(p) {
+      if (!stockReady) { toast('Stock is unverified. Check the register notice before selling.'); return null; }
       if (busy || quantityOpen) return null;
       const l = cart.find(x => x.p.id === p.id);
       let q;
@@ -931,7 +961,7 @@
         </div>
       `).join('') : '<div class="dogo-card__empty">Cart is empty. Tap a product to add it.</div>';
 
-      $('payBtn').disabled = busy || !stockReady || !cart.length || !currentShift || !tradingOpen();
+      $('payBtn').disabled = busy || !stockReady || (OFF.isOnline()&&!tillsReady) || !cart.length || !currentShift || !tradingOpen();
     }
 
     $('grid').onclick = e => {
@@ -1162,8 +1192,8 @@
     async function afterSale() {
       if (!OFF.isOnline()) { await loadShiftSales(); drawGrid(); drawCart(); renderShiftBar(); return; }   // stock already adjusted locally
       const [r] = await Promise.all([sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'), loadShiftSales()]);
-      if (r.error) { stockReady=false; drawGrid(); drawCart(); renderShiftBar(); return; }
-      try { r.data=await locatedProducts(r.data || [],currentShift); stockReady=true; } catch(e) { stockReady=false; drawCart(); toast(e.message); return; }
+      if (r.error) { stockReady=false;readinessIssue('stock',r.error);drawGrid();drawCart();renderShiftBar();return; }
+      try { r.data=await locatedProducts(r.data || [],currentShift); stockReady=true;readinessIssue('stock',null); } catch(e) { stockReady=false;readinessIssue('stock',e);drawGrid();drawCart();return; }
       OFF.cacheSet(locationStockKey, uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : (r.data ? live : products);
@@ -1177,9 +1207,7 @@
       if (busy || document.hidden || !OFF.isOnline()) return;
       if (!force && Date.now() - lastStockPull < 15000) return;
       lastStockPull = Date.now();
-      let r; try { r = await sb.from('products').select('*').eq('business_id', ctx.businessId).order('name'); } catch (e) { return; }
-      if (!r || r.error) return;
-      try { r.data=await locatedProducts(r.data || [],currentShift); stockReady=true; } catch(e) { stockReady=false; drawCart(); return; }
+      let r;try { r=await sb.from('products').select('*').eq('business_id',ctx.businessId).order('name');if(r.error)throw r.error;r.data=await locatedProducts(r.data||[],currentShift);stockReady=true;readinessIssue('stock',null); }catch(e){stockReady=false;readinessIssue('stock',e);drawGrid();drawCart();return;}
       OFF.cacheSet(locationStockKey, uid, r.data || []);
       const live = (r.data || []).filter(x => !x.archived);
       products = isRestaurant && live.some(x => isFoodCat(x.category)) ? live.filter(x => isFoodCat(x.category)) : live;
@@ -1190,7 +1218,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
     window.addEventListener('focus', () => refreshStock());
     window.addEventListener('online', () => refreshStock(true));
-    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (stockReady && cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
+    setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (stockReady && (!OFF.isOnline()||tillsReady) && cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
     window.addEventListener('storage', e => { if (e.key === 'dogo_products_changed') refreshStock(true); });
     setInterval(() => refreshStock(), 90000);
     window.addEventListener('dogo:synced', e => {
@@ -1351,7 +1379,7 @@
     $('payBtn').onclick = async () => {
       if (!tradingOpen()) { toast(hoursMsg()); return; }
       if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
-      if (!cart.length || busy || quantityOpen || !stockReady) return;
+      if (!cart.length || busy || quantityOpen || !stockReady || (OFF.isOnline()&&!tillsReady)) return;
       const invalid = cart.find(l => !DogoPosExtras.quantity(products.find(p => p.id === l.p.id) || {stock: 0}, l.qty));
       if (invalid) return toast('Check available quantity for ' + invalid.p.name + ' before payment.');
       const method = $('payMethod').value;

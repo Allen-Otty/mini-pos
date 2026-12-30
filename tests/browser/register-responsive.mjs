@@ -2,15 +2,16 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const mock = String.raw`
+const scenario=process.env.DOGO_REGISTER_FAILURE||'';
+const mock = 'window.failureMode='+JSON.stringify(scenario)+';window.testNoShift='+JSON.stringify(process.env.DOGO_REGISTER_NO_SHIFT==='1')+';'+String.raw`
 const product={id:'product',name:'Test product',code:'TEST',category:'General',unit:'piece',stock:10,price:100,wholesale_price:80,vat_rate:0};
 const shift={id:'shift',status:'OPEN',user_id:'cashier',opening_float:0,created_at:'2026-12-27T08:00:00Z'};
-const cache=new Map();
+const cache=new Map();window.testRegisterReady=false;
 window.testCalls=[];window.testToasts=[];
-const data={products:[product],customers:[],shift_sessions:[shift],register_tills:[{id:'till',name:'Till 1'}],sales:[]};
+const data={products:[product],customers:[],shift_sessions:window.testNoShift?[]:[shift],register_tills:[{id:'till',name:'Till 1'}],sales:[]};
 const sb={
- from(table){const q={select(){return q},eq(){return q},is(){return q},order(){return q},limit(){return q},single(){return Promise.resolve({data:{receipt_no:'RC-TEST'}})},then(resolve){return Promise.resolve({data:data[table]||[]}).then(resolve)}};return q},
- async rpc(name,args){window.testCalls.push({name,args});if(name==='register_stock')return {data:[{product_id:'product',available:10}]};if(name==='process_register_sale')return {data:'sale-id'};return {data:null}},
+ from(table){let columns='';const q={select(value){columns=value;return q},eq(){return q},is(){return q},order(){return q},limit(){return q},single(){return Promise.resolve({data:{receipt_no:'RC-TEST'}})},then(resolve){if(!window.testRegisterReady&&((table==='register_tills'&&['tills','both'].includes(window.failureMode))||(table==='shift_sessions'&&columns==='till_id'&&window.failureMode==='column')))return Promise.resolve({error:{code:table==='register_tills'?'PGRST205':'PGRST204',message:'Missing register schema in schema cache'}}).then(resolve);return Promise.resolve({data:data[table]||[]}).then(resolve)}};return q},
+ async rpc(name,args){window.testCalls.push({name,args});if(name==='register_stock'&&!window.testRegisterReady&&['stock','both'].includes(window.failureMode))return {error:{code:'PGRST202',message:'register_stock missing from schema cache'}};if(name==='register_stock')return {data:[{product_id:'product',available:10}]};if(name==='process_register_sale')return {data:'sale-id'};return {data:null}},
  functions:{invoke:async()=>({data:null})}
 };
 window.DogoData={sb,boot:async()=>({businessId:'business',profile:{id:'cashier',role:'admin'},business:{name:'Test'},isAdmin:true}),kes:n=>'KES '+Number(n).toFixed(2),esc:x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),toast:x=>window.testToasts.push(x),withTimeout:p=>p,bundleTotal:(q,p)=>Math.round(q*Number(p)*100)/100,Offline:{cacheGet:k=>cache.get(k),cacheSet:(k,u,v)=>cache.set(k,v),isOnline:()=>true,isNetworkErr:()=>false,queue:()=>[],shiftQueue:()=>[]}};
@@ -19,7 +20,7 @@ const html=fs.readFileSync(new URL('../../sell.html',import.meta.url),'utf8')
  .replace(/<script\s+src="[^"]+"[^>]*><\/script>/gi, tag=>tag.includes('pos-extras.js')?tag:'')
  .replace(/<link[^>]+https:\/\/fonts[^>]+>/g,'')
  .replace('<script src="assets/js/pos-extras.js"></script>','<script>'+mock+'</script><script src="assets/js/pos-extras.js"></script>');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.DOGO_CHROMIUM_PATH?{executablePath:process.env.DOGO_CHROMIUM_PATH}:{})});
 try {
  for(const width of [360,768,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
@@ -33,6 +34,20 @@ try {
    return route.fulfill({status:404,body:''});
   });
   await page.goto('http://localhost:8765/sell.html');
+  if(scenario){
+   await page.locator('#registerReadiness').waitFor({state:'visible'});
+   assert.match(await page.locator('#registerReadinessTitle').textContent(),/update required/);
+   assert.equal(await page.locator('#payBtn').isDisabled(),true);
+   assert.equal(await page.locator('[data-id="product"]').count(),1,'read-only catalogue retained');
+   assert.equal(await page.locator('[data-id="product"]').isDisabled(),['stock','both'].includes(scenario));
+   assert.equal(await page.locator('#btnConfirmOpenShift').isDisabled(),true);
+   if(process.env.DOGO_REGISTER_NO_SHIFT==='1')assert.equal(await page.locator('#btnTriggerOpenShift').isDisabled(),true);else assert.match(await page.locator('#shiftStatusBar').textContent(),/shift active/i);
+   assert.equal(await page.evaluate(()=>testCalls.some(c=>c.name==='process_register_sale')),false);
+   await page.evaluate(()=>window.testRegisterReady=true);
+   await page.locator('#retryRegisterReadiness').click();
+   await page.locator('#registerReadiness').waitFor({state:'hidden'});
+  }
+  if(process.env.DOGO_REGISTER_NO_SHIFT==='1'){assert.equal(await page.locator('#btnTriggerOpenShift').isDisabled(),false);assert.deepEqual(errors,[]);await page.close();console.log('Missing-column closed-shift recovery passed at '+width+'px');continue;}
   await page.locator('[data-id="product"]').click({timeout:10000});
   await page.locator('#saleOptions summary').click();
   await page.locator('#priceMode').selectOption('wholesale');
