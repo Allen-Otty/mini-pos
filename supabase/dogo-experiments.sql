@@ -35,13 +35,13 @@ alter table marketplace_private.experiments enable row level security;
 alter table marketplace_private.ux_events enable row level security;
 revoke all on marketplace_private.experiments, marketplace_private.ux_events from public, anon, authenticated;
 
-create function public.dogo_ux_config() returns jsonb language sql stable security definer set search_path='' as $$
+create function marketplace_private.dogo_ux_config() returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('id',id,'control',control,'treatment',treatment,'share',treatment_share)
  from marketplace_private.experiments
  where status='running' and (ends_at is null or ends_at>now()) limit 1
 $$;
 
-create function public.dogo_ux_track(p_visitor uuid, p_events jsonb) returns integer
+create function marketplace_private.dogo_ux_track(p_visitor uuid, p_events jsonb) returns integer
 language plpgsql security definer set search_path='' as $$
 declare e jsonb; n integer := 0; used integer; hit integer;
 begin
@@ -73,7 +73,7 @@ begin
  then raise exception 'Platform owner only' using errcode='42501'; end if;
 end $$;
 
-create function public.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer)
+create function marketplace_private.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  perform marketplace_private.require_owner();
@@ -85,7 +85,7 @@ begin
  -- Layouts, share and sample size are fixed once created so attribution stays consistent.
 end $$;
 
-create function public.dogo_ux_report(p_days integer default 30) returns jsonb
+create function marketplace_private.dogo_ux_report(p_days integer default 30) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare since timestamptz := now()-make_interval(days=>greatest(1,least(coalesce(p_days,30),180))); result jsonb;
 begin
@@ -130,7 +130,25 @@ begin
 end $$;
 
 revoke all on function marketplace_private.require_owner() from public, anon, authenticated;
-revoke all on function public.dogo_ux_config(), public.dogo_ux_track(uuid,jsonb), public.dogo_ux_save(text,text,text,integer,text,integer,integer), public.dogo_ux_report(integer) from public, anon, authenticated;
-grant execute on function public.dogo_ux_config(), public.dogo_ux_track(uuid,jsonb) to anon, authenticated;
-grant execute on function public.dogo_ux_save(text,text,text,integer,text,integer,integer), public.dogo_ux_report(integer) to authenticated;
+revoke all on function marketplace_private.dogo_ux_config(), marketplace_private.dogo_ux_track(uuid,jsonb), marketplace_private.dogo_ux_save(text,text,text,integer,text,integer,integer), marketplace_private.dogo_ux_report(integer) from public, anon, authenticated;
+grant execute on function marketplace_private.dogo_ux_config(), marketplace_private.dogo_ux_track(uuid,jsonb) to anon, authenticated;
+grant execute on function marketplace_private.dogo_ux_save(text,text,text,integer,text,integer,integer), marketplace_private.dogo_ux_report(integer) to authenticated;
+-- Public API contracts delegate to guarded implementations in the private schema.
+create function public.dogo_ux_config() returns jsonb
+language sql stable security invoker set search_path='' as $$ select * from marketplace_private.dogo_ux_config(); $$;
+revoke all on function public.dogo_ux_config(), marketplace_private.dogo_ux_config() from public,anon,authenticated,service_role;
+grant execute on function public.dogo_ux_config(), marketplace_private.dogo_ux_config() to anon,authenticated;
+create function public.dogo_ux_report(p_days integer DEFAULT 30) returns jsonb
+language sql stable security invoker set search_path='' as $$ select * from marketplace_private.dogo_ux_report($1); $$;
+revoke all on function public.dogo_ux_report(p_days integer), marketplace_private.dogo_ux_report(p_days integer) from public,anon,authenticated,service_role;
+grant execute on function public.dogo_ux_report(p_days integer), marketplace_private.dogo_ux_report(p_days integer) to authenticated;
+create function public.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer) returns void
+language sql volatile security invoker set search_path='' as $$ select * from marketplace_private.dogo_ux_save($1,$2,$3,$4,$5,$6,$7); $$;
+revoke all on function public.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer), marketplace_private.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer) from public,anon,authenticated,service_role;
+grant execute on function public.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer), marketplace_private.dogo_ux_save(p_id text, p_control text, p_treatment text, p_share integer, p_status text, p_days integer, p_min_sample integer) to authenticated;
+create function public.dogo_ux_track(p_visitor uuid, p_events jsonb) returns integer
+language sql volatile security invoker set search_path='' as $$ select * from marketplace_private.dogo_ux_track($1,$2); $$;
+revoke all on function public.dogo_ux_track(p_visitor uuid, p_events jsonb), marketplace_private.dogo_ux_track(p_visitor uuid, p_events jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.dogo_ux_track(p_visitor uuid, p_events jsonb), marketplace_private.dogo_ux_track(p_visitor uuid, p_events jsonb) to anon,authenticated;
+
 commit;

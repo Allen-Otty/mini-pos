@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {readPlatformSettings,savePlatformSettings,linkedAdminChat,telegramRequest} from "./settings.mjs";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
@@ -44,7 +45,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (adminLookupError) throw adminLookupError;
-    if (!platformAdmin?.is_primary_owner) return fail("Not authorized - Primary platform owner only", 403);
+    if (platformAdmin?.is_primary_owner !== true) return fail("Not authorized - Primary platform owner only", 403);
 
     let body: any;
     try {
@@ -54,6 +55,11 @@ Deno.serve(async (req: Request) => {
     }
     const action = typeof body?.action === "string" ? body.action : "";
     const payload = body?.payload && typeof body.payload === "object" ? body.payload : {};
+
+    if(action==="platform_settings_read")return ok(await readPlatformSettings(adminClient));
+    if(action==="platform_settings_save")return ok(await savePlatformSettings(adminClient,payload.settings));
+    if(action==="telegram_linked_chat")return ok(await linkedAdminChat(adminClient,user.id));
+    if(action==="telegram_request")return ok(await telegramRequest(adminClient,user.id,payload));
 
     if (action === "list_businesses") {
       const { data, error } = await adminClient

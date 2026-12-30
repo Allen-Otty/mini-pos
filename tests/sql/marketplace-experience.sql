@@ -2,10 +2,15 @@
 begin;
 alter table public.products add column track_lots boolean default false,add column track_serials boolean default false;
 update public.products set track_lots=true where id='00000000-0000-0000-0000-000000000302';
+insert into public.platform_active_business values('00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-000000000102'),('00000000-0000-0000-0000-000000000205','00000000-0000-0000-0000-000000000101');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 do $$ declare before_stock numeric; r jsonb; begin
  r:=public.marketplace_merchant_readiness();
+ assert public.current_business_id()='00000000-0000-0000-0000-000000000101'::uuid,'ordinary merchant gained a platform workspace override';
+ assert (select price_core from public.platform_payment_destination)=100,'public subscription instructions unavailable';
+ assert (select count(*) from public.platform_settings)=0,'merchant read private platform settings';
+ begin perform paystack_secret_key from public.platform_settings;raise exception 'Client could read stored credentials' using errcode='XX000';exception when insufficient_privilege then null;end;
  assert r->>'operator_authorized'='true','verified operator readiness';
  begin perform public.marketplace_publish_products(array['00000000-0000-0000-0000-000000000302'::uuid],true);raise exception 'tracked product published without fulfilment' using errcode='XX000';exception when raise_exception then assert sqlerrm like 'Lot/serial products require%',sqlerrm;end;
  assert (select status from public.marketplace_my_listing_statuses(array['00000000-0000-0000-0000-000000000302'::uuid]))='POS only — lot/serial fulfilment','tracked status must be clear';
@@ -38,6 +43,18 @@ do $$ begin
 end $$;
 update public.dogo_revenue_channels set enabled=true,approval_reference='Isolated fixture agreement only' where channel='analytics_reports';
 do $$ begin assert public.dogo_market_insights()->'cohorts'='[]'::jsonb,'sparse cohorts must be suppressed';end $$;
+reset role;
+insert into public.platform_admins(user_id,is_primary_owner) values('00000000-0000-0000-0000-000000000299',false);
+insert into public.profiles(id,business_id,role,active) values('00000000-0000-0000-0000-000000000299','00000000-0000-0000-0000-000000000101','admin',true);
+insert into public.platform_active_business values('00000000-0000-0000-0000-000000000299','00000000-0000-0000-0000-000000000102');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000299',true);
+set local role authenticated;
+do $$ begin
+ assert (select count(*) from public.platform_settings)=0,'delegated admin read platform secrets';
+ assert public.current_business_id()='00000000-0000-0000-0000-000000000101'::uuid,'delegated admin gained a platform workspace override';
+ assert not public.is_platform_admin(),'delegated admin retained global platform privileges';
+ assert (select price_core from public.platform_payment_destination)=100,'delegated admin cannot see receiving instructions';
+end $$;
 reset role;
 -- A complete synthetic cohort verifies aggregation without exposing identities.
 do $$ declare n int;j int;b uuid;u uuid;p uuid;oid uuid;begin
