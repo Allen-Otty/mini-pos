@@ -3608,7 +3608,7 @@ async function processTelegramCommand(cmd, fromChatId, token) {
   } else if (c === '/health') {
     const start = Date.now();
     try {
-      const result = await fetch('../healthz', {cache:'no-store',signal:AbortSignal.timeout(5000)});
+      const result = await fetch('/api/healthz', {cache:'no-store',signal:AbortSignal.timeout(5000)});
       reply = `🩺 <b>Dogo POS Web Service</b>\n\n${result.ok ? 'Reachable' : 'Check failed'} · ${Date.now()-start} ms\nDatabase, inventory and payment acceptance require the Diagnostics checks.`;
     } catch { reply = 'Web service check failed. Open Diagnostics to investigate.'; }
   } else if (c === '/test') {
