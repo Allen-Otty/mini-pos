@@ -22,3 +22,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser/register-responsive.mjs
       - run: node tests/browser/unified-ui.mjs
+      - run: node tests/browser/theme-modules.mjs
+      - run: node tests/browser/commerce-workflows.mjs

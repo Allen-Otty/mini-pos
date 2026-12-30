@@ -2,7 +2,7 @@ export const statuses={parcel:["registered","collected","in_transit","out_for_de
 export const isUUID=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const validStatus=(kind,status)=>statuses[kind]?.includes(status)===true;
 export function accessScope(request,platform,profile){
- if(request==="platform")return platform?.user_id?{mode:"platform",businessId:null}:null;
+ if(request==="platform")return platform?.user_id&&platform.is_primary_owner===true?{mode:"platform",businessId:null}:null;
  if(request==="merchant"&&profile?.active===true&&profile.role==="admin"&&isUUID(profile.business_id))return {mode:"merchant",businessId:profile.business_id};
  return null;
 }

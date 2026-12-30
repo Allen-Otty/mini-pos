@@ -21,7 +21,7 @@ const html=fs.readFileSync(new URL('../../sell.html',import.meta.url),'utf8')
  .replace('<script src="assets/js/pos-extras.js"></script>','<script>'+mock+'</script><script src="assets/js/pos-extras.js"></script>');
 const browser=await chromium.launch({headless:true});
 try {
- for(const width of [360,1280]){
+ for(const width of [360,768,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{

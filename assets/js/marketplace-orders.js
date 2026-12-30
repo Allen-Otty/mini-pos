@@ -5,9 +5,8 @@ let page=0;
 const status=v=>$('orders-status').textContent=v;
 const names={received:'New order',awaiting_payment:'Awaiting customer payment',payment_pending:'Awaiting payment provider verification',payment_review:'Payment requires reconciliation',payment_failed:'Payment failed',paid:'Payment confirmed',preparing:'Preparing',ready_for_pickup:'Ready for pickup',out_for_delivery:'Out for delivery',completed:'Completed',declined:'Declined',test_paid:'Sandbox test — no real payment',payment_reversed:'Payment reversed'};
 async function call(path,data){
-async function api(path,body){const {data}=await D.sb.auth.getSession();const r=await fetch('/api/marketplace/merchant/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
  const {data:{session}}=await D.sb.auth.getSession();if(!session?.access_token)throw Error('Sign in again.');
- const r=await fetch('/api/marketplace/merchant/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{}),cache:'no-store'});
+ const r=await fetch('/api/marketplace/merchant/'+path,{...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(15000)}:{}),method:data?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{}),cache:'no-store'});
  const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;
 }
 function button(text,action,primary=false){const b=el('button',text);b.className='dogo-btn dogo-btn--sm '+(primary?'dogo-btn--primary':'dogo-btn--outline');b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){status(e.message||'Update failed.');}finally{b.disabled=false;}};return b;}
@@ -26,18 +25,18 @@ function card(o){
  return c;
 }
 async function loadIssues(){
- try{const d=await api('issues'),box=$('issue-cards');box.replaceChildren();$('issue-section').hidden=!d.issues.length;
+ try{const d=await call('issues'),box=$('issue-cards');box.replaceChildren();$('issue-section').hidden=!d.issues.length;
   for(const i of d.issues){const c=el('article',null);c.className='dogo-card';c.append(el('h3',i.kind+' · '+i.status),el('p','Order: '+i.order_id),el('p',i.message));if(i.response)c.append(el('p','Your response: '+i.response));
-   if(['open','accepted'].includes(i.status)){const input=el('textarea',null);input.className='dogo-textarea';input.maxLength=1000;input.setAttribute('aria-label','Response to customer');const row=el('div',null);row.className='dogo-btn-row';for(const [next,label] of [['accepted','Accept'],['rejected','Reject'],['resolved','Mark resolved']])row.append(button(label,async()=>{await api('issues',{id:i.id,status:next,response:input.value});await loadIssues();}));c.append(input,row);}
+   if(['open','accepted'].includes(i.status)){const input=el('textarea',null);input.className='dogo-textarea';input.maxLength=1000;input.setAttribute('aria-label','Response to customer');const row=el('div',null);row.className='dogo-btn-row';for(const [next,label] of [['accepted','Accept'],['rejected','Reject'],['resolved','Mark resolved']])row.append(button(label,async()=>{await call('issues',{id:i.id,status:next,response:input.value});await loadIssues();}));c.append(input,row);}
    box.append(c);}
- }catch{$('issue-section').hidden=true;}
+ }catch(e){$('issue-section').hidden=false;$('issue-cards').replaceChildren(el('p',e.message||'Customer requests could not be loaded. Use Reload to retry.'));}
 }
 async function loadRegisterDeliveries(){
   const statusEl=$('register-delivery-status'),box=$('register-delivery-cards');
   statusEl.textContent='Loading register deliveries…';
   try{
     const r=await D.sb.rpc('register_list_deliveries');
-    if(r.error)throw Error(r.error.message);
+    if(r.error)throw Error(r.error.code==='PGRST202'?'The register delivery migration is missing or the schema cache is stale. Ask the deployment owner to verify register recovery before reloading the schema.':r.error.message);
     box.replaceChildren(...(r.data||[]).map(o=>{
       const c=el('section',null);c.className='dogo-card';
       c.append(el('h3',o.receipt_no+' · '+money(o.total)),el('p',o.delivery?.address||''),el('p',o.delivery?.phone||''),el('p',o.status.replaceAll('_',' ')));
@@ -59,4 +58,3 @@ async function load(){loadIssues();status('Loading orders…');try{const d=await
 $('prev-orders').onclick=()=>{page=Math.max(0,page-1);load();};$('next-orders').onclick=()=>{page++;load();};$('reload-orders').onclick=load;
 (async()=>{const ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet.');return;}await Promise.all([load(),loadRegisterDeliveries()]);})().catch(()=>status('Unable to open orders.'));
 })();
-

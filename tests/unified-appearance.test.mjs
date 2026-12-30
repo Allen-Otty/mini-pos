@@ -44,3 +44,12 @@ test('workspace switch uses existing Dogo ID route and canonical Paystack settin
  assert.match(read('assets/js/my-dogo.js'),/lookup\.data\?\.active\) return location\.replace\('dashboard\.html'\)/);
  assert.match(read('service-worker.js'),/assets\/js\/dogo-theme\.js/);
 });
+test('personal palette crosses Dogo storefront subdomains through a functional preference cookie',()=>{
+ const {window,theme}=setup();window.location={hostname:'dogopos.co.ke'};
+ theme.apply('#5b0fa8',true);
+ assert.match(window.document.cookie,/Domain=dogopos.co.ke/);
+ assert.match(window.document.cookie,/SameSite=Lax; Secure/);
+ window.localStorage.getItem=()=>null;
+ assert.equal(theme.read(),'#5b0fa8');
+ assert.doesNotMatch(read('index.html'),/appHeader'\)\.style\.background = business\.theme_color/);
+});

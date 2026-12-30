@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (adminLookupError) throw adminLookupError;
-    if (!platformAdmin) return fail("Not authorized - Super Admin access only", 403);
+    if (!platformAdmin?.is_primary_owner) return fail("Not authorized - Primary platform owner only", 403);
 
     let body: any;
     try {

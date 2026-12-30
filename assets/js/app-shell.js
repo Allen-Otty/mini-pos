@@ -75,19 +75,24 @@
   //   not:  [types]  -> hidden for those business types
   //   labels: {type: 'Label'} -> per-type wording (falls back to `label`)
   // ------------------------------------------------------------------------
-  // Eight merchant workspaces. Everything else lives inside one of them.
+  // Seven merchant sections; platform administration uses a separate workspace.
   const MENU = [
     { label: 'Overview', icon: 'overview', children: [
       { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'overview' },
       { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'reports' }
     ]},
-    { label: 'Point of Sale', icon: 'sales', labels: { pharmacy: 'Dispensing', restaurant: 'Restaurant' }, children: [
+    { label: 'Sales', icon: 'sales', children: [
       { id: 'sell', label: 'New Sale', href: 'sell.html', icon: 'sales', not: ['restaurant'],
         labels: { pharmacy: 'Point of Sale', kiosk: 'Quick Sale', boutique: 'Checkout', wines: 'Till', agrovet: 'Counter', wholesale: 'Wholesale Sale' } },
       { id: 'orders', label: 'Take Orders', href: 'orders.html', icon: 'sales', only: ['restaurant'] },
       { id: 'kitchen', label: 'Kitchen Board', href: 'kitchen.html', icon: 'kitchen', only: ['restaurant'] },
       { id: 'tables', label: 'Menu & Tables', href: 'tables.html', icon: 'tables', only: ['restaurant'] },
-      { id: 'bills', label: 'Settle Bills', href: 'bills.html', icon: 'invoice', only: ['restaurant'] }
+      { id: 'bills', label: 'Settle Bills', href: 'bills.html', icon: 'invoice', only: ['restaurant'] },
+      { id: 'invoices', label: 'Invoices', href: 'invoices.html#invoice', icon: 'invoice', not: ['kiosk', 'restaurant'] },
+      { id: 'quotes', label: 'Quotations', href: 'invoices.html#quote', icon: 'invoice', not: ['kiosk', 'restaurant'] },
+      { id: 'creditnotes', label: 'Credit Notes', href: 'invoices.html#credit_note', icon: 'loans', not: ['kiosk', 'restaurant'] },
+      { admin: true, id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
+      { admin: true, id: 'b2bsell', label: 'Sell Wholesale', href: 'b2b-sell.html', icon: 'truck' }
     ]},
     { label: 'Inventory', icon: 'inventory', labels: { restaurant: 'Menu & Stock' }, children: [
       { id: 'catalog', label: 'Products', href: 'catalog.html', icon: 'products',
@@ -101,13 +106,11 @@
       { admin: true, id: 'b2b', label: 'Wholesale Market', href: 'b2b.html', icon: 'products' },
       { admin: true, id: 'b2bglobal', label: 'Global Sourcing', href: 'b2b-global.html', icon: 'truck' }
     ]},
-    { label: 'Orders', icon: 'invoice', children: [
+    { label: 'My Store', icon: 'products', children: [
+      { id: 'marketplace', label: 'Storefront & Publishing', href: 'marketplace-admin.html', icon: 'products', admin: true },
       { admin: true, id: 'online', label: 'Online Orders', href: 'marketplace-orders.html', icon: 'truck' },
-      { id: 'invoices', label: 'Invoices', href: 'invoices.html#invoice', icon: 'invoice', not: ['kiosk', 'restaurant'] },
-      { id: 'quotes', label: 'Quotations', href: 'invoices.html#quote', icon: 'invoice', not: ['kiosk', 'restaurant'] },
-      { id: 'creditnotes', label: 'Credit Notes', href: 'invoices.html#credit_note', icon: 'loans', not: ['kiosk', 'restaurant'] },
-      { admin: true, id: 'b2borders', label: 'B2B Orders', href: 'b2b-orders.html', icon: 'invoice' },
-      { admin: true, id: 'b2bsell', label: 'Sell Wholesale', href: 'b2b-sell.html', icon: 'truck' }
+      { admin: true, id: 'set_pay', label: 'Paystack Setup', href: 'settings.html#tab-paystack', icon: 'wallet' },
+      { admin: true, id: 'operations', label: 'Store Analytics & Operations', href: 'operations.html', icon: 'reports' }
     ]},
     { label: 'Customers', icon: 'users', labels: { pharmacy: 'Patients', agrovet: 'Farmers', restaurant: 'Guests' }, children: [
       { id: 'customers', label: 'Customers', href: 'customers.html', icon: 'users',
@@ -121,22 +124,16 @@
       { id: 'equity', label: 'Equity', href: 'equity.html', icon: 'equity', not: ['kiosk'] },
       { admin: true, id: 'b2bfinance', label: 'Merchant Finance', href: 'b2b-finance.html', icon: 'wallet' }
     ]},
-    { label: 'My Store', icon: 'products', children: [
-      { id: 'marketplace', label: 'Storefront & Publishing', href: 'marketplace-admin.html', icon: 'products', admin: true }
-    ]},
     { label: 'Settings', icon: 'settings', children: [
       { admin: true, id: 'set_general', label: 'General', href: 'settings.html#tab-business', icon: 'settings' },
       { admin: true, id: 'team', label: 'Staff Members', href: 'team.html', icon: 'users' },
       { admin: true, id: 'branches', label: 'Branches', href: 'settings.html#tab-team', icon: 'tables' },
       { admin: true, id: 'set_receipt', label: 'Receipt & Invoice', href: 'settings.html#tab-receipt', icon: 'invoice' },
-      { admin: true, id: 'set_pay', label: 'Payment', href: 'settings.html#tab-paystack', icon: 'wallet' },
       { admin: true, id: 'set_tax', label: 'Tax (eTIMS)', href: 'settings.html#tab-etims', icon: 'reports' },
       { admin: true, id: 'set_hw', label: 'Hardware', href: 'settings.html#tab-hardware', icon: 'tables' },
       { admin: true, id: 'set_look', label: 'Appearance', href: 'settings.html#tab-appearance', icon: 'settings' },
       { admin: true, id: 'set_acct', label: 'Account & Security', href: 'settings.html#tab-account', icon: 'staff' },
       { admin: true, id: 'my_dogo', label: 'My Dogo', href: 'my-dogo.html?account=1', icon: 'staff' },
-      { id: 'operations', label: 'Support & Operations', href: 'operations.html', icon: 'truck', admin: true },
-      { id: 'console', label: 'Admin Console', href: 'admin/index.html', icon: 'staff', platform: true }
     ]}
   ];
 
@@ -352,7 +349,7 @@
   // One palette shared by the shop, Dogo ID and merchant workspace.
   const THEMES = window.DogoTheme?.THEMES || {};
   function applyTheme(color, remember=false) {
-    return window.DogoTheme?.apply(color || window.DogoTheme.read(),remember);
+    return window.DogoTheme?.apply(remember ? color : window.DogoTheme.read(),remember);
   }
 
   // Back button / swipe-back (Android app calls this): close what is open first, then go back a page.
@@ -391,7 +388,7 @@
   function mobileLinks(tree) {
     const all=flat(tree);
     const first=(...ids)=>ids.map(id=>all.find(i=>i.id===id)).find(Boolean);
-    return [[first('dashboard'),'Home'],[first('sell','orders'),'Sell'],[first('inventory','catalog'),'Stock'],[first('online','customers'),'Orders']].filter(([item])=>item).map(([item,label])=>({...item,label:item.id==='customers'?'Customers':label}));
+    return [[first('dashboard'),'Home'],[first('inventory','catalog'),'Stock'],[first('sell','orders'),'Sell'],[first('marketplace'),'Store']].filter(([item])=>item).map(([item,label])=>({...item,label}));
   }
   function renderNav(root, opts, tree) {
     const opened = openSet();
@@ -417,7 +414,9 @@
           <button class="dogo-sidebar__collapse" id="dogoCollapseBtn" aria-label="Collapse menu">${ICONS.collapse}</button>
           <button class="dogo-sidebar__close" id="dogoCloseBtn" aria-label="Close menu">&times;</button>
         </div>
-        <div class="dogo-workspace-switch" aria-label="Dogo workspaces"><span aria-current="page">Business</span><a href="marketplace.html">Shop</a><a href="my-dogo.html?account=1">My Dogo</a></div>
+        <div class="dogo-workspace-switch" aria-label="Dogo workspaces"><span aria-current="page">Business</span><a href="marketplace.html">Switch to Shopping</a><a href="my-dogo.html?account=1">My Dogo</a></div>
+        ${flat(tree).find(i=>i.id==='sell'||i.id==='orders') ? '<a class="dogo-btn dogo-btn--primary dogo-new-sale" href="'+flat(tree).find(i=>i.id==='sell'||i.id==='orders').href+'">New Sale</a>' : ''}
+        ${opts.platform?.isPrimaryOwner ? '<a class="dogo-workspace-link" href="admin/index.html">Platform workspace</a>' : ''}
         ${switcher(opts)}
         <div class="dogo-sidebar__scroll">${tree.map(node).join('')}</div>
         <div class="dogo-sidebar__user">

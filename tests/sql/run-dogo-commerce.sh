@@ -7,3 +7,6 @@ for f in tests/sql/marketplace-fixture.sql supabase/marketplace-phase1.sql tests
 bash tests/sql/concurrent-reservation.sh
 run supabase/marketplace-paystack.sql
 run tests/sql/marketplace-paystack.sql
+run supabase/marketplace-experience.sql
+run supabase/dogo-revenue.sql
+run tests/sql/marketplace-experience.sql

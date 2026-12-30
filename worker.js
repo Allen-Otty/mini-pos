@@ -44,7 +44,8 @@ function metadataMarkup(path, meta) {
     "name": "DogoPOS",
     "url": ORIGIN,
     "logo": ORIGIN + "/icons/icon-512.png",
-    "description": meta.description
+    "description": meta.description,
+    "telephone": "+254114288034", "email": "hottventures5@gmail.com", "areaServed": {"@type":"Country","name":"Kenya"}
   } : {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -108,6 +109,7 @@ export default {
 
     const markup = metadataMarkup(url.pathname.endsWith("/") ? url.pathname : url.pathname + "/", meta);
     return new HTMLRewriter()
+      .on('meta[name="description"],link[rel="canonical"],meta[property^="og:"],meta[name^="twitter:"],script[data-dogo-seo]', { element(element) { element.remove(); } })
       .on("title", { element(element) { element.setInnerContent(meta.title); } })
       .on("head", { element(element) { element.append(markup, { html: true }); } })
       .on(".dogo-hero", {

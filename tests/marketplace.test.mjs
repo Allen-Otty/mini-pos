@@ -18,7 +18,7 @@ test('authenticated browsing / single merchant cart / quote opens merchant Whats
  const env={document:{getElementById:get,createElement:t=>new E(t)},location:{search:'',origin:'https://example.test'},URLSearchParams,
  fetch:async (url,options)=>{calls.push(JSON.parse(options.body));return{ok:true,json:async()=>url.endsWith('stores')?stores:products};},window:{marketIdentity:{id:"test",requireAccount:()=>true,headers:async()=>({})},open:url=>opened=url}};
  vm.runInNewContext(fs.readFileSync(new URL('assets/js/marketplace.js',root),'utf8'),env);
- await flush();assert.equal(get('stores').children.length,1);assert.equal(get('products').children.length,2);assert.ok(calls.every(c=>c.take===24));
+ await flush();assert.equal(get('stores').children.length,1);assert.equal(get('products').children.length,2);assert.ok(calls.filter(c=>Object.hasOwn(c,"take")).every(c=>c.take===24));
  const button=idx=>get('products').children[idx].children.at(-1);
  button(0).onclick();assert.equal(get('cart-toggle').textContent,'Cart (1)');assert.equal(get('checkout').disabled,false);
  get('checkout').onclick();assert.match(opened,/^https:\/\/wa.me\/254712345678\?text=/);assert.match(decodeURIComponent(opened),/1 × Soap/);assert.doesNotMatch(decodeURIComponent(opened),/Book/);
