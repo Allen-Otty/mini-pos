@@ -10,31 +10,33 @@ const paths = new Map([
   ['finance',['Become a financial partner','Register interest as a regulated institution.']],
   ['global',['Join Dogo Global','Connect as a manufacturer, importer or exporter.']]
 ]);
-const path = paths.has(params.get('path')) ? params.get('path') : null;
+const requested=params.get('path')==='seller'?'business':params.get('path');
+const path = paths.has(requested) ? requested : null;
 const next = params.get('next');
 const message = text => { byId('message').textContent=text; };
 function show(id) {
   document.querySelectorAll('main section').forEach(el=>el.hidden=el.id!==id);
   message('');
 }
-for (const [key,[title,description]] of paths) {
-  const link=document.createElement('a');
-  if(key==='business') link.id='businessChoice';
-  link.href=key==='business'?'index.html?signin=1#signup':'?path='+key;
-  link.textContent=title;
-  const caption=document.createElement('span');
-  caption.textContent=description;
-  link.append(caption);
-  byId('paths').append(link);
+// Signup has exactly two categories; the old partner routes are applications,
+// not account types. Existing deep links continue to work after authentication.
+let registering=params.has('join')||path==='buyer'||path==='business';
+const selectedRole=()=>byId('roleSeller').checked?'business':'buyer';
+byId('roleSeller').checked=path==='business';
+byId('roleBuyer').checked=path!=='business';
+const partnerPath=path&&path!=='buyer'&&path!=='business';
+for(const [key,[title]] of paths){
+  if(key==='buyer'||key==='business')continue;
+  const link=document.createElement('a');link.href='?path='+key;link.textContent=title;byId('partnerLinks').append(link);
 }
-let registering=!!path;
 function mode() {
-  byId('title').textContent=registering?'Create your Dogo ID':'Sign in to My Dogo';
-  byId('hint').textContent=path?'Step 2 of 2 · '+paths.get(path)[0]:'Use your existing Dogo ID.';
+  byId('title').textContent=registering?'Create your Dogo ID':'Sign in to Dogo';
+  byId('hint').textContent=registering?'Choose Buyer or Seller. You can shop and sell with the same account.':'Use one account for shopping and business.';
+  byId('signupRoles').hidden=!registering;
   byId('password').autocomplete=registering?'new-password':'current-password';
   byId('password').minLength=registering?10:1;
   byId('submit').textContent=registering?'Create account':'Sign in';
-  byId('toggle').textContent=registering?'Already registered? Sign in':'Create a free Dogo ID';
+  byId('toggle').textContent=registering?'Already registered? Sign in':'Create account';
 }
 byId('toggle').onclick=()=>{registering=!registering;mode();message('');};
 byId('session').onclick=()=>location.assign('my-dogo.html');
@@ -43,7 +45,7 @@ async function start() {
   const sb=window.supabase.createClient('https://uzwomzkzqrpiumtnniik.supabase.co','sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D');
   const {data:{session}}=await sb.auth.getSession();
   if(!session){
-    if(!params.has('join')) show('access');
+    show('access');
     mode();
     byId('login').onsubmit=async event=>{
       event.preventDefault();
@@ -51,9 +53,13 @@ async function start() {
       byId('submit').disabled=true;
       byId('toggle').disabled=true;
       try {
-        const result=registering?await sb.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+location.pathname+location.search}}):await sb.auth.signInWithPassword(credentials);
+        const role=selectedRole();
+        const destination='?path='+role+(role==='buyer'&&next==='orders'?'&next=orders':'');
+        const result=registering?await sb.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+location.pathname+destination}}):await sb.auth.signInWithPassword(credentials);
         if(result.error) message(result.error.message);
         else if(!result.data.session) message('Check your email for a confirmation link or sign in if already registered.');
+        else if(registering)location.replace('my-dogo.html'+destination);
+        else if(params.has('join')&&!path)location.replace('my-dogo.html');
         else location.reload();
       } catch { message('Connection unavailable. Please retry.'); }
       finally { byId('submit').disabled=false;byId('toggle').disabled=false; }
@@ -68,15 +74,20 @@ async function start() {
     localStorage.removeItem('dogo_new_ui_ok');
     location.replace('my-dogo.html');
   };
-  if(error || !user || user.is_anonymous || !user.email_confirmed_at) return message('Confirm your email or sign out and reconnect.');
+  if(error || !user || user.is_anonymous || !user.email_confirmed_at){show('access');return message('Confirm your email or sign out and reconnect.');}
   sb.auth.onAuthStateChange((event,current)=>{
     if(current?.user.id!==user.id) location.replace('my-dogo.html');
   });
   if(params.has('review')) return reviewQueue(sb,user.id);
-  byId('businessChoice').href='?path=business';
-  if(params.has('join')) return;
   if(path==='business') return openBusiness(sb,user);
-  if(next==='orders'||next==='market') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
+  if(next==='orders'||next==='market'||path==='buyer') return location.replace(next==='orders'?'marketplace-order.html':'marketplace.html');
+  // Account settings are opt-in. Normal sign-in goes directly to the workspace
+  // using the authenticated membership, not a client-supplied account label.
+  if(!partnerPath&&!params.has('account')){
+    const membership=await sb.from('profiles').select('active').eq('id',user.id).maybeSingle();
+    if(membership.error){show('home');return message('Could not determine your workspace. Reload to retry, or open the shop.');}
+    return location.replace(membership.data?.active?'dashboard.html':'marketplace.html');
+  }
   const applications=await sb.from('dogo_applications').select('pathway,status,organization').eq('applicant',user.id);
   const drafts=await sb.from('dogo_application_drafts').select('pathway,organization,region').eq('applicant',user.id);
   if(path && path!=='buyer' && path!=='business' && !applications.error && !applications.data.some(row=>row.pathway===path)){
@@ -105,7 +116,7 @@ async function start() {
         if(action==='save') result=await sb.from('dogo_application_drafts').upsert(details,{onConflict:'applicant,pathway'});
         if(action==='discard') result=await sb.from('dogo_application_drafts').delete().eq('applicant',user.id).eq('pathway',path);
         if(result.error && !(action==='submit' && result.error.code==='23505')) return message('Could not '+action+'. Check your details and retry.');
-        location.replace('my-dogo.html');
+        location.replace('my-dogo.html?account=1');
       } catch { message('Could not confirm the change. Check your connection and reload.'); }
       finally { buttons.forEach(button=>button.disabled=false); }
     }

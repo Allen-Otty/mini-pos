@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="../assets/js/dogo-theme.js"></script>
 <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="../icons/favicon-48.png">
@@ -773,10 +773,10 @@
 <style id="admin-console-redesign">
   :root {
     --bg: #f3f6f4; --panel: #fff; --card: #fff; --card-hover: #f6faf7; --border: #e3ebe5;
-    --gold: #cff451; --gold-light: #ddf883; --text: #17392e; --text-muted: #6d8075;
+    --gold: var(--dogo-brand-lime); --gold-light: var(--dogo-brand-lime-hover); --text: #17392e; --text-muted: #6d8075;
     --green: #16834d; --red: #c83c3c; --blue: #2866a5; --purple: #7655b5;
     --clay-out: 0 8px 24px rgba(18,60,46,.06); --clay-in: inset 0 1px 2px rgba(18,60,46,.05);
-    --admin-sidebar: #123c2e; --admin-sidebar-muted: #a9c0b2;
+    --admin-sidebar: var(--dogo-brand-forest); --admin-sidebar-muted: #a9c0b2;
   }
   html { scroll-behavior: smooth; }
   body { background: var(--bg) !important; background-image: none !important; color: var(--text); font-family: 'Plus Jakarta Sans','Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
@@ -829,8 +829,8 @@
   .form-control,.ai-input-bar input,select,input[type="text"],input[type="email"],input[type="number"],input[type="password"],textarea { background:#fbfdfb !important; color:var(--text) !important; border:1px solid #dfe8e1 !important; box-shadow:none !important; border-radius:9px !important; min-height:39px; }
   textarea.form-control { min-height:auto; }
   .form-control:focus,.ai-input-bar input:focus,input:focus,select:focus,textarea:focus { border-color:#8ebc6a !important; box-shadow:0 0 0 3px rgba(143,190,108,.14) !important; outline:none; }
-  .btn-primary { background:#cff451 !important; color:#17392e !important; border:1px solid #c4e84d !important; border-radius:9px !important; box-shadow:0 3px 9px rgba(80,120,25,.12) !important; padding:9px 14px; font-size:11.5px; font-weight:800; }
-  .btn-primary:hover { background:#ddf883 !important; transform:translateY(-1px); }
+  .btn-primary { background:var(--dogo-brand-lime) !important; color:#17392e !important; border:1px solid #c4e84d !important; border-radius:9px !important; box-shadow:0 3px 9px rgba(80,120,25,.12) !important; padding:9px 14px; font-size:11.5px; font-weight:800; }
+  .btn-primary:hover { background:var(--dogo-brand-lime-hover) !important; transform:translateY(-1px); }
   .btn-secondary,.actions button { background:#fff !important; color:#365448 !important; border:1px solid #e0e9e3 !important; border-radius:9px !important; box-shadow:0 2px 7px rgba(18,60,46,.045) !important; padding:8px 12px; font-size:11px; }
   .btn-secondary:hover,.actions button:hover { background:#f4f9f5 !important; border-color:#cbdccf !important; transform:translateY(-1px); }
   .table-responsive { overflow-x:auto; } table { background:#fff; font-size:12px; }
@@ -839,10 +839,10 @@
   .tag { letter-spacing:.04em; } .ai-chat-header,.ai-input-bar { background:#f5f8f5; }
   .ai-chat-window { min-height:520px; } .ai-bubble.user { background:#174c39; } .chart-box { height:320px; }
   .modal-overlay { background:rgba(13,43,44,.42) !important; } .modal-box { box-shadow:0 20px 55px rgba(15,40,29,.18) !important; }
-  .toast { background:#123c2e !important; color:#fff !important; border:1px solid rgba(207,244,81,.25); box-shadow:0 8px 24px rgba(0,0,0,.18); }
+  .toast { background:var(--dogo-brand-forest) !important; color:#fff !important; border:1px solid rgba(207,244,81,.25); box-shadow:0 8px 24px rgba(0,0,0,.18); }
   #loginBox { background:#fff; border:1px solid var(--border); border-radius:18px; box-shadow:0 20px 55px rgba(18,60,46,.1); }
   #loginBox input { background:#fbfdfb !important; border:1px solid #dfe8e1 !important; box-shadow:none !important; }
-  #loginBox button { background:#cff451; color:#17392e; border-radius:10px; }
+  #loginBox button { background:var(--dogo-brand-lime); color:#17392e; border-radius:10px; }
   .sidebar-scrim { display:none; }
   body.admin-sidebar-collapsed .admin-layout { grid-template-columns:76px minmax(0,1fr); }
   body.admin-sidebar-collapsed .admin-nav { padding-left:10px; padding-right:10px; }
@@ -926,7 +926,7 @@
   }
 
 </style>
-</head>
+<link rel="stylesheet" href="../assets/css/dogo-ui.css"><script src="../assets/js/dogo-ui.js" defer></script></head>
 <body>
 
 <!-- Login Screen -->
@@ -1469,7 +1469,7 @@
             <p class="card-sub">Approve or suspend storefronts and see each shop's listings, checkout readiness and online orders. Visibility is calculated from approval, publication and active business status. Product counts exclude archived items.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a class="btn-secondary" href="../marketplace.html" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> View marketplace</a> <a class="btn-secondary" href="../marketplace-admin.html">Review products</a> <a class="btn-primary" href="../operations.html?scope=platform">Market statistics, parcels &amp; complaints</a>
+            <a class="btn-secondary" href="revenue.html">Revenue controls</a> <a class="btn-secondary" href="../marketplace.html" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> View marketplace</a> <a class="btn-secondary" href="../marketplace-admin.html?scope=platform">Review products</a> <a class="btn-primary" href="../operations.html?scope=platform">Market statistics, parcels &amp; complaints</a>
             <button class="btn-primary" type="button" onclick="loadModulesOverview(true)"><i class="fa-solid fa-rotate"></i> Refresh</button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="assets/js/dogo-theme.js"></script>
 <script>
 /* NEW-LOOK DEFAULT: signed-in users go straight to the new multipage UI (dashboard.html).
    ?legacy=1 keeps the classic single-page app for this browser tab; ?signin=1 forces the sign-in screen.
@@ -40,7 +40,7 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="manifest" href="manifest.json">
 
-<title>DogoPOS — Run your business. Grow beyond your shop.</title>
+<title>DogoPOS Kenya | POS, Inventory &amp; Dogo Market</title>
 <meta name="description" content="Manage sales, inventory and customers with DogoPOS, discover Dogo Market, and explore wholesale, business insights, finance and global sourcing for Kenyan businesses.">
 
 <!-- Fonts: Instrument Sans from Google Fonts -->
@@ -115,7 +115,7 @@
 
   [data-theme="dark"] {
     --bg: #102b22;
-    --bg-alt: #123c2e;
+    --bg-alt: var(--dogo-brand-forest);
     --surface: #1b4637;
     --surface-alt: #245340;
     --surface-text: #ffffff;
@@ -5775,7 +5775,7 @@
   @media (max-width: 480px) { #authScreen .nav-btn-signin { padding:0 8px; font-size:14px; } #authScreen .nav-btn-start { padding:0 12px; font-size:14px; } #authScreen .dogo-brand span { font-size:16px !important; } }
 </style>
 <link rel="stylesheet" href="assets/css/ecosystem-home.css">
-</head>
+<link rel="stylesheet" href="assets/css/dogo-ui.css"><script src="assets/js/dogo-ui.js" defer></script><link rel="canonical" href="https://dogopos.co.ke/"><meta property="og:type" content="website"><meta property="og:url" content="https://dogopos.co.ke/"><meta property="og:title" content="DogoPOS Kenya — POS, Inventory &amp; Dogo Market"><meta property="og:image" content="https://dogopos.co.ke/icons/icon-512.png"><meta name="robots" content="index,follow,max-image-preview:large"><script type="application/ld+json" data-dogo-seo>{"@context": "https://schema.org", "@type": "Organization", "@id": "https://dogopos.co.ke/#organization", "name": "DogoPOS", "alternateName": ["DogoPos", "Dogo Market"], "url": "https://dogopos.co.ke", "logo": "https://dogopos.co.ke/icons/icon-512.png", "email": "hottventures5@gmail.com", "telephone": "+254114288034", "contactPoint": [{"@type": "ContactPoint", "telephone": "+254114288034", "contactType": "customer support", "areaServed": "KE", "availableLanguage": ["English", "Swahili"]}, {"@type": "ContactPoint", "telephone": "+254101833843", "contactType": "customer support", "areaServed": "KE", "availableLanguage": ["English", "Swahili"]}], "areaServed": {"@type": "Country", "name": "Kenya"}}</script></head>
 <body>
 
 <div id="installBanner">
@@ -5836,8 +5836,8 @@
           <h1>Run your business.<br><span>Grow beyond<br class="eco-desktop-break"> your shop.</span></h1>
           <p class="eco-intro">Manage sales, stock and customers. Reach new buyers, source wholesale and discover opportunities for growth — in one business ecosystem.</p>
           <div class="eco-actions">
-            <button type="button" class="eco-btn eco-primary" onclick="openAuthModal('signup')">Start with DogoPOS <span aria-hidden="true">→</span></button>
-            <a class="eco-btn eco-outline" href="marketplace.html">Explore Market</a>
+            <a class="eco-btn eco-primary" href="my-dogo.html?path=business">Sell with Dogo <span aria-hidden="true">→</span></a>
+            <a class="eco-btn eco-outline" href="marketplace.html">Shop on Dogo</a>
           </div>
         </div>
         <div class="eco-visual">
@@ -6679,7 +6679,7 @@
   </section>
 
   <!-- Landing Footer -->
-  <footer class="landing-footer">
+  <footer class="landing-footer"><nav aria-label="Kenya business guides"><a href="/pos-system-kenya/">POS in Kenya</a> · <a href="/pos-system-kenya/locations/">Luanda, Western Kenya &amp; towns across Kenya</a> · <a href="/inventory-management-kenya/">Inventory guide</a></nav>
     <div class="landing-footer-inner site-foot">
       <div class="site-foot__brand">
         <img src="icons/icon-192.png" alt="" width="36" height="36" style="height:36px; width:36px; border-radius:11px;">
@@ -11140,7 +11140,7 @@ function applyBusinessTheme() {
   document.getElementById('appTagline').textContent = business.business_type + ' · Dogo POS';
   const footerBiz = document.getElementById('appFooterBiz');
   if (footerBiz) footerBiz.textContent = business.name;
-  document.getElementById('appHeader').style.background = business.theme_color || '#020024';
+  document.getElementById('appHeader').style.background = 'var(--dogo-brand-forest)';
   const logoWrap = document.getElementById('headerLogoWrap');
   logoWrap.innerHTML = business.logo_url
     ? `<img src="${escapeHtml(business.logo_url)}" style="max-height:44px; max-width:130px; display:block; margin:0 auto 4px;">`
@@ -16656,17 +16656,16 @@ async function saveNewProductFromPage() {
   };
   var _sap = window.selectPlanAndSignup;
   window.selectPlanAndSignup = function (plan) {
-    if (typeof setSignupPlan === 'function') setSignupPlan(plan);
-    showAuthTab('signup'); window.siteGo('signin');
+    location.assign('my-dogo.html?path=business');
   };
   var _sat = window.showAuthTab;
   if (typeof _sat === 'function') window.showAuthTab = function (name) {
+    if (name === 'signup') { location.assign('my-dogo.html?join=1'); return; }
     if (name === 'reset' || name === 'verify' || name === 'forgot') setView('signin');
     return _sat.apply(this, arguments);
   };
   window.addEventListener('hashchange', function () { route(true); });
-  /* Landing is light only: keep the clay palette even if a dark theme was saved earlier (not stored). */
-  try { document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}
+  /* Preserve the saved appearance on the classic entry point. */
   route(false);
   if (location.hash === '#signup') showAuthTab('signup');
   if (location.hash === '#forgot') showAuthTab('forgot');

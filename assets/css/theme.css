@@ -936,24 +936,24 @@ body.dogo-sidebar-collapsed { --dogo-sidebar-w: 84px; }
 }
 .dogo-shell-v3 .dogo-header__icon-btn { color: #2c4d4a; width: 42px; height: 42px; border-radius: 14px; background: var(--clay-surface); box-shadow: var(--clay-out-sm); border: 0; }
 .dogo-shell-v3 .dogo-header__icon-btn:active { box-shadow: var(--clay-in); }
-.dogo-shell-v3 .dogo-header__brand, .dogo-market-shell .dogo-header__brand { color: #0f2523; font-weight: 800; }
-.dogo-shell-v3 .dogo-header__logo { background: var(--dogo-lime); color: #003032; border: 0; border-radius: 12px; box-shadow: var(--clay-out-sm); font-weight: 900; }
+.dogo-shell-v3 .dogo-header__brand, .dogo-market-shell .dogo-header__brand { color: var(--dogo-ink); font-weight: 800; }
+.dogo-shell-v3 .dogo-header__logo { background: var(--dogo-lime); color: var(--dogo-brand-forest); border: 0; border-radius: 12px; box-shadow: var(--clay-out-sm); font-weight: 900; }
 .dogo-topbar__crumb { font-size: 14px; color: #6b807d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 .dogo-topbar__crumb a { color: inherit; text-decoration: none; }
-.dogo-topbar__crumb b { color: #0f2523; font-weight: 700; }
+.dogo-topbar__crumb b { color: var(--dogo-ink); font-weight: 700; }
 .dogo-topbar__crumb-sep { margin: 0 8px; opacity: .55; }
 .dogo-topbar__search {
   display: none; align-items: center; gap: 8px; flex: 0 1 300px; margin-left: auto;
   background: var(--clay-bg); border-radius: 16px; padding: 0 14px; height: 42px; color: #6b807d; box-shadow: var(--clay-in);
 }
 .dogo-topbar__search svg { width: 17px; height: 17px; flex: none; }
-.dogo-topbar__search input { border: 0; background: transparent; outline: none; width: 100%; font-size: 14px; color: #0f2523; box-shadow: none; padding: 0; }
+.dogo-topbar__search input { border: 0; background: transparent; outline: none; width: 100%; font-size: 14px; color: var(--dogo-ink); box-shadow: none; padding: 0; }
 .dogo-shell-v3 .dogo-header__actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .dogo-topbar__search + .dogo-header__actions { margin-left: 0; }
 .dogo-topbar__bell { position: relative; width: 42px; height: 42px; border-radius: 14px; display: none; align-items: center; justify-content: center; color: #2c4d4a; background: var(--clay-surface); box-shadow: var(--clay-out-sm); }
 .dogo-topbar__bell svg { width: 19px; height: 19px; }
 .dogo-topbar__bell i { position: absolute; top: 9px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px var(--clay-surface); }
-.dogo-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: #003032; background: linear-gradient(145deg, #e3f8a6, var(--dogo-lime-2)); box-shadow: var(--clay-out-sm); }
+.dogo-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: var(--dogo-brand-forest); background: linear-gradient(145deg, #e3f8a6, var(--dogo-lime-2)); box-shadow: var(--clay-out-sm); }
 .dogo-topbar__user { display: none; align-items: center; gap: 10px; }
 .dogo-topbar__who { display: flex; flex-direction: column; line-height: 1.2; max-width: 150px; }
 .dogo-topbar__who b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -972,7 +972,7 @@ body.dogo-shell-v3.dogo-nav-open .dogo-nav-panel { display: flex; transform: non
 body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 
 .dogo-sidebar__brand { display: flex; align-items: center; gap: 12px; padding: 18px 16px 14px; padding-top: calc(18px + env(safe-area-inset-top, 0px)); color: #fff; }
-.dogo-sidebar__logo { width: 42px; height: 42px; border-radius: 14px; background: linear-gradient(145deg, #e3f8a6, var(--dogo-lime-2)); color: #003032; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 19px; flex: none; box-shadow: 4px 4px 10px rgba(0,0,0,.35), inset 2px 2px 3px rgba(255,255,255,.55); }
+.dogo-sidebar__logo { width: 42px; height: 42px; border-radius: 14px; background: linear-gradient(145deg, #e3f8a6, var(--dogo-lime-2)); color: var(--dogo-brand-forest); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 19px; flex: none; box-shadow: 4px 4px 10px rgba(0,0,0,.35), inset 2px 2px 3px rgba(255,255,255,.55); }
 .dogo-sidebar__brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .dogo-sidebar__brand-text b { font-size: 17px; letter-spacing: -.01em; }
 .dogo-sidebar__brand-text small { color: var(--dogo-side-ink); opacity: .75; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1039,20 +1039,19 @@ body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 .dogo-clay .dogo-tile:nth-child(6n) .dogo-tile__icon { background: #fff4c9; color: #a16207; }
 
 /* buttons */
-.dogo-clay .dogo-btn { border: 0; border-radius: 16px; font-weight: 700; box-shadow: var(--clay-out-sm); background: var(--clay-surface); color: #0f2523; transition: box-shadow .15s, transform .1s; }
+.dogo-clay .dogo-btn { border: 0; border-radius: 16px; font-weight: 700; box-shadow: var(--clay-out-sm); background: var(--clay-surface); color: var(--dogo-ink); transition: box-shadow .15s, transform .1s; }
 .dogo-clay .dogo-btn:active { box-shadow: var(--clay-in); transform: translateY(1px); }
 .dogo-clay .dogo-btn--primary, .dogo-clay .dogo-btn--gold {
-  background: linear-gradient(145deg, #d9f78a, var(--dogo-lime-2)); color: #0a2a1f; font-weight: 800;
-  box-shadow: 6px 6px 14px rgba(120,150,40,.38), -4px -4px 10px rgba(255,255,255,.9), inset 1px 1px 2px rgba(255,255,255,.7);
+  font-weight: 800;
+  box-shadow: var(--clay-out-sm);
 }
-.dogo-clay .dogo-btn--primary:hover, .dogo-clay .dogo-btn--gold:hover { background: linear-gradient(145deg, #e3fb9e, #c3ea4c); color: #0a2a1f; }
-.dogo-clay .dogo-btn--outline, .dogo-clay .dogo-btn--ghost { background: var(--clay-surface); color: #1d3b38; }
+.dogo-clay .dogo-btn--outline, .dogo-clay .dogo-btn--ghost { background: var(--clay-surface); color: var(--dogo-ink); }
 
 /* inputs: pressed-in clay */
 .dogo-clay .dogo-input, .dogo-clay .dogo-select, .dogo-clay .dogo-textarea,
 .dogo-clay input[type=text], .dogo-clay input[type=number], .dogo-clay input[type=search], .dogo-clay input[type=email],
 .dogo-clay input[type=tel], .dogo-clay input[type=password], .dogo-clay input[type=date], .dogo-clay select, .dogo-clay textarea {
-  background: var(--clay-bg); border: 0; border-radius: 16px; box-shadow: var(--clay-in); color: #0f2523;
+  background: var(--clay-bg); border: 0; border-radius: 16px; box-shadow: var(--clay-in); color: var(--dogo-ink);
 }
 .dogo-clay .dogo-input:focus, .dogo-clay .dogo-select:focus, .dogo-clay .dogo-textarea:focus {
   box-shadow: var(--clay-in), 0 0 0 3px rgba(201,241,90,.7);
@@ -1129,7 +1128,7 @@ body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 .pos-cats { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: none; }
 .pos-cats::-webkit-scrollbar { display: none; }
 .pos-cat { flex: none; border: 0; cursor: pointer; padding: 9px 16px; border-radius: 999px; font-weight: 700; font-size: 13px; color: #35504d; background: var(--clay-surface); box-shadow: var(--clay-out-sm); }
-.pos-cat.is-on { background: linear-gradient(145deg, #d9f78a, var(--dogo-lime-2)); color: #0a2a1f; box-shadow: var(--clay-in), 0 0 0 0 transparent; }
+.pos-cat.is-on { background: linear-gradient(145deg, #d9f78a, var(--dogo-lime-2)); color: var(--dogo-brand-forest-dark); box-shadow: var(--clay-in), 0 0 0 0 transparent; }
 @media (max-width: 899px) { .pos-scan-label, #prodCountBadge { display: none; } #scanBtn { width: 46px; padding: 0; justify-content: center; } }
 .dogo-clay .dogo-pos__cart > .dogo-card__header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pos-co-head { display: flex; align-items: center; gap: 12px; }
@@ -1146,9 +1145,9 @@ body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 .pos-pay-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; margin-top: 6px; }
 .pos-pay { border: 0; cursor: pointer; padding: 12px 8px; border-radius: 18px; background: var(--clay-surface); box-shadow: var(--clay-out-sm); display: flex; flex-direction: column; align-items: center; gap: 2px; color: #35504d; }
 .pos-pay b { font-size: 13.5px; } .pos-pay small { font-size: 10.5px; color: #8aa09d; text-align: center; line-height: 1.2; }
-.pos-pay.is-on { box-shadow: var(--clay-in), 0 0 0 2px var(--dogo-lime-2); background: #f3fbd8; color: #0a2a1f; }
+.pos-pay.is-on { box-shadow: var(--clay-in), 0 0 0 2px var(--dogo-lime-2); background: #f3fbd8; color: var(--dogo-brand-forest-dark); }
 .pos-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; margin-top: 8px; }
-.pos-quick button { border: 0; cursor: pointer; padding: 10px 6px; border-radius: 14px; font-weight: 700; font-size: 12.5px; background: var(--clay-surface); box-shadow: var(--clay-out-sm); color: #1d3b38; }
+.pos-quick button { border: 0; cursor: pointer; padding: 10px 6px; border-radius: 14px; font-weight: 700; font-size: 12.5px; background: var(--clay-surface); box-shadow: var(--clay-out-sm); color: var(--dogo-ink); }
 .pos-change { margin-top: 10px; padding: 10px 14px; border-radius: 14px; font-weight: 800; font-size: 14px; }
 .pos-change.ok { background: #e3f8e9; color: #15803d; } .pos-change.short { background: #fff1d6; color: #b45309; }
 .dogo-clay .dogo-total-row { border-top: 0 !important; }
@@ -1162,8 +1161,7 @@ body.dogo-nav-open .dogo-sidebar__backdrop { display: block; }
 .dogo-sidebar__logo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .dogo-sidebar__logo { overflow: hidden; background: #fff; }
 body.dogo-shell-v3, body.dogo-market-shell { --dogo-lime-hi: var(--dogo-brand-lime-hover); }
-.dogo-clay .dogo-btn--primary, .dogo-clay .dogo-btn--gold { background: var(--dogo-lime); border-radius: var(--dogo-radius-pill); }
-.dogo-clay .dogo-btn--primary:hover, .dogo-clay .dogo-btn--gold:hover { background: var(--dogo-lime-hi); }
+.dogo-clay .dogo-btn--primary, .dogo-clay .dogo-btn--gold { border-radius: var(--dogo-radius-pill); }
 .dogo-shell-v3 .dogo-avatar, .dogo-sidebar__logo { background-clip: padding-box; }
 .dogo-shell-v3 .dogo-avatar { background: linear-gradient(145deg, var(--dogo-lime-hi), var(--dogo-lime-2)); }
 .dogo-shell-v3 .dogo-nav-item.is-active { color: var(--dogo-lime); }
@@ -1171,7 +1169,7 @@ body.dogo-shell-v3, body.dogo-market-shell { --dogo-lime-hi: var(--dogo-brand-li
 .dogo-switch { margin: 0 12px 6px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.06); box-shadow: inset 2px 2px 6px rgba(0,0,0,.25), inset -2px -2px 6px rgba(255,255,255,.04); }
 .dogo-switch.is-testing { background: rgba(251,191,36,.14); }
 .dogo-switch label { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dogo-side-ink); opacity: .75; margin-bottom: 5px; }
-.dogo-switch select { width: 100%; border: 0; border-radius: 12px; padding: 9px 10px; font-weight: 700; font-size: 13px; color: #0f2523; background: #f1f6f4; }
+.dogo-switch select { width: 100%; border: 0; border-radius: 12px; padding: 9px 10px; font-weight: 700; font-size: 13px; color: var(--dogo-ink); background: #f1f6f4; }
 .dogo-switch button { margin-top: 8px; width: 100%; border: 0; border-radius: 12px; padding: 8px; font-weight: 800; font-size: 12.5px; cursor: pointer; color: #1a1300; background: #fbbf24; }
 body.dogo-sidebar-collapsed .dogo-switch { display: none; }
 
@@ -1182,7 +1180,7 @@ body.dogo-sidebar-collapsed .dogo-switch { display: none; }
 /* profile photo inside the round avatar (initials stay underneath as the fallback) */
 .dogo-avatar{position:relative;overflow:hidden}
 .dogo-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
-.dogo-pfp{width:104px;height:104px;border-radius:50%;margin:0 auto 12px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#003032;background:linear-gradient(145deg,var(--dogo-lime-hi),var(--dogo-lime-2));box-shadow:var(--clay-out)}
+.dogo-pfp{width:104px;height:104px;border-radius:50%;margin:0 auto 12px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:var(--dogo-brand-forest);background:linear-gradient(145deg,var(--dogo-lime-hi),var(--dogo-lime-2));box-shadow:var(--clay-out)}
 .dogo-pfp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Dogo logo tiles: clay glass at 45% transparency */
@@ -1215,7 +1213,7 @@ body.dogo-shell-v3, body.dogo-market-shell {
   }
 }
 /* text that sat on the old neon/gold fills stays dark so it is readable on lime */
-.dogo-shell-v3 .dogo-btn--primary, .dogo-shell-v3 .dogo-btn--gold { color: #0a2a1f; }
+.dogo-shell-v3 .dogo-btn--primary, .dogo-shell-v3 .dogo-btn--gold { color: var(--dogo-brand-forest-dark); }
 
 /* Notifications panel (bell) */
 .dogo-topbar__bell { border: 0; cursor: pointer; }
@@ -1251,8 +1249,79 @@ body.dogo-shell-v3, body.dogo-market-shell {
 .pos-dialog::backdrop { background: rgba(0,0,0,.45); }
 .pos-cartbar { display: none; }
 @media (max-width: 979px) {
-  .pos-cartbar { display: block; position: fixed; left: 12px; right: 84px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 40; min-height: 52px; border: 0; border-radius: 14px; background: var(--dogo-side-bg, #123c2e); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+  .pos-cartbar { display: block; position: fixed; left: 12px; right: 84px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 40; min-height: 52px; border: 0; border-radius: 14px; background: var(--dogo-side-bg, var(--dogo-brand-forest)); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
   .pos-cartbar[hidden], .pos-cartbar.is-away { display: none; }
 }
 
 .dogo-qty .measured-qty, .dogo-clay .dogo-qty .measured-qty { width: auto; min-height: 44px; height:auto; padding: 4px 10px; border-radius: 8px; }
+
+/* Unified Dogo workspaces: consistent accents, moderate clay depth and mobile
+   primary navigation. Text/selection state is visible without shadows. */
+:is(.dogo-shell-v3,.dogo-market-shell,.dogo-account-shell) {
+  --dogo-side-bg:var(--dogo-brand-forest);
+  --dogo-side-bg-2:var(--dogo-brand-forest-dark);
+  --dogo-side-active-bg:var(--dogo-brand-forest-hover);
+  --dogo-side-ink:#f3f6f4;
+  --dogo-lime:var(--dogo-brand-lime);
+  --dogo-lime-2:var(--dogo-brand-lime);
+  --dogo-lime-hi:var(--dogo-brand-lime-hover);
+  --clay-bg:var(--dogo-brand-cream);
+  --clay-surface:var(--dogo-brand-surface);
+  --clay-out:0 5px 16px rgba(24,40,32,.10),inset 0 1px 0 rgba(255,255,255,.9);
+  --clay-out-sm:0 2px 7px rgba(24,40,32,.13),inset 0 1px 0 rgba(255,255,255,.85);
+  --clay-in:inset 0 2px 5px rgba(24,40,32,.12);
+}
+.dogo-clay :is(.dogo-card,.dogo-stat-card,.dogo-tile){border:1px solid var(--dogo-border);border-radius:var(--dogo-radius)}
+.dogo-clay :is(.dogo-input,.dogo-select,.dogo-textarea){border:1px solid var(--dogo-border);color:var(--dogo-ink)}
+.dogo-clay :is(.dogo-btn,.dogo-select,.dogo-input){min-height:44px}
+.dogo-clay :is(.dogo-btn--primary,.dogo-btn--gold,.pos-cat.is-on,.pos-pay.is-on){background:var(--dogo-brand-lime);color:#101923}
+.dogo-clay :is(.dogo-btn--primary,.dogo-btn--gold):hover{background:var(--dogo-brand-lime-hover);color:#101923}
+.dogo-clay :is(.dogo-btn--outline,.dogo-btn--ghost){color:var(--dogo-brand-forest);border:1px solid var(--dogo-border)}
+.dogo-workspace-link {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1px solid var(--dogo-border);border-radius:var(--dogo-radius);font-size:13px;font-weight:800;color:var(--dogo-ink);white-space:nowrap}
+.dogo-workspace-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 12px 8px;padding:6px;background:rgba(255,255,255,.09);border-radius:14px;font-size:12px}
+.dogo-workspace-switch :is(a,span){display:flex;min-height:44px;justify-content:center;align-items:center;color:white;border-radius:10px;font-weight:700;text-decoration:none}
+.dogo-workspace-switch span[aria-current]{background:var(--dogo-lime);color:#101923}
+.dogo-workspace-switch a:last-child{grid-column:1/-1}
+body.dogo-sidebar-collapsed .dogo-workspace-switch{display:none}
+.dogo-product-label{display:inline-block;font-size:12px;font-weight:750;color:var(--dogo-brand-muted)}
+.dogo-appearance-label{display:inline-flex;align-items:center;gap:10px;margin:10px 0;font-size:13px;font-weight:700;color:var(--dogo-ink)}
+.dogo-appearance-label .dogo-appearance-select{width:auto;min-width:120px;margin:0}
+.dogo-mobile-primary{display:none}
+@media(max-width:899px){
+  .dogo-mobile-primary{position:fixed;display:flex;align-items:stretch;justify-content:space-around;bottom:0;inset-inline:0;z-index:36;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:var(--clay-surface);border-top:1px solid var(--dogo-border);box-shadow:0 -3px 12px rgba(24,40,32,.08)}
+  .dogo-mobile-primary :is(a,button){display:flex;flex:1;min-width:0;min-height:52px;align-items:center;justify-content:center;flex-direction:column;gap:2px;border:0;background:transparent;color:var(--dogo-ink);border-radius:12px;text-decoration:none;font:700 11px var(--dogo-font)}
+  .dogo-mobile-primary [aria-current=page]{background:var(--dogo-brand-tint);color:var(--dogo-ink)}
+  .dogo-mobile-primary svg{width:21px;height:21px;display:block}
+  .dogo-shell-v3 .dogo-page{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+  .dogo-shell-v3 .pos-cartbar{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .dogo-shell-v3.dogo-nav-open .dogo-mobile-primary{visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){.dogo-clay *{scroll-behavior:auto!important}.dogo-clay :is(button,a,.dogo-card){transition:none!important}}
+.dogo-seller-actions{margin-bottom:16px}
+.dogo-new-sale{margin:0 16px 12px;justify-content:center}
+/* Card presentation retains semantic table markup and headers for assistive technology. */
+@media(max-width:599px){
+ .dogo-table-wrap:has(.dogo-table[data-mobile-cards]){overflow:visible}
+ .dogo-table[data-mobile-cards],.dogo-table[data-mobile-cards] tbody{display:block;width:100%}
+ .dogo-table[data-mobile-cards] thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .dogo-table[data-mobile-cards] tr{display:grid;gap:8px;margin:12px 0;padding:14px;border:1px solid var(--dogo-border);border-radius:var(--dogo-radius);background:var(--clay-surface);box-shadow:var(--clay-out-sm)}
+ .dogo-table[data-mobile-cards] td{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px;border:0;overflow-wrap:anywhere;min-width:0}
+ .dogo-table[data-mobile-cards] td::before{content:attr(data-label);font-weight:700}
+}
+@media(prefers-reduced-motion:no-preference){
+ .dogo-page{animation:dogo-enter .16s ease-out}
+ @keyframes dogo-enter{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+.dogo-seller-main{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.dogo-seller-main a{flex:1;min-width:130px;text-align:center;justify-content:center}
+.dogo-seller-actions h2{font-size:17px;margin:16px 0 8px}
+.dogo-seller-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
+.dogo-seller-links a{display:flex;flex-direction:column;gap:4px;min-height:84px;justify-content:center;padding:12px;border:1px solid var(--dogo-border);border-radius:14px;color:var(--dogo-ink);background:var(--clay-surface);box-shadow:var(--clay-out-sm);text-decoration:none}
+.dogo-seller-links a span{font-size:12px;color:var(--dogo-text-muted)}
+@media(max-width:899px){
+ body.dogo-shell-v3 #dgh-fab{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+ body.dogo-shell-v3 #dgh{bottom:calc(136px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 154px)}
+}

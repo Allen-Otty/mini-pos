@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="assets/js/dogo-theme.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/theme.css">
-</head>
+<link rel="stylesheet" href="assets/css/dogo-ui.css"><script src="assets/js/dogo-ui.js" defer></script></head>
 <body>
   <div id="dogoHeaderRoot"></div>
   <div id="dogoNavRoot"></div>
@@ -251,6 +251,7 @@
     // has been run. Probe once so saving works either way (without it, the scanned barcode is used as the SKU).
     const OFF = window.DogoData.Offline, uid = profile && profile.id;
     const $ = id => document.getElementById(id);
+    $('q').value=String(OFF.cacheGet('catalog_filter',uid)||'').slice(0,100);
     let hasWholesaleCol = false;
     sb.from('products').select('wholesale_price').eq('business_id',businessId).limit(1).then(r => {
       hasWholesaleCol=!r.error; $('wholesaleWrap').hidden=!hasWholesaleCol;
@@ -440,7 +441,7 @@
       b.classList.toggle('is-active', b.dataset.v === view);
       b.onclick = () => { view = b.dataset.v; page = 1; document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('is-active', x === b)); draw(); };
     });
-    $('q').oninput = () => { page = 1; draw(); };
+    $('q').oninput = () => { OFF.cacheSet('catalog_filter',uid,$('q').value.slice(0,100));page = 1; draw(); };
     $('prev').onclick = () => { page--; draw(); }; $('next').onclick = () => { page++; draw(); };
     $('csvBtn').onclick = () => downloadCSV('products.csv', [['Code','Name','Category','Price','Buying price','VAT','Stock','Reorder']].concat(filtered().map(p => [p.code, p.name, p.category, p.price, p.cost, p.vat_rate, p.stock, p.reorder_level])));
 

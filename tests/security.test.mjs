@@ -16,6 +16,11 @@ test('Express serves public pages and rejects private paths',async t=>{
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/healthz')).ok){ready=true;break;}}catch{} await new Promise(r=>setTimeout(r,100));}
  assert.ok(ready,'server started');
  for(const p of ['/','/sell.html','/admin','/legacy','/payment-complete.html']) assert.equal((await fetch(origin+p)).status,200,p);
+ assert.match(await (await fetch(origin+'/')).text(),/<title>DogoPOS Kenya/);
+ for(const p of ['/pos-system-kenya/','/inventory-management-kenya/','/restaurant-pos-kenya/','/pos-system-kenya/locations/']){
+  const response=await fetch(origin+p);assert.equal(response.status,200,p);assert.match(await response.text(),new RegExp('rel="canonical" href="https://dogopos\\.co\\.ke'+p+'"'));
+  assert.equal((await fetch(origin+p.slice(0,-1),{redirect:'manual'})).status,301,p+' canonical redirect');
+ }
  for(const p of ['/server.js','/payments/store.js','/supabase/migrations/20261011_unique_receipt_numbers.sql','/.env','/package.json','/scan-invoice.js','/api/unknown']) assert.ok([403,404].includes((await fetch(origin+p)).status),p);
  assert.equal((await fetch(origin+'/healthz')).headers.get('x-content-type-options'),'nosniff');
  assert.equal((await fetch(origin+'/api/payments/gateways')).status,403);

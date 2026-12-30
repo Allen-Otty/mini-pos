@@ -41,6 +41,19 @@ test('category discovery, quick ordering, recent items, and saved listings use c
  get('collection-close').onclick();
  published=[tea];get('saved-toggle').onclick();await flush();assert.equal(get('collection-items').children.length,0);assert.match(get('collection-status').textContent,/no longer discoverable/);
 });
+test('restored cart revalidates current prices and keeps uncertain checkout locked',async()=>{
+ const {get,storage,env}=harness();
+ const token='a'.repeat(64),product={product_id:'1',slug:'alpha',store_name:'Alpha',town:'Nairobi',name:'Soap',category:'Cleaning',price:155,unit:'bottle',whatsapp:'254712345678'};
+ storage.set('dogo_marketplace_cart_v1:test',JSON.stringify({items:[{id:'1',slug:'alpha',name:'Soap',qty:2}],pending:[['alpha',token]]}));
+ const calls=[];env.fetch=async(url,options)=>{calls.push(url);return {ok:true,json:async()=>url.endsWith('stores')?[]:url.endsWith('dogo_sponsored_products')?[]:[product]};};
+ run('marketplace.js',env);await flush();await flush();
+ assert.match(get('cart-total').textContent,/310.00/);
+ assert.equal(get('cart-toggle').textContent,'Cart (2)');
+ assert.equal(get('checkout').disabled,true);
+ assert.equal(get('recover-order').hidden,false);
+ assert.ok(calls.every(url=>!url.endsWith('/orders')),'restoration must not create orders');
+ assert.deepEqual(JSON.parse(storage.get('dogo_marketplace_cart_v1:test')).pending,[['alpha',token]]);
+});
 test('tracking uses server event dates and totals, never marks sandbox payment as real, and resets a changed code',async()=>{
  const {get,env}=harness();const code='a'.repeat(64),other='b'.repeat(64);
  const order={id:'order-reference',store_name:'Alpha',status:'test_paid',items:[{name:'Soap',quantity:2,unit_price:120}],subtotal:240,delivery_fee:0,total:240,fulfillment:'pickup',receipt:'sandbox-receipt',updated_at:'2026-12-20T05:00:00Z',events:[{status:'received',at:'2026-12-20T04:00:00Z'},{status:'test_paid',at:'2026-12-20T05:00:00Z'}]};

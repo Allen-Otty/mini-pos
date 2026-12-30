@@ -2,7 +2,7 @@ name: Isolated application regression
 on:
   pull_request:
   push:
-    branches: [main, feature/dogo-experience-2-completion]
+    branches: [main, feature/dogo-experience-2-completion, feature/dogo-experience-2-unified-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,3 +21,6 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser/register-responsive.mjs
+      - run: node tests/browser/unified-ui.mjs
+      - run: node tests/browser/theme-modules.mjs
+      - run: node tests/browser/commerce-workflows.mjs

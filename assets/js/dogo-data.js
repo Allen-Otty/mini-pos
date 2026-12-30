@@ -4,7 +4,12 @@
   const SUPABASE_URL = 'https://uzwomzkzqrpiumtnniik.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D';
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true }
+    auth: { persistSession: true, autoRefreshToken: true },
+    global: { fetch: (url, options={}) => {
+      const timeout=typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(20000):null;
+      const signal=timeout?(options.signal&&AbortSignal.any?AbortSignal.any([options.signal,timeout]):options.signal||timeout):options.signal;
+      return fetch(url,{...options,...(signal?{signal}:{})});
+    } }
   });
 
   const kes = n => 'KES ' + Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -21,7 +26,7 @@
   // Give a network call at most `ms` before treating it as "no connection" (a weak signal can hang for a minute).
   // The rejection looks like a network error, so every existing offline fallback catches it.
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('network timeout'), { status: 0 })), ms))]);
-  const isNetworkErr = e => !!e && !e.code && (!e.status || e.status === 0 || /fetch|network|load failed/i.test(String(e.message || e)));
+  const isNetworkErr = e => !!e && !e.code && (e.status === 0 || e.name==='TimeoutError' || /failed to fetch|network error|network timeout|load failed|fetch failed/i.test(String(e.message || e)));
 
   /* Bulk offers: breaks = [{ qty: 3, price: 10 }] means "3 for 10". Returns the cheapest total for buying exactly
      `qty` pieces at `unit` each, mixing offers and single pieces (4 pieces at 4 each, 3 for 10 -> 14). */
@@ -85,6 +90,8 @@
           const r = await withTimeout(sb.functions.invoke('platform-switch-business', { body: { action: 'list' } }), 2500);
           if (r && r.data && !r.error && Array.isArray(r.data.businesses)) {
             platform = { ownId: profile.business_id, activeId: r.data.active_business_id || profile.business_id, businesses: r.data.businesses };
+            const owner = await withTimeout(sb.rpc('dogo_is_primary_owner'), 2500);
+            platform.isPrimaryOwner = !owner.error && owner.data === true;
             lsSet(paKey, { pa: true, t: Date.now() });
             if (platform.activeId !== profile.business_id) { bizId = platform.activeId; prof = Object.assign({}, profile, { business_id: bizId }); }
           } else lsSet(paKey, { pa: false, t: Date.now() });

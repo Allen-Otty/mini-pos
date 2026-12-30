@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="assets/js/dogo-theme.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -100,7 +100,7 @@
       margin: 16px 0 8px;
     }
   </style>
-</head>
+<link rel="stylesheet" href="assets/css/dogo-ui.css"><script src="assets/js/dogo-ui.js" defer></script></head>
 <body>
   <div id="dogoHeaderRoot"></div>
   <div id="dogoNavRoot"></div>
@@ -400,6 +400,8 @@
     const startMonthStr = todayStr.slice(0, 7) + '-01';
     $('dateFrom').value = startMonthStr;
     $('dateTo').value = todayStr;
+    const reportViewKey='dogo_report_view:'+ctx.businessId+':'+ctx.profile.id;
+    try{const saved=JSON.parse(sessionStorage.getItem(reportViewKey)||'null');if(saved&&/^\d{4}-\d{2}-\d{2}$/.test(saved.from)&&/^\d{4}-\d{2}-\d{2}$/.test(saved.to)&&saved.from<=saved.to){$('dateFrom').value=saved.from;$('dateTo').value=saved.to;}}catch{}
 
     // Report Hub navigation
     document.querySelectorAll('[data-rpt]').forEach(card => {
@@ -502,6 +504,7 @@
     function renderActiveReport() {
       const from = $('dateFrom').value;
       const to = $('dateTo').value;
+      try{sessionStorage.setItem(reportViewKey,JSON.stringify({from,to}));}catch{}
 
       // Filtered sales in range
       const inRangeSales = sales.filter(s => {

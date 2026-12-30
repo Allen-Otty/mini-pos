@@ -50,7 +50,9 @@ test('buyer registration passes only credentials and retains the selected path',
    getSession:async()=>({data:{session:null}}),
    signUp:async input=>{request=input;return {data:{session:null}}}
  }});
- assert.equal(get('paths').children.length,7);
+ assert.equal(get('roleBuyer').checked,true);
+ assert.equal(get('roleSeller').checked,false);
+ assert.equal(get('partnerLinks').children.length,5);
  get('email').value='test@example.test';
  get('password').value='isolated-test-password';
  await get('login').onsubmit({preventDefault(){}});
@@ -71,7 +73,7 @@ test('partner interest uses the signed-in identity without a role or approval fi
  await get('application').onsubmit({preventDefault(){},target:{querySelector:()=>({})}});
  assert.deepEqual(Object.keys(insert).sort(),['organization','pathway','region']);
  assert.equal(insert.pathway,'delivery');
- assert.equal(location.target,'my-dogo.html');
+ assert.equal(location.target,'my-dogo.html?account=1');
 });
 
 test('a buyer creates a tenant without supplying an ID, role, email or plan',async()=>{
@@ -108,5 +110,29 @@ test('partner drafts resume for their owner and save without submitting',async()
  await get('saveDraft').onclick();
  assert.equal(saved.region,'Kisumu');
  assert.equal(saved.pathway,'finance');
- assert.equal(location.target,'my-dogo.html');
+ assert.equal(location.target,'my-dogo.html?account=1');
+});
+
+
+test('signup has only buyer and seller; seller confirmation opens business setup',async()=>{
+ let request;
+ const {get}=await render('?join=1',{auth:{getSession:async()=>({data:{session:null}}),signUp:async input=>{request=input;return {data:{session:null}}}}});
+ get('roleSeller').checked=true;get('roleBuyer').checked=false;
+ get('email').value='seller@example.test';get('password').value='isolated-test-password';
+ await get('login').onsubmit({preventDefault(){}});
+ assert.equal(request.options.emailRedirectTo,'https://example.test/my-dogo.html?path=business');
+ const html=fs.readFileSync(new URL('../my-dogo.html',import.meta.url),'utf8');
+ assert.equal((html.match(/name="signupRole"/g)||[]).length,2);
+ assert.doesNotMatch(html,/Add a workspace|See all seven options|id="choices"/);
+});
+test('signed-in buyers land on marketplace and sellers land on POS without chooser',async()=>{
+ const auth={getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'user',email_confirmed_at:'date'}}}),onAuthStateChange(){}};
+ for(const [membership,want] of [[null,'marketplace.html'],[{active:true},'dashboard.html'],[{active:false},'marketplace.html']]){
+  const sb={auth,from:table=>{assert.equal(table,'profiles');return {select:()=>({eq:()=>({maybeSingle:async()=>({data:membership})})})}}};
+  for(const query of ['', '?join=1'])assert.equal((await render(query,sb)).location.target,want);
+ }
+ // Existing merchant can shop with the same Dogo ID; no tenant lookup on buyer return path.
+ const sb={auth,from:()=>{throw Error('Unexpected membership lookup');}};
+ assert.equal((await render('?path=buyer',sb)).location.target,'marketplace.html');
+ assert.equal((await render('?next=orders',sb)).location.target,'marketplace-order.html');
 });

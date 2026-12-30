@@ -1,0 +1,21 @@
+/* Shared final component layer, including the retained classic and owner UI. */
+:root{--dogo-control-radius:12px;--dogo-space:8px;--dogo-elevation:0 4px 14px #10251b12,inset 0 1px 0 #ffffffb3}
+button,input,select,textarea{font:inherit}
+button,input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select{min-height:44px}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--dogo-brand-forest-hover);outline-offset:3px}
+button:disabled{cursor:not-allowed}
+input[type=checkbox],input[type=radio]{min-width:20px;min-height:20px;accent-color:var(--dogo-brand-forest)}
+dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto;border:1px solid var(--dogo-brand-border);border-radius:20px;background:var(--dogo-brand-surface);color:var(--dogo-brand-forest);box-shadow:var(--dogo-elevation)}
+dialog::backdrop{background:#10192366}
+.dogo-skeleton{min-height:130px;border-radius:18px;background:linear-gradient(100deg,var(--dogo-brand-tint),var(--dogo-brand-surface),var(--dogo-brand-tint));background-size:200% 100%;animation:dogo-loading 1.3s ease-in-out infinite}
+@keyframes dogo-loading{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(max-width:599px){.dogo-page,.dogo-card{min-width:0}.dogo-btn-row{flex-wrap:wrap}img{max-width:100%}}
+.dogo-buyer-primary{display:none}
+@media(max-width:899px){
+ .dogo-buyer-primary{position:fixed;display:flex;bottom:0;inset-inline:0;z-index:36;gap:4px;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--dogo-brand-surface);border-top:1px solid var(--dogo-brand-border)}
+ .dogo-buyer-primary a{display:flex;align-items:center;justify-content:center;flex:1;min-height:48px;border-radius:12px;text-decoration:none;color:var(--dogo-brand-forest);font-size:12px;font-weight:700}
+ .dogo-buyer-primary [aria-current=page]{background:var(--dogo-brand-tint)}
+ body:has(.dogo-buyer-primary){padding-bottom:80px}
+}

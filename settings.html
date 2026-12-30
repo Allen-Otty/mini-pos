@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="assets/js/dogo-theme.js"></script>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
@@ -126,7 +126,7 @@
       transform: scale(1.08);
     }
   </style>
-</head>
+<link rel="stylesheet" href="assets/css/dogo-ui.css"><script src="assets/js/dogo-ui.js" defer></script></head>
 <body>
   <div id="dogoHeaderRoot"></div>
   <div id="dogoNavRoot"></div>
@@ -547,7 +547,7 @@
     <div class="settings-tab-pane" id="tab-appearance">
       <section class="dogo-card" style="max-width:820px;">
         <div class="dogo-card__title" style="margin-bottom:6px;">Colour theme</div>
-        <p class="dogo-muted" style="font-size:13px;margin:0 0 14px;">Pick the colours for the menu, buttons and highlights of this business. It applies on every screen and every device signed in to it.</p>
+        <p class="dogo-muted" style="font-size:13px;margin:0 0 14px;">Pick the colours for the menu, buttons and highlights of this business. Your business screens use the saved theme; the same palette is remembered on this device when shopping.</p>
         <div id="themePresets" style="display:flex;gap:10px;flex-wrap:wrap;"></div>
         <p class="dogo-muted" id="themeMsg" style="font-size:12.5px;margin-top:12px;"></p>
       </section>
@@ -699,8 +699,9 @@
       wrap.onclick = async e => {
         const btn = e.target.closest('[data-k]'); if (!btn) return;
         const k = btn.dataset.k;
-        window.DogoShell.applyTheme(k); b.theme_color = k; draw();
+        const previous=cur(); window.DogoShell.applyTheme(k); b.theme_color = k; draw();
         const { error } = await sb.from('businesses').update({ theme_color: k }).eq('id', ctx.businessId);
+        if(error){b.theme_color=previous;window.DogoShell.applyTheme(previous);draw();}else window.DogoShell.applyTheme(k,true);
         $('themeMsg').textContent = error ? 'Could not save the colour: ' + error.message : T[k].name + ' theme saved.';
       };
       draw();

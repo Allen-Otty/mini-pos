@@ -9,19 +9,25 @@ const { menuFor } = env.window.DogoShell;
 const links = tree => tree.flatMap(n => n.children || [n]).map(n => n.href);
 const types = ['Retail Shop', 'Pharmacy', 'Hotel / Restaurant', 'Kiosk', 'Wholesale', 'Supermarket', 'Agrovet', 'Boutique', 'Hardware', 'Wines', 'SME'];
 
-test('no business type gets more than eight workspaces, and every link exists', () => {
+test('no business type gets more than seven workspaces, and every link exists', () => {
   for (const type of types) {
     const tree = menuFor(type, false, { platform: true, admin: true });
-    assert.ok(tree.length <= 8, type + ' has ' + tree.length);
-    for (const href of links(tree)) assert.ok(fs.existsSync(new URL('../' + href.split('#')[0], import.meta.url)), href);
+    assert.ok(tree.length <= 7, type + ' has ' + tree.length);
+    for (const href of links(tree)) assert.ok(fs.existsSync(new URL('../' + href.split(/[?#]/)[0], import.meta.url)), href);
     assert.equal(new Set(links(tree)).size, links(tree).length, 'duplicate link for ' + type);
   }
 });
 test('owners keep every capability that had a menu entry before consolidation', () => {
   const all = new Set(types.flatMap(t => links(menuFor(t, false, { platform: true, admin: true }))));
-  for (const page of ['dashboard', 'reports', 'sell', 'orders', 'kitchen', 'tables', 'bills', 'catalog', 'inventory', 'customers', 'expenses', 'fixedassets', 'loans', 'equity', 'team', 'marketplace-admin', 'marketplace-orders', 'operations', 'b2b', 'b2b-orders', 'b2b-sell', 'b2b-intelligence', 'b2b-finance', 'b2b-global', 'my-dogo'])
+  for (const page of ['dashboard', 'reports', 'sell', 'orders', 'kitchen', 'tables', 'bills', 'catalog', 'inventory', 'customers', 'expenses', 'fixedassets', 'loans', 'equity', 'team', 'marketplace-admin', 'marketplace-orders', 'operations', 'b2b', 'b2b-orders', 'b2b-sell', 'b2b-intelligence', 'b2b-finance', 'b2b-global'])
     assert.ok(all.has(page + '.html'), page);
-  for (const href of ['purchases.html#orders', 'purchases.html#receipts', 'purchases.html#payments', 'purchases.html#suppliers', 'invoices.html#quote', 'settings.html#tab-etims', 'admin/index.html']) assert.ok(all.has(href), href);
+  assert.ok(all.has('my-dogo.html?account=1'));
+  for (const href of ['purchases.html#orders', 'purchases.html#receipts', 'purchases.html#payments', 'purchases.html#suppliers', 'invoices.html#quote', 'settings.html#tab-etims']) assert.ok(all.has(href), href);
+});
+test('platform administration is outside the merchant sections',()=>{
+ const tree=menuFor('Retail Shop',false,{admin:true,platform:true});
+ assert.deepEqual(Array.from(tree,n=>n.label),['Overview','Sales','Inventory','My Store','Customers','Finance','Settings']);
+ assert.ok(!links(tree).includes('admin/index.html'));
 });
 test('staff see no admin, store, settings or console links', () => {
   const tree = menuFor('Retail Shop', false, { admin: false });

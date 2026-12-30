@@ -94,9 +94,21 @@ app.get('/legacy', (req, res) => {
   res.sendFile(path.join(publicDir, 'index.html'));
 });
 
-// Primary root route: serve dashboard.html (the permanent new look)
+// Public, crawlable home. Merchant deep links retain their existing auth gates.
 app.get('/', (req, res) => {
-  res.sendFile(path.join(publicDir, 'dashboard.html'));
+  res.sendFile(path.join(publicDir, 'index.html'));
+});
+
+const publicGuides = {
+  '/pos-system-kenya/': 'pos-system-kenya/index.html',
+  '/inventory-management-kenya/': 'inventory-management-kenya/index.html',
+  '/restaurant-pos-kenya/': 'restaurant-pos-kenya/index.html',
+  '/pos-system-kenya/locations/': 'pos-system-kenya/locations/index.html'
+};
+app.use((req,res,next)=>{
+  if(!req.path.endsWith('/')&&Object.hasOwn(publicGuides,req.path+'/'))return res.redirect(301,req.path+'/');
+  if(Object.hasOwn(publicGuides,req.path))return res.sendFile(path.join(publicDir,publicGuides[req.path]));
+  next();
 });
 
 // Application fallback for other web routes: serve existing static files or dashboard.html

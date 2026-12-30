@@ -38,3 +38,6 @@ jobs:
             supabase/migrations/20261227040000_register_recovery.sql tests/sql/register-release.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$file"
           done
+          for file in tests/sql/register-marketplace-fixture.sql supabase/marketplace-location-stock.sql tests/sql/register-marketplace-stock.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done

@@ -19,7 +19,7 @@ Deno.serve(async(req)=>{
   const svc=createClient(url,service);
   const body=await req.json();
   const [platform,profile]=await Promise.all([
-    svc.from("platform_admins").select("user_id").eq("user_id",uid).maybeSingle(),
+    svc.from("platform_admins").select("user_id,is_primary_owner").eq("user_id",uid).maybeSingle(),
     svc.from("profiles").select("business_id,role,active").eq("id",uid).maybeSingle()
   ]);
   if(platform.error||profile.error)return json({error:"Access verification unavailable"},503);

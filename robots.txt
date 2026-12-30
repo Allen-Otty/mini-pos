@@ -20,4 +20,9 @@ Disallow: /fixedassets.html
 Disallow: /payment-complete.html
 Disallow: /api/
 Disallow: /auth/
+Disallow: /my-dogo.html
+Disallow: /marketplace-admin.html
+Disallow: /marketplace-orders.html
+Disallow: /marketplace-order.html
+Disallow: /operations.html
 Sitemap: https://dogopos.co.ke/sitemap.xml
