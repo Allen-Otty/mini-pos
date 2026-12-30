@@ -1,6 +1,8 @@
 /* Shared progressive enhancements; commerce authorization stays on the server. */
 (function(){
  'use strict';
+ // A former owner-console cache included credentials. Never retain it between users.
+ try { localStorage.removeItem('dogo_platform_settings'); } catch (_) {}
  function cards(){
   for(const table of document.querySelectorAll('table.dogo-table')){
    const labels=[...table.querySelectorAll('thead th')].map(h=>h.textContent.trim());

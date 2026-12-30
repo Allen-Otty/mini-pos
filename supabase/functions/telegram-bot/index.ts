@@ -208,8 +208,8 @@ Deno.serve(async (req: Request) => {
     let linked = !!link;
     if (linked) {
       // still a platform admin?
-      const { data: pa } = await admin.from("platform_admins").select("id").eq("user_id", link!.user_id).maybeSingle();
-      if (!pa) { await admin.from("admin_bot_links").delete().eq("chat_id", chat.id); linked = false; }
+      const { data: pa } = await admin.from("platform_admins").select("user_id,is_primary_owner").eq("user_id", link!.user_id).maybeSingle();
+      if (pa?.is_primary_owner !== true) { await admin.from("admin_bot_links").delete().eq("chat_id", chat.id); linked = false; }
     }
 
     if (!linked) {
@@ -222,6 +222,10 @@ Deno.serve(async (req: Request) => {
       await admin.from("admin_bot_attempts").insert({ chat_id: chat.id });
       const h = await sha256(m[1]);
       const { data: code } = await admin.from("admin_bot_codes").select("id,user_id").eq("code_hash", h).eq("used", false).gt("expires_at", new Date().toISOString()).maybeSingle();
+      if (code) {
+        const {data: owner} = await admin.from("platform_admins").select("is_primary_owner").eq("user_id",code.user_id).maybeSingle();
+        if(owner?.is_primary_owner !== true)return ok();
+      }
       if (!code) return ok();
       await admin.from("admin_bot_codes").update({ used: true }).eq("id", code.id);
       await admin.from("admin_bot_links").upsert({ user_id: code.user_id, chat_id: chat.id, tg_username: from.username ?? null }, { onConflict: "chat_id" });

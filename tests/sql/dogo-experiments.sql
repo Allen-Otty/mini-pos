@@ -31,4 +31,7 @@ do $$ begin
  begin perform public.dogo_ux_report(30); raise exception 'anon ran the report';
  exception when insufficient_privilege then null; end;
 end $$;
+do $$ begin
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'dogo_ux_%' and p.prosecdef) then raise exception 'Privileged analytics implementation exposed in API schema';end if;
+end $$;
 rollback;

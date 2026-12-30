@@ -11,7 +11,7 @@ end $$;
 revoke all on function b2b_private.bind_payment_provider() from public,anon,authenticated;
 drop trigger if exists bind_payment_provider on public.b2b_payment_attempts;
 create trigger bind_payment_provider before insert on public.b2b_payment_attempts for each row execute function b2b_private.bind_payment_provider();
-create or replace function public.b2b_set_payment_destination(p_seller uuid,p_account text,p_notification uuid,p_live boolean,p_enabled boolean,p_reason text)
+create or replace function b2b_private.b2b_set_payment_destination(p_seller uuid,p_account text,p_notification uuid,p_live boolean,p_enabled boolean,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  if not exists(select 1 from public.platform_admins where user_id=auth.uid() and is_primary_owner) or char_length(trim(coalesce(p_reason,''))) not between 8 and 300 then raise exception 'Platform owner review required'; end if;
@@ -20,7 +20,7 @@ begin
  on conflict(seller_id) do update set account_ref=excluded.account_ref,notification_id=excluded.notification_id,is_live=excluded.is_live,enabled=excluded.enabled,provider=excluded.provider;
  insert into public.audit_log(actor_id,actor_role,action,details) values(auth.uid(),'super_admin','b2b.destination.review',jsonb_build_object('seller_id',p_seller,'enabled',p_enabled,'live',p_live,'reason',p_reason));
 end $$;
-create or replace function public.b2b_settle_gateway(p_attempt uuid,p_checkout uuid,p_state text,p_amount numeric,p_receipt text)
+create or replace function b2b_private.b2b_settle_gateway(p_attempt uuid,p_checkout uuid,p_state text,p_amount numeric,p_receipt text)
 returns void language plpgsql security definer set search_path='' as $$
 declare a public.b2b_payment_attempts; o public.b2b_orders; v_paid numeric;
 begin
@@ -59,4 +59,15 @@ begin
  if o.buyer_po_id is not null then update public.purchase_orders set paid_amount=v_paid,payment_status=case when v_paid>=o.total then 'Paid' when v_paid>0 then 'Part-paid' else 'Unpaid' end where id=o.buyer_po_id and business_id=o.buyer_business_id;end if;
  insert into public.b2b_order_events(order_id,status,note) values(o.id,o.status,a.provider||' verified: '||p_state);
 end $$;
+grant usage on schema b2b_private to authenticated,service_role;
+-- Public API contracts delegate to guarded implementations in the private schema.
+create or replace function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_set_payment_destination($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text), b2b_private.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text), b2b_private.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) to authenticated;
+create or replace function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_settle_gateway($1,$2,$3,$4,$5); $$;
+revoke all on function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text), b2b_private.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text), b2b_private.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) to service_role;
+
 commit;

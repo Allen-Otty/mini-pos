@@ -5,7 +5,7 @@ begin;
 
 create schema if not exists b2b_private;
 revoke all on schema b2b_private from public;
-grant usage on schema b2b_private to authenticated;
+grant usage on schema b2b_private to authenticated,service_role;
 create table b2b_private.business_authorizations (
   business_id uuid not null references public.businesses(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -43,7 +43,7 @@ create table public.b2b_seller_members (
 
 create function b2b_private.platform_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select auth.uid() is not null and exists (select 1 from public.platform_admins where user_id = auth.uid());
+  select auth.uid() is not null and exists (select 1 from public.platform_admins where user_id = auth.uid() and is_primary_owner);
 $$;
 create function b2b_private.buyer_manager(bid uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -211,7 +211,7 @@ revoke all on public.b2b_receipts,public.b2b_disputes from public,anon,authentic
 grant select on public.b2b_receipts,public.b2b_disputes to authenticated;
 create policy b2b_receipts_read on public.b2b_receipts for select to authenticated using(exists(select 1 from public.b2b_orders o where o.id=order_id));
 create policy b2b_disputes_read on public.b2b_disputes for select to authenticated using(exists(select 1 from public.b2b_orders o where o.id=order_id));
-create function public.b2b_open_dispute(p_order uuid,p_reason text)
+create function b2b_private.b2b_open_dispute(p_order uuid,p_reason text)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare o public.b2b_orders; v_id uuid;
 begin
@@ -221,8 +221,8 @@ begin
  insert into public.b2b_order_events(order_id,status,note) values(o.id,o.status,'Dispute opened. Manual review required.');
  return v_id;
 end $$;
-revoke all on function public.b2b_open_dispute(uuid,text) from public,anon,authenticated;
-grant execute on function public.b2b_open_dispute(uuid,text) to authenticated;
+revoke all on function b2b_private.b2b_open_dispute(uuid,text) from public,anon,authenticated;
+grant execute on function b2b_private.b2b_open_dispute(uuid,text) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Row level security. Clients may read what they are entitled to; every change to sellers' status,
@@ -284,7 +284,7 @@ create policy itemmap_read on public.b2b_buyer_item_map for select to authentica
 -- Functions
 -- ---------------------------------------------------------------------------------------------
 -- Platform owner provisions one verified, active POS identity. No self-service role grant.
-create function public.b2b_authorize_business(p_business uuid,p_email text,p_enable boolean,p_reason text)
+create function b2b_private.b2b_authorize_business(p_business uuid,p_email text,p_enable boolean,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 declare v_user uuid;
 begin
@@ -300,7 +300,7 @@ begin
  values(p_business,auth.uid(),'super_admin','b2b.authorization',jsonb_build_object('user_id',v_user,'enabled',p_enable,'reason',p_reason));
 end $$;
 
-create function public.b2b_save_item(p_seller uuid,p_item uuid,p_product uuid,p_name text,p_unit text,p_pack text,p_moq numeric,p_available numeric,p_factor numeric,p_tiers jsonb)
+create function b2b_private.b2b_save_item(p_seller uuid,p_item uuid,p_product uuid,p_name text,p_unit text,p_pack text,p_moq numeric,p_available numeric,p_factor numeric,p_tiers jsonb)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare s public.b2b_sellers; v_id uuid; t jsonb;
 begin
@@ -336,7 +336,7 @@ begin
 end $$;
 
 -- Apply to sell. Dogo shops are linked to their business; outside suppliers are created without one.
-create function public.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean)
+create function b2b_private.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
@@ -356,7 +356,7 @@ begin
 end $$;
 
 -- Platform admin approves or suspends a seller
-create function public.b2b_set_seller_status(p_seller uuid, p_status text,p_reason text)
+create function b2b_private.b2b_set_seller_status(p_seller uuid, p_status text,p_reason text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not b2b_private.platform_admin() then raise exception 'Platform admins only'; end if;
@@ -371,7 +371,7 @@ begin
 end $$;
 
 -- Server-priced order placement. The client sends item ids and quantities only.
-create function public.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text,p_request_id uuid)
+create function b2b_private.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text,p_request_id uuid)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_buyer uuid := public.current_business_id();
@@ -431,7 +431,7 @@ begin
 end $$;
 
 -- Seller moves an order forward. Stock availability is deducted on acceptance and restored on cancellation.
-create function public.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date default null)
+create function b2b_private.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date default null)
 returns void language plpgsql security definer set search_path = '' as $$
 declare o public.b2b_orders; ok boolean; s public.b2b_sellers; r record; available numeric;
 begin
@@ -482,7 +482,7 @@ begin
 end $$;
 
 -- Buyer records a payment they made; the seller confirms it. Only confirmed money counts.
-create function public.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text)
+create function b2b_private.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare o public.b2b_orders; v_id uuid;
 begin
@@ -497,7 +497,7 @@ begin
   return v_id;
 end $$;
 
-create function public.b2b_confirm_payment(p_payment uuid,p_evidence text)
+create function b2b_private.b2b_confirm_payment(p_payment uuid,p_evidence text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare pay public.b2b_payments; o public.b2b_orders; v_paid numeric;
 begin
@@ -522,7 +522,7 @@ end $$;
 -- Buyer receives a delivered order into their own stock. A purchase order is created and stock is received through
 -- the existing receive_stock function, so cost history, lots and the stock ledger stay consistent.
 -- p_map: [{ "item_id": uuid, "product_id": uuid }]
-create function public.b2b_receive_order(p_order uuid,p_map jsonb,p_receipt_id uuid)
+create function b2b_private.b2b_receive_order(p_order uuid,p_map jsonb,p_receipt_id uuid)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare o public.b2b_orders; s public.b2b_sellers; v_sup uuid; v_po uuid; r record; m jsonb; v_prod uuid; v_items jsonb:='[]'; v_po_items jsonb:='[]'; q numeric; factor numeric; cost numeric; v_previous public.b2b_receipts; product public.products;
 begin
@@ -569,7 +569,7 @@ begin
  return v_po;
 end $$;
 
-create function public.b2b_reject_payment(p_payment uuid,p_reason text)
+create function b2b_private.b2b_reject_payment(p_payment uuid,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 declare pay public.b2b_payments; o public.b2b_orders;
 begin
@@ -581,7 +581,7 @@ begin
  insert into public.b2b_order_events(order_id,status,note) values(o.id,o.status,'Payment rejected: '||left(p_reason,260));
 end $$;
 
-create function public.b2b_revoke_external_member(p_seller uuid,p_user uuid,p_reason text)
+create function b2b_private.b2b_revoke_external_member(p_seller uuid,p_user uuid,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  if not b2b_private.platform_admin() or char_length(trim(coalesce(p_reason,''))) not between 8 and 300 then raise exception 'Not allowed'; end if;
@@ -592,16 +592,16 @@ begin
  values(null,auth.uid(),'super_admin','b2b.member.revoked',jsonb_build_object('seller_id',p_seller,'user_id',p_user,'reason',p_reason));
 end $$;
 
-revoke all on function public.b2b_register_seller(text,text,text,text,boolean), public.b2b_set_seller_status(uuid,text,text),
-  public.b2b_place_order(uuid,jsonb,text,text,text,uuid), public.b2b_update_order(uuid,text,text,date),
-  public.b2b_record_payment(uuid,numeric,text,text), public.b2b_confirm_payment(uuid,text), public.b2b_receive_order(uuid,jsonb,uuid),
- public.b2b_authorize_business(uuid,text,boolean,text),public.b2b_save_item(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric,jsonb),
- public.b2b_reject_payment(uuid,text), public.b2b_revoke_external_member(uuid,uuid,text) from public, anon, authenticated;
-grant execute on function public.b2b_register_seller(text,text,text,text,boolean), public.b2b_set_seller_status(uuid,text,text),
-  public.b2b_place_order(uuid,jsonb,text,text,text,uuid), public.b2b_update_order(uuid,text,text,date),
-  public.b2b_record_payment(uuid,numeric,text,text), public.b2b_confirm_payment(uuid,text), public.b2b_receive_order(uuid,jsonb,uuid),
- public.b2b_authorize_business(uuid,text,boolean,text),public.b2b_save_item(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric,jsonb),
- public.b2b_reject_payment(uuid,text),public.b2b_revoke_external_member(uuid,uuid,text) to authenticated;
+revoke all on function b2b_private.b2b_register_seller(text,text,text,text,boolean), b2b_private.b2b_set_seller_status(uuid,text,text),
+  b2b_private.b2b_place_order(uuid,jsonb,text,text,text,uuid), b2b_private.b2b_update_order(uuid,text,text,date),
+  b2b_private.b2b_record_payment(uuid,numeric,text,text), b2b_private.b2b_confirm_payment(uuid,text), b2b_private.b2b_receive_order(uuid,jsonb,uuid),
+ b2b_private.b2b_authorize_business(uuid,text,boolean,text),b2b_private.b2b_save_item(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric,jsonb),
+ b2b_private.b2b_reject_payment(uuid,text), b2b_private.b2b_revoke_external_member(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function b2b_private.b2b_register_seller(text,text,text,text,boolean), b2b_private.b2b_set_seller_status(uuid,text,text),
+  b2b_private.b2b_place_order(uuid,jsonb,text,text,text,uuid), b2b_private.b2b_update_order(uuid,text,text,date),
+  b2b_private.b2b_record_payment(uuid,numeric,text,text), b2b_private.b2b_confirm_payment(uuid,text), b2b_private.b2b_receive_order(uuid,jsonb,uuid),
+ b2b_private.b2b_authorize_business(uuid,text,boolean,text),b2b_private.b2b_save_item(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric,jsonb),
+ b2b_private.b2b_reject_payment(uuid,text),b2b_private.b2b_revoke_external_member(uuid,uuid,text) to authenticated;
 -- Optional growth module: records internal inquiries only; no data leaves DogoPOS.
 create table public.b2b_partners(
  id uuid primary key default gen_random_uuid(),kind text not null check(kind in ('finance','manufacturer','freight')),
@@ -624,7 +624,7 @@ grant select(id,kind,name,country,website,verified) on public.b2b_partners to au
 grant select on public.b2b_opportunities to authenticated;
 create policy b2b_partner_read on public.b2b_partners for select to authenticated using(verified and b2b_private.verified_buyer() or b2b_private.platform_admin());
 create policy b2b_opportunity_read on public.b2b_opportunities for select to authenticated using(b2b_private.buyer_manager(business_id) or b2b_private.platform_admin());
-create function public.b2b_submit_opportunity(p_business uuid,p_kind text,p_partner uuid,p_description text,p_amount numeric,p_consent boolean)
+create function b2b_private.b2b_submit_opportunity(p_business uuid,p_kind text,p_partner uuid,p_description text,p_amount numeric,p_consent boolean)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare v_id uuid;
 begin
@@ -633,7 +633,7 @@ begin
  insert into public.b2b_opportunities(business_id,kind,partner_id,description,amount_kes) values(p_business,p_kind,p_partner,trim(p_description),p_amount) returning id into v_id;
  return v_id;
 end $$;
-create function public.b2b_add_partner(p_kind text,p_name text,p_country text,p_website text,p_reason text)
+create function b2b_private.b2b_add_partner(p_kind text,p_name text,p_country text,p_website text,p_reason text)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare v_id uuid;
 begin
@@ -642,7 +642,7 @@ begin
  insert into public.audit_log(actor_id,actor_role,action,details) values(auth.uid(),'super_admin','b2b.partner.verified',jsonb_build_object('partner_id',v_id,'reason',p_reason));
  return v_id;
 end $$;
-create function public.b2b_stock_insights(p_business uuid)
+create function b2b_private.b2b_stock_insights(p_business uuid)
 returns table(product_id uuid,name text,stock numeric,reorder_level numeric,suggested_reorder numeric,supplier_item_id uuid,supplier_name text,estimated_unit_price numeric,as_of timestamptz)
 language sql stable security definer set search_path='' as $$
  select p.id,p.name,p.stock,p.reorder_level,greatest(p.reorder_level-coalesce(p.stock,0),0),
@@ -659,8 +659,8 @@ language sql stable security definer set search_path='' as $$
  where b2b_private.buyer_manager(p_business) and p.business_id=p_business and not p.archived and coalesce(p.stock,0)<p.reorder_level
  order by (p.reorder_level-coalesce(p.stock,0)) desc,p.id limit 100;
 $$;
-revoke all on function public.b2b_submit_opportunity(uuid,text,uuid,text,numeric,boolean),public.b2b_add_partner(text,text,text,text,text),public.b2b_stock_insights(uuid) from public,anon,authenticated;
-grant execute on function public.b2b_submit_opportunity(uuid,text,uuid,text,numeric,boolean),public.b2b_add_partner(text,text,text,text,text),public.b2b_stock_insights(uuid) to authenticated;
+revoke all on function b2b_private.b2b_submit_opportunity(uuid,text,uuid,text,numeric,boolean),b2b_private.b2b_add_partner(text,text,text,text,text),b2b_private.b2b_stock_insights(uuid) from public,anon,authenticated;
+grant execute on function b2b_private.b2b_submit_opportunity(uuid,text,uuid,text,numeric,boolean),b2b_private.b2b_add_partner(text,text,text,text,text),b2b_private.b2b_stock_insights(uuid) to authenticated;
 -- Provider account is independently verified and matches server-only credentials.
 create table public.b2b_payment_destinations (
  seller_id uuid primary key references public.b2b_sellers(id),
@@ -682,7 +682,7 @@ revoke all on public.b2b_payment_destinations,public.b2b_payment_attempts from p
 grant select on public.b2b_payment_destinations,public.b2b_payment_attempts to service_role;
 grant select on public.b2b_payment_destinations to authenticated;
 create policy b2b_dest_admin on public.b2b_payment_destinations for select to authenticated using(b2b_private.platform_admin());
-create function public.b2b_set_payment_destination(p_seller uuid,p_account text,p_notification uuid,p_live boolean,p_enabled boolean,p_reason text)
+create function b2b_private.b2b_set_payment_destination(p_seller uuid,p_account text,p_notification uuid,p_live boolean,p_enabled boolean,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  if not exists(select 1 from public.platform_admins where user_id=auth.uid() and is_primary_owner) or char_length(trim(coalesce(p_reason,''))) not between 8 and 300 then raise exception 'Platform owner review required'; end if;
@@ -691,7 +691,7 @@ begin
  on conflict(seller_id) do update set account_ref=excluded.account_ref,notification_id=excluded.notification_id,is_live=excluded.is_live,enabled=excluded.enabled;
  insert into public.audit_log(actor_id,actor_role,action,details) values(auth.uid(),'super_admin','b2b.destination.review',jsonb_build_object('seller_id',p_seller,'enabled',p_enabled,'live',p_live,'reason',p_reason));
 end $$;
-create function public.b2b_claim_gateway(p_order uuid,p_user uuid,p_business uuid,p_account text,p_notification uuid,p_live boolean)
+create function b2b_private.b2b_claim_gateway(p_order uuid,p_user uuid,p_business uuid,p_account text,p_notification uuid,p_live boolean)
 returns public.b2b_payment_attempts language plpgsql security definer set search_path='' as $$
 declare o public.b2b_orders; d public.b2b_payment_destinations; a public.b2b_payment_attempts;
 begin
@@ -704,18 +704,18 @@ begin
  values(o.id,o.seller_id,d.account_ref,d.notification_id,d.is_live,o.total-o.paid_amount) returning * into a;
  return a;
 end $$;
-create function public.b2b_attach_gateway(p_attempt uuid,p_checkout uuid,p_redirect text)
+create function b2b_private.b2b_attach_gateway(p_attempt uuid,p_checkout uuid,p_redirect text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  update public.b2b_payment_attempts set checkout_id=p_checkout,redirect_url=p_redirect,status=case when status='initiating' then 'pending' else status end,updated_at=now()
  where id=p_attempt and (checkout_id is null or checkout_id=p_checkout) and status in ('initiating','pending','review');
  if not found then raise exception 'Payment tracking conflict'; end if;
 end $$;
-create function public.b2b_review_gateway(p_attempt uuid)
+create function b2b_private.b2b_review_gateway(p_attempt uuid)
 returns void language sql security definer set search_path='' as $$
  update public.b2b_payment_attempts set status='review',updated_at=now() where id=p_attempt and status='initiating'
 $$;
-create function public.b2b_settle_gateway(p_attempt uuid,p_checkout uuid,p_state text,p_amount numeric,p_receipt text)
+create function b2b_private.b2b_settle_gateway(p_attempt uuid,p_checkout uuid,p_state text,p_amount numeric,p_receipt text)
 returns void language plpgsql security definer set search_path='' as $$
 declare a public.b2b_payment_attempts; o public.b2b_orders; v_paid numeric;
 begin
@@ -754,16 +754,102 @@ begin
  if o.buyer_po_id is not null then update public.purchase_orders set paid_amount=v_paid,payment_status=case when v_paid>=o.total then 'Paid' when v_paid>0 then 'Part-paid' else 'Unpaid' end where id=o.buyer_po_id and business_id=o.buyer_business_id;end if;
  insert into public.b2b_order_events(order_id,status,note) values(o.id,o.status,'Pesapal verified: '||p_state);
 end $$;
-revoke all on function public.b2b_set_payment_destination(uuid,text,uuid,boolean,boolean,text) from public,anon,authenticated;
-grant execute on function public.b2b_set_payment_destination(uuid,text,uuid,boolean,boolean,text) to authenticated;
-revoke all on function public.b2b_claim_gateway(uuid,uuid,uuid,text,uuid,boolean),public.b2b_attach_gateway(uuid,uuid,text),public.b2b_review_gateway(uuid),public.b2b_settle_gateway(uuid,uuid,text,numeric,text) from public,anon,authenticated,service_role;
-grant execute on function public.b2b_claim_gateway(uuid,uuid,uuid,text,uuid,boolean),public.b2b_attach_gateway(uuid,uuid,text),public.b2b_review_gateway(uuid),public.b2b_settle_gateway(uuid,uuid,text,numeric,text) to service_role;
+revoke all on function b2b_private.b2b_set_payment_destination(uuid,text,uuid,boolean,boolean,text) from public,anon,authenticated;
+grant execute on function b2b_private.b2b_set_payment_destination(uuid,text,uuid,boolean,boolean,text) to authenticated;
+revoke all on function b2b_private.b2b_claim_gateway(uuid,uuid,uuid,text,uuid,boolean),b2b_private.b2b_attach_gateway(uuid,uuid,text),b2b_private.b2b_review_gateway(uuid),b2b_private.b2b_settle_gateway(uuid,uuid,text,numeric,text) from public,anon,authenticated,service_role;
+grant execute on function b2b_private.b2b_claim_gateway(uuid,uuid,uuid,text,uuid,boolean),b2b_private.b2b_attach_gateway(uuid,uuid,text),b2b_private.b2b_review_gateway(uuid),b2b_private.b2b_settle_gateway(uuid,uuid,text,numeric,text) to service_role;
 
-create function public.b2b_payment_status(p_order uuid)
+create function b2b_private.b2b_payment_status(p_order uuid)
 returns table(id uuid,status text,redirect_url text,checkout_id uuid,is_live boolean) language sql stable security definer set search_path='' as $$
  select a.id,a.status,a.redirect_url,a.checkout_id,a.is_live from public.b2b_payment_attempts a join public.b2b_orders o on o.id=a.order_id
  where o.id=p_order and b2b_private.buyer_manager(o.buyer_business_id) order by a.created_at desc limit 1;
 $$;
-revoke all on function public.b2b_payment_status(uuid) from public,anon,authenticated;
-grant execute on function public.b2b_payment_status(uuid) to authenticated;
+revoke all on function b2b_private.b2b_payment_status(uuid) from public,anon,authenticated;
+grant execute on function b2b_private.b2b_payment_status(uuid) to authenticated;
+-- Public API contracts delegate to guarded implementations in the private schema.
+create function public.b2b_add_partner(p_kind text, p_name text, p_country text, p_website text, p_reason text) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_add_partner($1,$2,$3,$4,$5); $$;
+revoke all on function public.b2b_add_partner(p_kind text, p_name text, p_country text, p_website text, p_reason text), b2b_private.b2b_add_partner(p_kind text, p_name text, p_country text, p_website text, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_add_partner(p_kind text, p_name text, p_country text, p_website text, p_reason text), b2b_private.b2b_add_partner(p_kind text, p_name text, p_country text, p_website text, p_reason text) to authenticated;
+create function public.b2b_attach_gateway(p_attempt uuid, p_checkout uuid, p_redirect text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_attach_gateway($1,$2,$3); $$;
+revoke all on function public.b2b_attach_gateway(p_attempt uuid, p_checkout uuid, p_redirect text), b2b_private.b2b_attach_gateway(p_attempt uuid, p_checkout uuid, p_redirect text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_attach_gateway(p_attempt uuid, p_checkout uuid, p_redirect text), b2b_private.b2b_attach_gateway(p_attempt uuid, p_checkout uuid, p_redirect text) to service_role;
+create function public.b2b_authorize_business(p_business uuid, p_email text, p_enable boolean, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_authorize_business($1,$2,$3,$4); $$;
+revoke all on function public.b2b_authorize_business(p_business uuid, p_email text, p_enable boolean, p_reason text), b2b_private.b2b_authorize_business(p_business uuid, p_email text, p_enable boolean, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_authorize_business(p_business uuid, p_email text, p_enable boolean, p_reason text), b2b_private.b2b_authorize_business(p_business uuid, p_email text, p_enable boolean, p_reason text) to authenticated;
+create function public.b2b_claim_gateway(p_order uuid, p_user uuid, p_business uuid, p_account text, p_notification uuid, p_live boolean) returns b2b_payment_attempts
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_claim_gateway($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.b2b_claim_gateway(p_order uuid, p_user uuid, p_business uuid, p_account text, p_notification uuid, p_live boolean), b2b_private.b2b_claim_gateway(p_order uuid, p_user uuid, p_business uuid, p_account text, p_notification uuid, p_live boolean) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_claim_gateway(p_order uuid, p_user uuid, p_business uuid, p_account text, p_notification uuid, p_live boolean), b2b_private.b2b_claim_gateway(p_order uuid, p_user uuid, p_business uuid, p_account text, p_notification uuid, p_live boolean) to service_role;
+create function public.b2b_confirm_payment(p_payment uuid, p_evidence text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_confirm_payment($1,$2); $$;
+revoke all on function public.b2b_confirm_payment(p_payment uuid, p_evidence text), b2b_private.b2b_confirm_payment(p_payment uuid, p_evidence text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_confirm_payment(p_payment uuid, p_evidence text), b2b_private.b2b_confirm_payment(p_payment uuid, p_evidence text) to authenticated;
+create function public.b2b_open_dispute(p_order uuid, p_reason text) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_open_dispute($1,$2); $$;
+revoke all on function public.b2b_open_dispute(p_order uuid, p_reason text), b2b_private.b2b_open_dispute(p_order uuid, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_open_dispute(p_order uuid, p_reason text), b2b_private.b2b_open_dispute(p_order uuid, p_reason text) to authenticated;
+create function public.b2b_payment_status(p_order uuid) returns TABLE(id uuid, status text, redirect_url text, checkout_id uuid, is_live boolean)
+language sql stable security invoker set search_path='' as $$ select * from b2b_private.b2b_payment_status($1); $$;
+revoke all on function public.b2b_payment_status(p_order uuid), b2b_private.b2b_payment_status(p_order uuid) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_payment_status(p_order uuid), b2b_private.b2b_payment_status(p_order uuid) to authenticated;
+create function public.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text, p_request_id uuid) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_place_order($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text, p_request_id uuid), b2b_private.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text, p_request_id uuid) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text, p_request_id uuid), b2b_private.b2b_place_order(p_seller uuid, p_items jsonb, p_terms text, p_address text, p_note text, p_request_id uuid) to authenticated;
+create function public.b2b_receive_order(p_order uuid, p_map jsonb, p_receipt_id uuid) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_receive_order($1,$2,$3); $$;
+revoke all on function public.b2b_receive_order(p_order uuid, p_map jsonb, p_receipt_id uuid), b2b_private.b2b_receive_order(p_order uuid, p_map jsonb, p_receipt_id uuid) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_receive_order(p_order uuid, p_map jsonb, p_receipt_id uuid), b2b_private.b2b_receive_order(p_order uuid, p_map jsonb, p_receipt_id uuid) to authenticated;
+create function public.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_record_payment($1,$2,$3,$4); $$;
+revoke all on function public.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text), b2b_private.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text), b2b_private.b2b_record_payment(p_order uuid, p_amount numeric, p_method text, p_reference text) to authenticated;
+create function public.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_register_seller($1,$2,$3,$4,$5); $$;
+revoke all on function public.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean), b2b_private.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean), b2b_private.b2b_register_seller(p_name text, p_phone text, p_town text, p_about text, p_dogo_shop boolean) to authenticated;
+create function public.b2b_reject_payment(p_payment uuid, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_reject_payment($1,$2); $$;
+revoke all on function public.b2b_reject_payment(p_payment uuid, p_reason text), b2b_private.b2b_reject_payment(p_payment uuid, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_reject_payment(p_payment uuid, p_reason text), b2b_private.b2b_reject_payment(p_payment uuid, p_reason text) to authenticated;
+create function public.b2b_review_gateway(p_attempt uuid) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_review_gateway($1); $$;
+revoke all on function public.b2b_review_gateway(p_attempt uuid), b2b_private.b2b_review_gateway(p_attempt uuid) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_review_gateway(p_attempt uuid), b2b_private.b2b_review_gateway(p_attempt uuid) to service_role;
+create function public.b2b_revoke_external_member(p_seller uuid, p_user uuid, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_revoke_external_member($1,$2,$3); $$;
+revoke all on function public.b2b_revoke_external_member(p_seller uuid, p_user uuid, p_reason text), b2b_private.b2b_revoke_external_member(p_seller uuid, p_user uuid, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_revoke_external_member(p_seller uuid, p_user uuid, p_reason text), b2b_private.b2b_revoke_external_member(p_seller uuid, p_user uuid, p_reason text) to authenticated;
+create function public.b2b_save_item(p_seller uuid, p_item uuid, p_product uuid, p_name text, p_unit text, p_pack text, p_moq numeric, p_available numeric, p_factor numeric, p_tiers jsonb) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_save_item($1,$2,$3,$4,$5,$6,$7,$8,$9,$10); $$;
+revoke all on function public.b2b_save_item(p_seller uuid, p_item uuid, p_product uuid, p_name text, p_unit text, p_pack text, p_moq numeric, p_available numeric, p_factor numeric, p_tiers jsonb), b2b_private.b2b_save_item(p_seller uuid, p_item uuid, p_product uuid, p_name text, p_unit text, p_pack text, p_moq numeric, p_available numeric, p_factor numeric, p_tiers jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_save_item(p_seller uuid, p_item uuid, p_product uuid, p_name text, p_unit text, p_pack text, p_moq numeric, p_available numeric, p_factor numeric, p_tiers jsonb), b2b_private.b2b_save_item(p_seller uuid, p_item uuid, p_product uuid, p_name text, p_unit text, p_pack text, p_moq numeric, p_available numeric, p_factor numeric, p_tiers jsonb) to authenticated;
+create function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_set_payment_destination($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text), b2b_private.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text), b2b_private.b2b_set_payment_destination(p_seller uuid, p_account text, p_notification uuid, p_live boolean, p_enabled boolean, p_reason text) to authenticated;
+create function public.b2b_set_seller_status(p_seller uuid, p_status text, p_reason text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_set_seller_status($1,$2,$3); $$;
+revoke all on function public.b2b_set_seller_status(p_seller uuid, p_status text, p_reason text), b2b_private.b2b_set_seller_status(p_seller uuid, p_status text, p_reason text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_set_seller_status(p_seller uuid, p_status text, p_reason text), b2b_private.b2b_set_seller_status(p_seller uuid, p_status text, p_reason text) to authenticated;
+create function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_settle_gateway($1,$2,$3,$4,$5); $$;
+revoke all on function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text), b2b_private.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text), b2b_private.b2b_settle_gateway(p_attempt uuid, p_checkout uuid, p_state text, p_amount numeric, p_receipt text) to service_role;
+create function public.b2b_stock_insights(p_business uuid) returns TABLE(product_id uuid, name text, stock numeric, reorder_level numeric, suggested_reorder numeric, supplier_item_id uuid, supplier_name text, estimated_unit_price numeric, as_of timestamp with time zone)
+language sql stable security invoker set search_path='' as $$ select * from b2b_private.b2b_stock_insights($1); $$;
+revoke all on function public.b2b_stock_insights(p_business uuid), b2b_private.b2b_stock_insights(p_business uuid) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_stock_insights(p_business uuid), b2b_private.b2b_stock_insights(p_business uuid) to authenticated;
+create function public.b2b_submit_opportunity(p_business uuid, p_kind text, p_partner uuid, p_description text, p_amount numeric, p_consent boolean) returns uuid
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_submit_opportunity($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.b2b_submit_opportunity(p_business uuid, p_kind text, p_partner uuid, p_description text, p_amount numeric, p_consent boolean), b2b_private.b2b_submit_opportunity(p_business uuid, p_kind text, p_partner uuid, p_description text, p_amount numeric, p_consent boolean) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_submit_opportunity(p_business uuid, p_kind text, p_partner uuid, p_description text, p_amount numeric, p_consent boolean), b2b_private.b2b_submit_opportunity(p_business uuid, p_kind text, p_partner uuid, p_description text, p_amount numeric, p_consent boolean) to authenticated;
+create function public.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date DEFAULT NULL::date) returns void
+language sql volatile security invoker set search_path='' as $$ select * from b2b_private.b2b_update_order($1,$2,$3,$4); $$;
+revoke all on function public.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date), b2b_private.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date) from public,anon,authenticated,service_role;
+grant execute on function public.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date), b2b_private.b2b_update_order(p_order uuid, p_status text, p_note text, p_expected date) to authenticated;
+
 commit;

@@ -2351,18 +2351,18 @@ const DEFAULT_PLATFORM_SETTINGS = {
   mpesa_mode: 'manual',
   mpesa_till: '',
   mpesa_paybill: '',
-  mpesa_account_name: 'Dogo POS Technologies',
-  mpesa_phone: '0712345678',
+  mpesa_account_name: '',
+  mpesa_phone: '',
   daraja_env: 'sandbox',
   daraja_consumer_key: '',
   daraja_consumer_secret: '',
   daraja_passkey: '',
-  bank_name: 'KCB Bank Kenya',
-  bank_account_name: 'Dogo POS Limited',
+  bank_name: '',
+  bank_account_name: '',
   bank_account_number: '',
   paystack_public_key: '',
   paystack_secret_key: '',
-  alert_whatsapp: '+254712345678',
+  alert_whatsapp: '',
   alert_telegram: '',
   telegram_bot_token: '',
   telegram_bot_username: 'DogoPOSbot',
@@ -2373,35 +2373,33 @@ const DEFAULT_PLATFORM_SETTINGS = {
   broadcast_message: ''
 };
 
-// Platform settings now live in the database (table: platform_settings, one row,
-// readable/writable only by the super admin account) so they're real across every
-// device Allen uses, not just whichever browser last saved to localStorage. This
-// in-memory cache keeps every existing synchronous getStoredPlatformSettings() call
-// in this file working unchanged; loadPlatformSettingsFromDB() below fills it once
-// on page load, and every save writes through to the database first.
+// Credentials stay on the server. Remove the obsolete browser credential cache.
+const PLATFORM_SECRET_FIELDS = ['daraja_consumer_key','daraja_consumer_secret','daraja_passkey','paystack_secret_key','telegram_bot_token'];
+try { localStorage.removeItem('dogo_platform_settings'); } catch (_) {}
 let platformSettingsCache = { ...DEFAULT_PLATFORM_SETTINGS };
-
+let platformCredentialStatus = {};
+let platformSettingsLoaded = false;
+function acceptPlatformSettings(result) {
+  const safe = { ...(result.settings || {}) };
+  for (const key of PLATFORM_SECRET_FIELDS) delete safe[key];
+  for (const key of Object.keys(safe)) if (!Object.hasOwn(DEFAULT_PLATFORM_SETTINGS,key) && !['id','updated_at','require_email_verification','price_core','price_control','price_core_group','price_control_group'].includes(key)) delete safe[key];
+  platformSettingsCache = { ...DEFAULT_PLATFORM_SETTINGS, ...safe };
+  platformCredentialStatus = result.credential_status || {};
+  platformSettingsLoaded = true;
+}
 async function loadPlatformSettingsFromDB() {
-  try {
-    const { data, error } = await sb.from('platform_settings').select('*').eq('id', true).maybeSingle();
-    if (!error && data) {
-      platformSettingsCache = { ...DEFAULT_PLATFORM_SETTINGS, ...data };
-      localStorage.setItem('dogo_platform_settings', JSON.stringify(platformSettingsCache));
-    }
-  } catch (e) { console.warn('platform_settings not available yet (run the 20260930 migration):', e.message); }
-  try { loadPayoutFields(); } catch (e) {}
+  const result = await callPlatformFn('platform_settings_read');
+  if (result.error) { showToast('Platform settings could not be loaded. Verify the admin service update.'); return; }
+  acceptPlatformSettings(result);
+  loadPayoutFields();
 }
-
-function getStoredPlatformSettings() {
-  return { ...platformSettingsCache };
-}
-
+function getStoredPlatformSettings() { return { ...platformSettingsCache }; }
 async function saveStoredPlatformSettings(newCfg) {
-  platformSettingsCache = { ...platformSettingsCache, ...newCfg };
-  try { localStorage.setItem('dogo_platform_settings', JSON.stringify(platformSettingsCache)); } catch (e) {}
-  const { id, updated_at, ...writable } = platformSettingsCache;
-  const { error } = await sb.from('platform_settings').update(writable).eq('id', true);
-  if (error) showToast('Saved locally, but the database save failed: ' + error.message);
+  if (!platformSettingsLoaded) { showToast('Load platform settings from the server before saving.'); return false; }
+  const result = await callPlatformFn('platform_settings_save', { settings: newCfg });
+  if (result.error) { showToast('Could not save platform settings. Your edits are retained.'); return false; }
+  acceptPlatformSettings(result);
+  return true;
 }
 
 function showToast(msg) {
@@ -2621,7 +2619,9 @@ async function adminSetNewPassword() {
 }
 async function saveVerifyToggle(on) {
   const msg = document.getElementById('reqVerifyMsg');
-  const { error } = await sb.from('platform_settings').update({ require_email_verification: !!on }).eq('id', true);
+  const result = await callPlatformFn('platform_settings_save', { settings: { require_email_verification: !!on } });
+  const error = result.error ? {message: result.error} : null;
+  if (!error) acceptPlatformSettings(result);
   if (error) { msg.style.color = '#dc2626'; msg.textContent = 'Could not save: ' + error.message; document.getElementById('reqVerifyToggle').checked = !on; return; }
   msg.style.color = '#15803d'; msg.textContent = on ? 'ON — new signups must verify their email.' : 'OFF — new signups are active immediately.';
 }
@@ -3290,6 +3290,7 @@ function loadPayoutFields() {
   const aTg = document.getElementById('setAlertTelegram'); if (aTg) aTg.value = cfg.alert_telegram || '';
 
 
+  for (const [id,key] of [['setDarajaKey','daraja_consumer_key'],['setDarajaSecret','daraja_consumer_secret'],['setDarajaPasskey','daraja_passkey'],['setPaystackSecret','paystack_secret_key'],['setTelegramBotToken','telegram_bot_token']]) { const input=document.getElementById(id); if(input){input.value='';input.placeholder=platformCredentialStatus[key]?'Stored on server; leave blank to keep':'Enter only to configure or replace';} }
   toggleMpesaModeFields();
 }
 
@@ -3462,7 +3463,8 @@ async function savePayoutSettings() {
   // Push button on the subscription screen is not guaranteed to charge to these
   // credentials — the manual M-Pesa code box (which you verify yourself here) is the
   // reliable path.
-  await saveStoredPlatformSettings(cfg);
+  if (!await saveStoredPlatformSettings(cfg)) return;
+  loadPayoutFields();
 
   showToast('Payout & Gateway settings saved successfully!');
 }
@@ -3471,85 +3473,27 @@ async function savePayoutSettings() {
 // TELEGRAM LIVE ALERTS & REMOTE CONTROL ENGINE
 // ==========================================
 async function sendTelegramAlert(htmlText, customToken, customChatId) {
-  const cfg = getStoredPlatformSettings();
-  const token = customToken || cfg.telegram_bot_token || '';
-  const chatId = customChatId || cfg.alert_telegram;
-
-  if (!token || !chatId) {
-    console.warn('Telegram token or chat ID missing');
-    return { ok: false, error: 'Token or Chat ID missing' };
-  }
-
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: htmlText,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true
-      })
-    });
-    return await res.json();
-  } catch (err) {
-    console.error('Failed to send Telegram alert:', err);
-    return { ok: false, error: err.message };
-  }
+  const chatId = customChatId || getStoredPlatformSettings().alert_telegram;
+  if (!chatId) return { ok: false, error: 'Choose a linked admin chat first' };
+  const result = await callPlatformFn('telegram_request', {
+    method: 'sendMessage', token: customToken || undefined,
+    params: { chat_id: String(chatId), text: htmlText }
+  });
+  return result.error ? { ok: false, error: result.error } : result;
 }
 
 async function autoDetectTelegramChatId() {
-  const tokenInput = document.getElementById('setTelegramBotToken');
-  const token = (tokenInput?.value || '').trim() || getStoredPlatformSettings().telegram_bot_token || '';
-
-  showToast('Connecting to @DogoPOSbot to detect your Chat ID...');
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
-    const data = await res.json();
-    if (!data.ok) {
-      alert('Telegram API error: ' + (data.description || 'Unknown error'));
-      return;
-    }
-    const updates = data.result || [];
-    if (updates.length === 0) {
-      alert('No messages found yet!\n\n1. Open Telegram on your phone or PC.\n2. Open @DogoPOSbot (https://t.me/DogoPOSbot)\n3. Tap "START" or send any message (like "hello").\n4. Come back and click "Auto-Detect" again!');
-      return;
-    }
-    const lastUpdate = updates[updates.length - 1];
-    const msg = lastUpdate.message || lastUpdate.channel_post || lastUpdate.my_chat_member;
-    const chat = msg ? msg.chat : null;
-    if (!chat || !chat.id) {
-      alert('Could not find chat ID in latest update.');
-      return;
-    }
-
-    const chatId = chat.id.toString();
-    const chatTitle = chat.first_name || chat.title || chat.username || 'Admin';
-    const chatInput = document.getElementById('setAlertTelegram');
-    if (chatInput) chatInput.value = chatId;
-
-    const cfg = getStoredPlatformSettings();
-    cfg.alert_telegram = chatId;
-    cfg.telegram_bot_token = token;
-    saveStoredPlatformSettings(cfg);
-
-    showToast(`Linked! Chat ID: ${chatId} (${chatTitle})`);
-
-    await sendTelegramAlert(
-      `🎉 <b>Dogo POS Alert Connected!</b>\n\n` +
-      `Hello <b>${escapeHtml(chatTitle)}</b>! Your Telegram is now linked to the Dogo POS Platform Console.\n\n` +
-      `<b>You will receive live notifications for:</b>\n` +
-      `• 🔔 New Merchant Signups\n` +
-      `• 💰 M-Pesa Subscription Payments\n` +
-      `• 🚨 Churn & Inactivity Alerts\n` +
-      `• 🩺 Health & Diagnostic Warnings\n\n` +
-      `<i>Send <b>/stats</b>, <b>/health</b>, or <b>/mrr</b> anytime to query your platform!</i>`,
-      token,
-      chatId
-    );
-  } catch (e) {
-    alert('Error connecting to Telegram: ' + e.message);
-  }
+  const result = await callPlatformFn('telegram_linked_chat');
+  if (result.error) { showToast('Could not load your linked admin chat.'); return; }
+  if (!result.chat) { await tgNewCode(); showToast('Link your admin chat with the one-time code, then retry.'); return; }
+  const chatId = String(result.chat.id);
+  const cfg = getStoredPlatformSettings();
+  cfg.alert_telegram = chatId;
+  const replacement = document.getElementById('setTelegramBotToken')?.value.trim();
+  if (replacement) cfg.telegram_bot_token = replacement;
+  if (!await saveStoredPlatformSettings(cfg)) return;
+  loadPayoutFields();
+  showToast('Linked admin chat selected.');
 }
 
 async function sendTestTelegramAlert() {
@@ -3595,13 +3539,12 @@ function startTelegramBotListener() {
 async function pollTelegramBotUpdates() {
   if (!isTelegramPollingActive) return;
   const cfg = getStoredPlatformSettings();
-  const token = cfg.telegram_bot_token || '';
-  if (!token) return;
+  if (currentIsPrimary !== true || !platformCredentialStatus.telegram_bot_token) return;
+  const token = '';
 
   try {
-    const url = `https://api.telegram.org/bot${token}/getUpdates?offset=${lastTelegramUpdateId ? lastTelegramUpdateId + 1 : 0}&limit=10&timeout=2`;
-    const res = await fetch(url);
-    const data = await res.json();
+    const data = await callPlatformFn('telegram_request', { method: 'getUpdates', params: { offset: lastTelegramUpdateId ? lastTelegramUpdateId + 1 : 0 } });
+    if (data.conflict) { isTelegramPollingActive = false; clearInterval(telegramPollingTimer); return; }
     if (!data.ok || !data.result || data.result.length === 0) return;
 
     for (const update of data.result) {
@@ -3620,6 +3563,8 @@ async function pollTelegramBotUpdates() {
 }
 
 async function processTelegramCommand(cmd, fromChatId, token) {
+  const configuredChat = String(getStoredPlatformSettings().alert_telegram || '');
+  if (currentIsPrimary !== true || !configuredChat || String(fromChatId) !== configuredChat) return;
   const totalBiz = allBusinessesCache.length;
   const plans = getStoredBusinessPlans();
   let paidCore = 0, paidCtrl = 0;
@@ -3650,7 +3595,7 @@ async function processTelegramCommand(cmd, fromChatId, token) {
       `   • Control POS: ${paidCtrl}\n` +
       `💰 <b>MRR:</b> KES ${mrr.toLocaleString()} / mo\n` +
       `⚡ <b>Platform Health:</b> Live diagnostics not yet run\n` +
-      `🛡️ <b>Security Grade:</b> A+ Enforced`;
+      `🛡️ <b>Security:</b> Check Diagnostics before onboarding`;
   } else if (c === '/mrr') {
     reply = `💰 <b>MRR & Subscription Breakdown</b>\n\n` +
       `• Core Plan (KES 999): ${paidCore} stores (KES ${(paidCore * 999).toLocaleString()})\n` +
@@ -3661,12 +3606,11 @@ async function processTelegramCommand(cmd, fromChatId, token) {
     let storesTxt = list.map((b, i) => `${i + 1}. <b>${escapeHtml(b.name || 'Store')}</b> (${b.business_type || 'Retail'})`).join('\n');
     reply = `🏪 <b>Recent Dogo POS Stores (${list.length} of ${totalBiz}):</b>\n\n` + (storesTxt || 'No stores registered yet.');
   } else if (c === '/health') {
-    reply = `🩺 <b>Dogo POS Infrastructure Health</b>\n\n` +
-      `✅ <b>Database:</b> Supabase Cluster Connected (24ms)\n` +
-      `✅ <b>M-Pesa Gateway:</b> Direct Till & Daraja Ready\n` +
-      `✅ <b>Security:</b> Key Isolation Enforced\n` +
-      `✅ <b>Client Tokens:</b> Non-leak Verified\n` +
-      `✅ <b>Status:</b> All systems operational`;
+    const start = Date.now();
+    try {
+      const result = await fetch('../healthz', {cache:'no-store',signal:AbortSignal.timeout(5000)});
+      reply = `🩺 <b>Dogo POS Web Service</b>\n\n${result.ok ? 'Reachable' : 'Check failed'} · ${Date.now()-start} ms\nDatabase, inventory and payment acceptance require the Diagnostics checks.`;
+    } catch { reply = 'Web service check failed. Open Diagnostics to investigate.'; }
   } else if (c === '/test') {
     reply = `🔔 <b>Test Ping Successful!</b> Bot is receiving and responding to commands in real time.`;
   }
@@ -5211,11 +5155,11 @@ function loadAnalyticsFields() {
   if (el) el.value = cfg.ga_measurement_id || '';
 }
 
-function saveAnalyticsSettings() {
+async function saveAnalyticsSettings() {
   const val = document.getElementById('setGaId')?.value.trim() || '';
   const cfg = getStoredPlatformSettings();
   cfg.ga_measurement_id = val;
-  saveStoredPlatformSettings(cfg);
+  if (!await saveStoredPlatformSettings(cfg)) return;
   showToast(val ? `Google Analytics ID ${val} activated!` : 'Google Analytics ID cleared.');
 }
 
@@ -5258,14 +5202,14 @@ function previewBroadcastBanner() {
   }
 }
 
-function saveBroadcastSettings() {
+async function saveBroadcastSettings() {
   const cfg = getStoredPlatformSettings();
   cfg.broadcast_active = document.getElementById('setBroadcastActive')?.value === 'true';
   cfg.broadcast_type = document.getElementById('setBroadcastType')?.value || 'info';
   cfg.broadcast_title = document.getElementById('setBroadcastTitle')?.value.trim() || '';
   cfg.broadcast_message = document.getElementById('setBroadcastMessage')?.value.trim() || '';
 
-  saveStoredPlatformSettings(cfg);
+  if (!await saveStoredPlatformSettings(cfg)) return;
   showToast(cfg.broadcast_active ? 'Broadcast announcement published to all merchants!' : 'Broadcast banner deactivated.');
 }
 

@@ -14,7 +14,7 @@ test('every B2B table has row level security and no direct client write on order
 });
 
 test('orders are priced on the server from tiers, with minimums, stock and credit limits enforced', () => {
-  const fn = sql.slice(sql.indexOf('create function public.b2b_place_order'), sql.indexOf('create function public.b2b_update_order'));
+  const fn = sql.slice(sql.indexOf('create function b2b_private.b2b_place_order'), sql.indexOf('create function b2b_private.b2b_update_order'));
   assert.match(fn, /from public\.b2b_price_tiers where item_id = v_item\.id and min_qty <= v_qty order by min_qty desc limit 1/);
   assert.match(fn, /v_qty < v_item\.moq/);
   assert.match(fn, /v_qty > v_item\.available_qty/);
@@ -29,7 +29,7 @@ test('security definer functions pin search_path and are not executable by anon'
   const defs = sql.match(/create function [^;]*?security definer set search_path = ''/gs) || [];
   assert.ok(defs.length >= 9);
   assert.doesNotMatch(sql, /security definer(?! set search_path)/);
-  assert.match(sql, /revoke all on function public\.b2b_register_seller[^;]*from public, anon/);
+  assert.match(sql, /revoke all on function public\.b2b_register_seller[^;]*from public,\s*anon/);
   assert.doesNotMatch(sql, /grant execute[^;]*to anon/);
 });
 
@@ -40,7 +40,7 @@ test('payments only count after the seller confirms them and cannot exceed the b
 });
 
 test('receiving a delivered order reuses receive_stock and purchase orders exactly once', () => {
-  const fn = sql.slice(sql.indexOf('create function public.b2b_receive_order'));
+  const fn = sql.slice(sql.indexOf('create function b2b_private.b2b_receive_order'));
   assert.match(fn, /o\.status not in \('dispatched','delivered'\)/);
   assert.match(fn, /v_previous\.purchase_order_id/);
   assert.match(fn, /received_qty=received_qty\+q/);
