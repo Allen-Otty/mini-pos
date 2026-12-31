@@ -9,4 +9,5 @@
 7. Stories design (partly): buyer home has category circles, shop story cards, Sell on Dogo and the five tabs. Flash sales, Everyday offers and "was" prices are not built (no offer data yet).
 Account page: Jumia-style grouped list (orders, wishlist, recently viewed, business, password).
 Product categories: the upload form offers marketplace departments and sub-categories.
+Buyer products: one per row; tap picture or name for details. Multiple photos, video, likes and comments need new database tables (owner approval).
 4-6, 8-9. Not started.

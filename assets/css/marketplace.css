@@ -258,3 +258,13 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 .story-slide strong { font-size: 20px; }
 .story-slide span { align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--dogo-brand-lime); color: var(--dogo-on-accent); font-weight: 800; }
 .sell-on-dogo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 18px; padding: 16px; border: 2px dashed var(--dogo-brand-forest); border-radius: 20px; }
+
+/* One product per row, and a full-screen product view on phones */
+#market-home .products.products, #market-home .products[data-layout] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 560px; margin-inline: auto; }
+#market-home .product-card .product-visual { cursor: pointer; aspect-ratio: 1 / 1; height: auto; }
+#market-home .product-card .product-visual img { width: 100%; height: 100%; object-fit: contain; }
+#market-home .product-card h3 { cursor: pointer; }
+#details-body img { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
+@media (max-width: 767px) {
+  #product-dialog[open] { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; overflow-y: auto; }
+}

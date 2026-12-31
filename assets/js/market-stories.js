@@ -19,5 +19,10 @@
   new MutationObserver(initials).observe(chips, { childList: true });
   new MutationObserver(stories).observe(stores, { childList: true });
   initials(); stories();
+  // Tapping a product's picture or name opens its details.
+  document.addEventListener('click', e => {
+    const hit = e.target.closest('.product-card .product-visual, .product-card h3');
+    if (hit) hit.closest('.product-card').querySelector('.product-actions button').click();
+  });
   $('mobile-wishlist-toggle').onclick = () => $('saved-toggle').click();
 })();
