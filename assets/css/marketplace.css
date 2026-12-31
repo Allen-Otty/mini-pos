@@ -283,3 +283,28 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 .pd-heart::before { content: '♡'; font-size: 26px; }
 .pd-heart[aria-pressed="true"]::before { content: '♥'; }
 .story-slide { background-image: linear-gradient(135deg, var(--dogo-brand-forest), color-mix(in srgb, var(--dogo-brand-forest) 70%, var(--dogo-brand-lime))); }
+
+/* Phones: forest header, circles, then full-width story cards */
+@media (max-width: 767px) {
+  .dogo-market-shell .market-header { background: var(--dogo-brand-forest); border-radius: 0 0 26px 26px; }
+  .dogo-market-shell .market-header .dogo-header__brand { color: var(--dogo-brand-lime); }
+  #market-home .content { padding-inline: 12px; }
+  #market-home .market-discovery { background: none; border: 0; box-shadow: none; padding: 0; }
+  #market-home #layout-choice { display: none; }
+  .story-slide { flex-basis: 100%; min-height: 44svh; }
+  .story-slide strong { font-size: 30px; }
+  #market-home #market-hero { grid-template-columns: 1fr; grid-template-rows: minmax(34svh, 1fr) auto; min-height: 62svh; margin-block: 0 16px; }
+  #market-home #market-hero .hero-photo { grid-row: 1; width: 100%; height: 100%; max-height: none; }
+  #market-home #market-hero .hero-inner { grid-row: 2; }
+  #market-home .products.products { max-width: none; }
+  #market-home .product-card .product-visual { aspect-ratio: auto; height: 58svh; }
+}
+@media (max-width: 767px) {
+  .dogo-market-shell .market-header .dogo-product-label { color: var(--dogo-brand-lime); }
+  #market-home #category-note { display: none; }
+  #product-dialog[open] { display: flex; flex-direction: column; }
+  #details-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+  #details-body > img, #details-body > .product-placeholder { min-height: 34svh; }
+  #details-body .pd-share { align-self: flex-end; }
+  #details-body .pd-bar { margin-top: auto; }
+}

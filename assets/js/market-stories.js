@@ -5,7 +5,7 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const chips = $('category-chips'), stores = $('stores'), rail = $('story-rail');
   if (!chips || !stores || !rail) return;
-  const initials = () => chips.querySelectorAll('button').forEach(b => { b.dataset.initial = b.textContent.trim().charAt(0).toUpperCase(); });
+  const initials = () => chips.querySelectorAll('button').forEach(b => { b.textContent = b.textContent.split(' / ').pop(); b.dataset.initial = b.textContent.trim().charAt(0).toUpperCase(); });
   const stories = () => {
     const slides = [...stores.querySelectorAll('.store-card')].slice(0, 6).map(card => {
       const a = el('a', null, 'story-slide');
