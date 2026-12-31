@@ -6,6 +6,7 @@ let bid,ctx,store=null,products=[],listings=new Map(),moderation=new Map(),page=
 const selected=new Set(),listingStates=new Map();
 let locationReady=false,locationInitialized=false,experienceReady=false,operatorAuthorized=null,checkingAccess=false,storeCheckIssue='';
 const platformMode=new URLSearchParams(location.search).get("scope")==="platform";
+if(platformMode){location.replace("admin/index.html#market");return;}
 const status=s=>{$('market-status').textContent=s;};
 function checked(result){if(result.error)throw result.error;return result.data;}
 const missingSchema=error=>['PGRST202','PGRST204','PGRST205','42P01','42703','42883'].includes(error?.code);

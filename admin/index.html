@@ -1473,23 +1473,19 @@
             <button class="btn-primary" type="button" onclick="loadModulesOverview(true)"><i class="fa-solid fa-rotate"></i> Refresh</button>
           </div>
         </div>
-        <div id="marketStats" class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); margin:14px 0;"></div>
+        <details><summary>Dedicated links and escalations</summary><div id="escalations"></div><form id="plan-form" hidden><h3>Dedicated link pricing</h3><label for="plan-price">Price per month (KES, blank = not on sale)</label><input id="plan-price" class="dogo-input" type="number" min="1" step="0.01"><label for="plan-grace">Grace days after expiry</label><input id="plan-grace" class="dogo-input" type="number" min="0" max="60" required><button class="dogo-btn dogo-btn--primary" type="submit">Save pricing</button></form><p id="marketToolsStatus"></p></details><div id="marketStats" class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); margin:14px 0;"></div>
         <div id="marketBanner" style="display:none; font-size:12.5px; margin:0 0 12px; padding:10px 12px; border-radius:10px; background:rgba(217,119,6,.12); border:1px solid rgba(217,119,6,.35);"></div>
         <div class="search-filter-bar">
           <input type="search" id="marketSearch" class="form-control" placeholder="Search store, link or town…" oninput="scheduleMarketSearch()">
           <select id="marketFilter" class="form-control" onchange="marketPage=0;loadModulesOverview(true)">
             <option value="">All stores</option>
-            <option value="pending">Awaiting approval</option>
-            <option value="live">Live to shoppers</option>
-            <option value="suspended">Not approved / suspended</option>
-            <option value="checkout">Checkout enabled</option>
-          </select>
+            <option>Pending</option><option>Approved</option><option>Rejected</option><option>Suspended</option></select>
         </div>
         <div class="dogo-btn-row" style="margin:10px 0"><button class="btn-secondary" type="button" onclick="marketCreateDraft()">Create draft store</button><a class="btn-secondary" href="../b2b-admin.html">Wholesale suppliers</a> <button class="btn-secondary" type="button" onclick="marketPage=Math.max(0,marketPage-1);loadModulesOverview(true)">Previous</button> <button class="btn-secondary" type="button" onclick="marketPage++;loadModulesOverview(true)">Next</button></div>
         <div id="marketMeta" class="card-sub" aria-live="polite">Open this tab to load Dogo Market data.</div>
         <div class="table-responsive" style="margin-top:12px;">
           <table>
-            <thead><tr><th>Store</th><th>Visibility</th><th>Listings</th><th>Checkout</th><th>Orders</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Store</th><th>Contact</th><th>Status</th><th>Published</th><th>Submitted</th><th>Actions</th></tr></thead>
             <tbody id="marketBody"><tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">Dogo Market data has not been loaded.</td></tr></tbody>
           </table>
         </div>
@@ -2646,6 +2642,7 @@ async function platformLogin() {
   document.getElementById('loginBox').style.display = 'none';
   document.getElementById('dashboardWrap').style.display = 'block';
   await loadDashboard();
+  if(location.hash==='#market')switchAdminTab('market');
 }
 
 async function platformLogout() {
@@ -4913,6 +4910,7 @@ function scheduleMarketSearch(){clearTimeout(marketTimer);marketTimer=setTimeout
 function fmtCount(v) { return v === null || v === undefined ? '—' : Number(v).toLocaleString(); }
 
 async function loadModulesOverview(force) {
+  if(document.getElementById('tab-market').classList.contains('active'))return renderMarketTab();
   if (modulesLoading) {marketReload=true;return;}
   if (!force && modulesCache && Date.now() - modulesLoadedAt < 60 * 1000) return;
   const meta = document.getElementById('marketMeta');
@@ -4928,7 +4926,7 @@ async function loadModulesOverview(force) {
     }
     modulesCache = data;
     modulesLoadedAt = Date.now();
-    renderMarketTab();
+
     renderModulesTab();
   } finally {
     modulesLoading = false;
@@ -4936,79 +4934,117 @@ async function loadModulesOverview(force) {
   }
 }
 
-function renderMarketTab() {
-  const data = modulesCache;
-  const body = document.getElementById('marketBody');
-  if (!data || !body) return;
-  const m = data.marketplace || {};
-  const t = m.totals || {};
-  const tiles = [['Stores', t.stores], ['Approved', t.approved], ['Live to shoppers', t.published], ['Listed products', t.listings], ['Checkout enabled', t.checkout_enabled], ['Online orders', t.orders]];
-  const stats = document.getElementById('marketStats');
-  if (stats) stats.innerHTML = tiles.map(function(x) {
-    return '<div class="stat-card"><div class="num">' + escapeHtml(fmtCount(x[1])) + '</div><div class="label">' + escapeHtml(x[0]) + '</div></div>';
-  }).join('');
-  const navBadge = document.getElementById('navMarketCount');
-  if (navBadge) navBadge.textContent = fmtCount(t.pending);
-  const banner = document.getElementById('marketBanner');
-  if (banner) {
-    const notes = [];
-    if (!m.available) notes.push(m.error||'Marketplace administration is unavailable. Check migration and connectivity.');
-    else if (!m.checkout_available) notes.push('Checkout tables (orders, payment destinations) are not applied yet, so checkout and order figures are unavailable. Apply supabase/marketplace-checkout.sql after review.');
-    banner.style.display = notes.length ? 'block' : 'none';
-    banner.textContent = notes.join(' ');
+async function renderMarketTab() {
+  const byId=id=>document.getElementById(id);
+  const body=byId('marketBody'), meta=byId('marketMeta');
+  const {data,error}=await sb.rpc('market_queue');
+  body.replaceChildren();
+  if(error){meta.textContent='Store queue unavailable. Check primary owner access and database version.';return;}
+  marketTools.load();
+  byId('marketStats').textContent='Pending ('+data.filter(s=>s.state==='Pending').length+')';
+  const filter=byId('marketFilter').value, query=byId('marketSearch').value.trim().toLowerCase();
+  const rows=data.filter(s=>(!filter||s.state===filter)&&(s.name+' '+s.town+' '+s.contact).toLowerCase().includes(query));
+  marketPage=Math.min(marketPage,Math.max(0,Math.ceil(rows.length/25)-1));
+  meta.textContent=rows.length+' stores · Page '+(marketPage+1);
+  for(const s of rows.slice(marketPage*25,marketPage*25+25)){
+    const row=body.insertRow();
+    for(const value of [s.name+' · '+s.town,s.contact,s.state,s.products.filter(p=>p.published).length,s.submitted?new Date(s.submitted).toLocaleDateString():'—'])
+      row.insertCell().textContent=value;
+    const preview=document.createElement('button');
+    preview.className='btn-view'; preview.textContent='Preview';
+    row.insertCell().append(preview);
+    preview.onclick=()=>marketPreview(s);
   }
-  const rows=m.stores||[];
-  const meta=document.getElementById('marketMeta');
-  if(meta)meta.textContent='Updated '+new Date(data.generated_at||Date.now()).toLocaleString()+' · Page '+(marketPage+1)+' · '+rows.length+' of '+fmtCount(m.matched)+' matching stores';
-  if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:28px; color:var(--text-muted);">No stores match this view.</td></tr>';
-    return;
+}
+function marketPreview(s){
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='max-width:min(42rem,90vw);color:inherit;background:var(--card-bg,Canvas);border-radius:16px';
+  document.body.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  function add(tag,label){
+    const node=document.createElement(tag);node.textContent=label;dialog.append(node);return node;
   }
-  const badge = function(text, bg, color) { return '<span class="tag" style="background:' + bg + '; color:' + color + ';">' + escapeHtml(text) + '</span>'; };
-  body.innerHTML = rows.map(function(r) {
-    const vis = r.approved && r.published && r.business_active && r.reviewed_count>0 ? badge('LIVE', 'rgba(21,128,61,.14)', '#15803d')
-      : r.approved ? badge(r.published?'APPROVED · UNAVAILABLE':'APPROVED · NOT PUBLISHED', 'rgba(100,116,139,.13)', '#475569')
-      : badge(r.review_state==='pending'?'PENDING REVIEW':'SUSPENDED', 'rgba(217,119,6,.16)', '#92400e');
-    const checkout = r.checkout_enabled ? badge(r.checkout_live ? 'ENABLED · LIVE' : 'ENABLED · SANDBOX', 'rgba(21,128,61,.14)', '#15803d') : badge(r.checkout_enabled===null?'UNAVAILABLE':'OFF', 'rgba(100,116,139,.13)', '#475569');
-    const id = escapeHtml(r.business_id);
-    return '<tr>' +
-      '<td><strong>' + escapeHtml(r.name || 'Unnamed store') + '</strong><div style="font-size:11.5px;color:var(--text-muted);">/' + escapeHtml(r.slug || '') + ' · ' + escapeHtml(r.town || 'No town') + '</div>' +
-        '<div style="font-size:11px;color:var(--text-muted);">' + escapeHtml(r.whatsapp || 'No public WhatsApp') + '</div></td>' +
-      '<td>' + vis + '</td>' +
-      '<td><strong>' + fmtCount(r.reviewed_count)+' approved / '+fmtCount(r.listing_count) + '</strong><div>Verified operators: '+fmtCount(r.operators)+'</div></td>' +
-      '<td>' + checkout + '</td>' +
-      '<td><strong>' + fmtCount(r.order_count) + '</strong></td>' +
-      '<td style="white-space:nowrap;"><button class="btn-plan" type="button" onclick="marketSetApproval(\'' + id + '\', ' + (r.approved ? 'false' : 'true') + ')"><i class="fa-solid ' + (r.approved ? 'fa-ban' : 'fa-circle-check') + '"></i> ' + (r.approved ? 'Suspend' : 'Approve') + '</button> ' +
-        '<button class="btn-view" type="button" onclick="marketAuthorize(\'' + id + '\')">Operator</button> ' + '<button class="btn-view" type="button" title="Open business" onclick="viewBusiness(\'' + id + '\')"><i class="fa-solid fa-eye"></i></button></td>' +
-      '</tr>';
-  }).join('');
+  add('button','Close').onclick=()=>dialog.close();
+  add('h2',s.name+' · '+s.town);
+  add('p',s.about+' · '+s.contact);
+  add('p',s.state+' '+(s.reason||''));
+  const reason=add('textarea','');reason.placeholder='Reason visible to shop';reason.maxLength=300;
+  const feedback=add('p','');
+  function action(op,id){
+    const button=add('button',op);button.className='btn-plan';
+    button.onclick=async()=>{
+      if(reason.value.trim().length<4){feedback.textContent='Enter at least four characters.';reason.focus();return;}
+      dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
+      const {error}=await sb.rpc('market_action',{shop:s.id,op,ids:id?[id]:[],note:reason.value.trim()});
+      dialog.querySelectorAll('button').forEach(b=>b.disabled=false);
+      if(error){feedback.textContent=error.message;return;}
+      dialog.close();await renderMarketTab();
+    };
+  }
+  for(const op of ({Pending:['Approve','Reject'],Approved:['Suspend'],Suspended:['Restore']}[s.state]||[]))action(op);
+  for(const p of s.products.filter(p=>p.published||p.blocked)){
+    add('h3',p.name+' · '+(p.price==null?'Request a quote':'KES '+p.price));
+    add('p',p.description||'');
+    if(p.blocked)add('p',p.blocked);
+    action(p.blocked?'Clear':'Take down',p.id);
+  }
+  const tools=add('details','');
+  const summary=document.createElement('summary');summary.textContent='Dedicated link and Paystack account';tools.append(summary);
+  tools.ontoggle=()=>{if(tools.open&&!tools.dataset.loaded){tools.dataset.loaded='1';marketTools.show(tools,s.id,reason);}};
+  dialog.showModal();
 }
-
-async function marketSetApproval(businessId, approved) {
-  const store = ((modulesCache?.marketplace?.stores) || []).find(function(x) { return x.business_id === businessId; });
-  const name = store ? store.name : 'this store';
-  if (!confirm((approved ? 'Approve ' : 'Suspend ') + name + ' in Dogo Market?')) return;
-  const reason=prompt('Record the review or suspension reason (minimum 8 characters). Only approve a verified shop and reviewed products.');
-  if(!reason||reason.trim().length<8)return;
-  const res = await callPlatformFn('marketplace_set_approval', { business_id: businessId, approved: approved, reason });
-  if (res.error) { alert('Could not update approval: ' + res.error); return; }
-  await loadModulesOverview(true);
+function marketCreateDraft(){
+ const dialog=document.createElement('dialog'),form=document.createElement('form');
+ const error=document.createElement('p');
+ for(const [name,label] of Object.entries({business_id:'Existing business UUID',name:'Name',slug:'Slug',town:'Town',phone:'WhatsApp (254…)',reason:'Reason'})){
+  const field=document.createElement('input');field.name=name;field.required=true;field.placeholder=label;
+  field.setAttribute('aria-label',label);field.className='form-control';form.append(field);
+ }
+ const save=document.createElement('button'),cancel=document.createElement('button');
+ save.textContent='Create unpublished draft';cancel.textContent='Cancel';cancel.type='button';cancel.onclick=()=>dialog.close();
+ form.append(error,save,cancel);dialog.append(form);document.body.append(dialog);dialog.onclose=()=>dialog.remove();
+ form.onsubmit=async e=>{
+  e.preventDefault();save.disabled=true;
+  const result=await callPlatformFn('marketplace_create_draft',Object.fromEntries(new FormData(form)));
+  save.disabled=false;
+  if(result.error){error.textContent=result.error;return;}
+  dialog.close();marketPage=0;await renderMarketTab();
+ };
+ dialog.showModal();
 }
-
-async function marketAuthorize(businessId){
- const email=prompt('Verified administrator email (do not enter passwords)');if(!email)return;
- const enable=confirm('OK to grant storefront access; Cancel to revoke access.');
- if(!enable&&!confirm('Revoke this operator? If last, storefront will be hidden.'))return;
- const reason=prompt('Verification reason (minimum 8 characters)');if(!reason||reason.trim().length<8)return;
- const r=await callPlatformFn('marketplace_authorize_operator',{business_id:businessId,email,enable,reason});if(r.error)alert(r.error);else await loadModulesOverview(true);
+const marketTools=(()=>{
+ const $=id=>document.getElementById(id);
+ const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
+ const checked=r=>{if(r.error)throw r.error;return r.data;};
+ const status=text=>$('marketToolsStatus').textContent=text;
+$('plan-form').onsubmit=async e=>{e.preventDefault();try{checked(await sb.rpc('storefront_set_plan',{p_price:$('plan-price').value?Number($('plan-price').value):null,p_grace:Number($('plan-grace').value)}));status('Storefront pricing saved.');}catch(x){status(x.message||'Could not save pricing.');}};
+async function loadEscalations(){const {data,error}=await sb.from('marketplace_order_issues').select('order_id,kind,message,response,created_at').eq('status','escalated').order('created_at',{ascending:false}).limit(50);const box=$('escalations');box.replaceChildren();if(error)return;box.append(el('h3','Escalated requests ('+data.length+')'));for(const i of data)box.append(el('p',i.kind+' · order '+i.order_id+' · '+i.message+(i.response?' · Merchant: '+i.response:'')));}
+async function loadPlan(){const {data,error}=await sb.from('dogo_storefront_plan').select('price_monthly,grace_days').maybeSingle();$('plan-form').hidden=!!error;if(data){$('plan-price').value=data.price_monthly??'';$('plan-grace').value=data.grace_days;}}
+ return {load(){loadPlan();loadEscalations();},async show(detail,business_id,reasonField){
+ const s={business_id},message=el('p',''),status=text=>message.textContent=text;
+ detail.append(message,storefrontControls(business_id));
+function storefrontControls(businessId){
+ const form=el('form',null),slug=el('input',null),months=el('input',null),amount=el('input',null),ref=el('input',null),save=el('button','Record payment and activate'),suspend=el('button','Suspend link'),resume=el('button','Resume link');
+ slug.placeholder='Link name e.g. celpas';months.type='number';months.min='1';months.max='24';months.placeholder='Months';amount.type='number';amount.min='0';amount.step='0.01';amount.placeholder='Amount received (KES)';ref.placeholder='Payment reference';
+ for(const i of [slug,months,amount,ref]){i.className='dogo-input';i.required=true;i.setAttribute('aria-label',i.placeholder);}
+ save.type='submit';suspend.type=resume.type='button';save.className='dogo-btn dogo-btn--primary';suspend.className=resume.className='dogo-btn dogo-btn--outline';
+ form.append(el('h4','Dedicated storefront link'),slug,months,amount,ref,save,suspend,resume);
+ form.onsubmit=async e=>{e.preventDefault();if(!confirm('Confirm this payment was received?'))return;save.disabled=true;try{checked(await sb.rpc('storefront_activate',{p_business:businessId,p_slug:slug.value.trim().toLowerCase(),p_months:Number(months.value),p_amount:Number(amount.value),p_reference:ref.value.trim()}));status('Storefront link activated.');}catch(x){status(x.message||'Could not activate the link.');}finally{save.disabled=false;}};
+ const toggle=value=>async()=>{const reason=reasonField.value.trim();if(reason.length<8){status('Enter a reason of at least eight characters above.');reasonField.focus();return;}try{checked(await sb.rpc('storefront_suspend',{p_business:businessId,p_suspended:value,p_reason:reason}));status('Storefront updated.');}catch(x){status(x.message||'Could not update the link.');}};
+ suspend.onclick=toggle(true);resume.onclick=toggle(false);
+ return form;
 }
-async function marketCreateDraft(){
- const business_id=prompt('Existing business UUID (from Stores, not a new account)');if(!business_id)return;
- const name=prompt('Public storefront name'),slug=prompt('Store link slug'),town=prompt('Town'),phone=prompt('Public WhatsApp (254...)'),reason=prompt('Onboarding reason');
- if(!name||!slug||!town||!phone||!reason)return;
- if(!confirm('Create unpublished storefront for '+name+'?'))return;
- const r=await callPlatformFn('marketplace_create_draft',{business_id,name,slug,town,phone,reason});if(r.error)alert(r.error);else{marketPage=0;await loadModulesOverview(true);}
-}
+ const destinationResult=await sb.from('marketplace_payment_destinations').select('enabled,account_ref,notification_id,is_live,provider').eq('business_id',s.business_id).maybeSingle();
+ if(destinationResult.error){detail.append(el('p','Payment setup is unavailable. Do not enable checkout until the payment service has been verified.'));return;}
+ const destination=destinationResult.data?.provider==='paystack'?destinationResult.data:null;
+ const form=el('form',null),title=el('h4','Approved Paystack merchant account'),help=el('p','The operator must verify account ownership and configure the shared Paystack webhook, then configure the matching server-side credentials. Settlement is handled by Paystack.');
+ const account=el('input',null),notification=el('input',null),live=el('input',null),verify=el('input',null),save=el('button','Save approved account');account.placeholder='Verified account reference';notification.placeholder='Account approval UUID';account.value=destination?.account_ref||'';notification.value=destination?.notification_id||'';account.required=notification.required=true;live.type=verify.type='checkbox';live.checked=destination?.is_live===true;verify.checked=destination?.enabled===true;save.type='submit';account.className=notification.className='dogo-input';save.className='dogo-btn dogo-btn--primary';
+ const accountLabel=el('label','Verified account reference'),notificationLabel=el('label','Account approval UUID');accountLabel.className=notificationLabel.className='dogo-field';accountLabel.append(account);notificationLabel.append(notification);const llabel=el('label',' Live provider account (unchecked = sandbox only)');llabel.prepend(live);
+ const vlabel=el('label',' Verified merchant ownership; enable checkout');vlabel.prepend(verify);const options=el('div',null);options.className='dogo-btn-row';options.append(llabel,vlabel);form.append(title,help,accountLabel,notificationLabel,options,save);
+ form.onsubmit=async e=>{e.preventDefault();if(verify.checked&&!confirm('Enable checkout only after independently verifying the merchant account and configuring the shared webhook?'))return;save.disabled=true;try{checked(await sb.from('marketplace_payment_destinations').upsert({business_id:s.business_id,provider:"paystack",enabled:verify.checked,account_ref:account.value,notification_id:notification.value,is_live:live.checked},{onConflict:'business_id'}));status('Merchant account approval saved.');}catch{status('Unable to save merchant approval.');}finally{save.disabled=false;}};
+ detail.append(form);
+ }};
+})();
 function renderModulesTab() {
   const data = modulesCache;
   const grid = document.getElementById('modulesGrid');
