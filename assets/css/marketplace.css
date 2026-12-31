@@ -268,3 +268,18 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 @media (max-width: 767px) {
   #product-dialog[open] { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; overflow-y: auto; }
 }
+
+/* Product view */
+#product-dialog .cart-top h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#product-dialog .cart-top { justify-content: flex-start; }
+#details-body .pd-share { float: right; margin-top: 8px; }
+.pd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; clear: both; padding-top: 8px; }
+.pd-head h3, .pd-head p { margin: 0; font-size: 20px; }
+.pd-head .price { white-space: nowrap; font-weight: 800; }
+.pd-row { display: flex; flex-direction: column; gap: 2px; margin-block: 14px; padding-block: 12px; border-block: 1px solid color-mix(in srgb, currentColor 15%, transparent); color: inherit; text-decoration: none; }
+.pd-bar { position: sticky; bottom: 0; display: flex; gap: 12px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--clay-surface, Canvas); }
+.pd-bar .dogo-btn--primary { flex: 1; min-height: 52px; border-radius: 999px; }
+.pd-bar .pd-heart { width: 52px; height: 52px; flex: none; padding: 0; border-radius: 50%; font-size: 0; }
+.pd-heart::before { content: '♡'; font-size: 26px; }
+.pd-heart[aria-pressed="true"]::before { content: '♥'; }
+.story-slide { background-image: linear-gradient(135deg, var(--dogo-brand-forest), color-mix(in srgb, var(--dogo-brand-forest) 70%, var(--dogo-brand-lime))); }

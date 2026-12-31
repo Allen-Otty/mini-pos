@@ -63,9 +63,16 @@ function showDetails(p){
  const r=reference(p);if(validReference(r))writeCollection('recent',[r,...collections.recent.filter(x=>x.id!==r.id||x.slug!==r.slug)]);
  if($('collection-dialog').open)$('collection-dialog').close();
  const details=$('details-body');details.replaceChildren();$('details-title').textContent=p.name;
- const a=node('a','Visit '+p.store_name,'store-visit');a.href=linkFor(p.slug);
- const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary dogo-btn--block');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
- details.append(productPhoto(p),node('p',p.category||''),a,node('p',p.description||'Contact the merchant for more details.'),node('p',p.price===null?'Price on request':money(p.price)+(p.unit?' / '+p.unit:''),'price'),addButton);
+ // Picture first, then name and price together, the seller, the description, and a fixed buy bar.
+ const head=node('div',null,'pd-head');head.append(node('h3',p.name),node('p',p.price===null?'Price on request':money(p.price),'price'));
+ const meta=node('p',[p.category,p.unit?'Sold per '+p.unit:''].filter(Boolean).join(' · '),'fine');
+ const seller=node('a',null,'pd-row');seller.href=linkFor(p.slug);seller.append(node('strong',p.store_name),node('small',(p.town?p.town+' · ':'')+'Visit shop'));
+ const share=node('button','Share','dogo-btn dogo-btn--outline dogo-btn--sm pd-share');share.type='button';
+ share.onclick=async()=>{const url=new URL(linkFor(p.slug),location.href);url.searchParams.set('q',p.name);try{if(navigator.share)await navigator.share({title:p.name,url:url.href});else{await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}};
+ const save=node('button','Save','dogo-btn dogo-btn--outline pd-heart');save.type='button';save.setAttribute('data-save-reference',p.slug+':'+p.product_id);updateSaveButton(save,p);save.onclick=()=>toggleSaved(p,save);
+ const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
+ const bar=node('div',null,'pd-bar');bar.append(save,addButton);
+ details.append(productPhoto(p),share,head,meta,seller,node('h4','Description'),node('p',p.description||'Contact the merchant for more details.'),bar);
  if(!$('product-dialog').open)$('product-dialog').showModal();
 }
 function productCard(p) {

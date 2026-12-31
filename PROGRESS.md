@@ -10,4 +10,5 @@
 Account page: Jumia-style grouped list (orders, wishlist, recently viewed, business, password).
 Product categories: the upload form offers marketplace departments and sub-categories.
 Buyer products: one per row; tap picture or name for details. Multiple photos, video, likes and comments need new database tables (owner approval).
+Product page: picture, name and price row, seller row, share, fixed heart and Add to cart bar. No sizes or colours (products have no variant data yet).
 4-6, 8-9. Not started.
