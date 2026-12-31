@@ -41,3 +41,10 @@ jobs:
           for file in tests/sql/register-marketplace-fixture.sql supabase/marketplace-location-stock.sql tests/sql/register-marketplace-stock.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$file"
           done
+      - name: Check pre-upgrade shifts, offline replay and catalogue rollback
+        run: |
+          set -eo pipefail
+          createdb register_continuity
+          python3 tests/register-continuity.py | psql -X -v ON_ERROR_STOP=1 -d register_continuity
+          createdb market_admission
+          python3 tests/market-admission.py | psql -X -v ON_ERROR_STOP=1 -d market_admission
