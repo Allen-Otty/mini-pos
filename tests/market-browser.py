@@ -7,16 +7,17 @@ import shutil
 base = 'https://shop.invalid'
 root = Path('dist').resolve()
 stub = """
-let online=true;
+let available=!location.search.includes('partial');
 const ctx={session:{user:{id:'a'}},profile:{role:'admin',branch_id:'main'},businessId:'shop'};
 const store={name:'Fixture',town:'Town',slug:'fixture',published:false};
 const actions=[];
 window.DogoData={boot:async()=>({...ctx,offline:!navigator.onLine}),requireSession:async()=>({...ctx,profile:{...ctx.profile,business_id:'shop'}}),kes:String,
  sb:{rpc:async(name,args)=>{
+ if(name==='market_queue'&&!available)return {error:{code:'PGRST202'}};
  if(name==='market_action')actions.push(args);
  return {data:name==='market_queue'?[{...store,id:'shop',state:'Draft',products:[]}]:{operator_authorized:true}};
  },from:table=>{
- const data=({marketplace_stores:store,products:[{id:'item',name:'Soap',price:40}],marketplace_listings:[]})[table];
+ const data=({marketplace_stores:store,products:[{id:'item',name:'Soap',price:40},{id:'tracked',name:'Tracked',track_serials:true,price:100}],marketplace_listings:[]})[table];
  return {data,select(){return this},eq(){return this},order(){return this},in(){return this},range(){return this},maybeSingle(){return this}};
  }}};
 """
@@ -43,10 +44,10 @@ with sync_playwright() as api:
         page.evaluate('c=>DogoTheme.apply(c,true)',color)
         page.locator('nav a[href="#catalogue"]').click()
         expect(page.locator('#listing-rows')).to_contain_text('Soap')
-        page.locator('#listing-rows input').check()
+        page.locator('#listing-rows input').first.check()
         page.locator('nav a[href="#storefront"]').click()
         page.go_back()
-        expect(page.locator('#listing-rows input')).to_be_checked()
+        expect(page.locator('#listing-rows input').first).to_be_checked()
         page.go_forward()
         expect(page.locator('#store-form')).to_be_visible()
     page.locator('#m-town').fill('Draft town')
@@ -62,5 +63,20 @@ with sync_playwright() as api:
     expect(page.locator('body')).to_contain_text('Saved catalogue')
     page.context.set_offline(False)
     expect(page.locator('#listing-rows')).to_contain_text('Soap')
+    assert not errors,errors
+    page.goto(base+'/marketplace-admin.html?partial#listings-section')
+    expect(page.locator('#market-status')).to_contain_text('Publishing is temporarily unavailable')
+    expect(page.locator('#listing-rows')).to_contain_text('Soap')
+    expect(page.locator('#publish-products')).to_be_disabled()
+    page.evaluate('available=true')
+    page.locator('nav a[href="#overview"]').click()
+    page.locator('#retry-store-access').click()
+    page.locator('nav a[href="#catalogue"]').click()
+    expect(page.locator('#publish-products')).to_be_enabled()
+    page.locator('#select-products').click()
+    expect(page.locator('#listing-rows input').last).to_be_disabled()
+    page.locator('#rules').check()
+    page.locator('#publish-products').click()
+    assert page.evaluate('actions[0].ids')==['item']
     assert not errors,errors
     browser.close()
