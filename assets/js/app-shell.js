@@ -311,7 +311,7 @@
     `;
     const toggle = root.querySelector('#dogoNavToggle');
     const logout = root.querySelector('#dogoLogoutBtn');
-    const backB = root.querySelector('#dogoBackBtn'); if (backB) backB.addEventListener('click', () => { if (history.length > 1) history.back(); else location.href = 'dashboard.html'; });
+    const backB = root.querySelector('#dogoBackBtn'); if (backB) backB.addEventListener('click', () => window.DogoBack());
     const jump = root.querySelector('#dogoJump');
     const bell = root.querySelector('#dogoBell'), panel = root.querySelector('#dogoNotif');
     if (bell && panel) {
@@ -356,6 +356,8 @@
   // Returns 'handled', or 'exit' when already at the home screen (the app then asks for a second press).
   window.DogoBack = function () {
     try {
+      const dialog=document.querySelector('dialog[open]');
+      if(dialog){dialog.close();return 'handled';}
       const chat = document.getElementById('dgh');
       if (chat && getComputedStyle(chat).display !== 'none') { const x = chat.querySelector('header button'); if (x) x.click(); return 'handled'; }
       const m = document.querySelector('.dogo-modal.open, .modal-overlay.open, .modal-overlay.active');

@@ -924,7 +924,10 @@
         $('paystackReadiness').textContent=p?.ready?'Merchant live credentials configured and enabled (not a provider connectivity test).':p?.configured?'Credentials are configured. Enable only after your sandbox acceptance and approval.':'Merchant live credentials are not configured.';
         $('btnSavePaystack').disabled=!p?.configured||!!p?.enabled;
         $('btnResetPaystack').disabled=!p?.enabled;
-      }catch(e){$('badgePaystackConfig').textContent='UNVERIFIED';$('paystackReadiness').textContent='Could not verify server settings.';$('btnSavePaystack').disabled=true;$('btnResetPaystack').disabled=true;}
+      }catch(e){$('badgePaystackConfig').textContent='UNVERIFIED';$('paystackReadiness').textContent=!navigator.onLine?'Offline. Reconnect to verify settings.':
+          e.status===401?'Sign in again to verify Paystack.':e.status===403?'Shop admin access required.':
+          window.DogoData.paymentApiBase===null||e.status===404||e.invalidResponse?'Check the payment API host and /api/payments route.':
+          e.status>=500?'Check payment server configuration and financial storage.':'Payment service unreachable. Retry when connected.';$('btnSavePaystack').disabled=true;$('btnResetPaystack').disabled=true;}
     }
     async function changePaystack(enabled){
       if(enabled&&!confirm('Enable live Paystack payments for this merchant? Only proceed after sandbox verification.'))return;

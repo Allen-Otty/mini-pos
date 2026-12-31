@@ -174,6 +174,7 @@ test('admin console exposes Dogo Market and Platform Modules tabs wired to the e
   assert.match(adminHtml, /id="tab-market"/);
   assert.match(adminHtml, /id="tab-modules"/);
   assert.match(adminHtml, /callPlatformFn\('modules_overview'/);
-  assert.match(adminHtml, /callPlatformFn\('marketplace_set_approval'/);
+  assert.ok(adminHtml.includes("sb.rpc('market_action'"));
+  assert.ok(adminHtml.includes("sb.rpc('market_queue'"));
   assert.match(adminHtml, /tabId === 'market' \|\| tabId === 'modules'/);
 });

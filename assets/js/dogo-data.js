@@ -487,7 +487,7 @@
     const response = await fetch(paymentApiBase + '/api/payments' + path, {
       method, headers, body: body ? JSON.stringify(body) : undefined
     });
-    const result = await response.json();
+    const result = await response.json().catch(()=>{throw Object.assign(new Error('Invalid payment API response'),{status:response.status,invalidResponse:true});});
     if (!response.ok || !result.success) {
       const error = new Error(result.error || 'Payment API request failed.');
       error.status = response.status;
