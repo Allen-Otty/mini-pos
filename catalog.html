@@ -236,6 +236,7 @@
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/biz-profiles.js"></script>
   <script src="assets/js/pos-extras.js"></script>
+  <script src="assets/js/market-categories.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
   <script>
@@ -486,6 +487,13 @@
         placeholder: isMenu ? 'Select menu category' : 'Select Category (Optional)',
         keepValue: p && p.category
       });
+      if (!isMenu) {
+        DogoMarketCategories.addTo($('fCat'));
+        const saved = p && p.category;
+        const same = Array.from($('fCat').options).filter(o => o.value === saved);
+        if (same.length > 1 && same[0].textContent.endsWith(' (existing)')) same[0].remove();
+        if (saved && !Array.from($('fCat').options).some(o => o.value === saved)) $('fCat').add(new Option(saved, saved));
+      }
       $('fCode').value = p ? p.code : '';
       $('fName').value = p ? p.name : '';
       $('fPrice').value = p ? p.price : '0.00';
