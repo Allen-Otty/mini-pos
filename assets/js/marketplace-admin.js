@@ -7,9 +7,23 @@ const selected=new Set(),listingStates=new Map();
 let locationReady=false,locationInitialized=false,experienceReady=false,operatorAuthorized=null,checkingAccess=false,storeCheckIssue='';
 const platformMode=new URLSearchParams(location.search).get("scope")==="platform";
 if(platformMode){location.replace("admin/index.html#market");return;}
-let key;
+let key,dirty=false,restored=false;
+const fields=['m-name','m-town','m-about','m-slug','m-phone','m-branch','m-publish'];
+$('store-form').addEventListener('input',()=>{dirty=true;});
+function resume(){
+ if(restored)return;
+ restored=true;
+ const saved=JSON.parse(sessionStorage.getItem(key)||'{}');
+ if(saved.draft){
+  dirty=true;
+  fields.forEach(id=>$(id)[id==='m-publish'?'checked':'value']=saved.draft[id]);
+ }
+ if(saved.hash===location.hash)requestAnimationFrame(()=>scrollTo(0,saved.y||0));
+}
+
 function remember(){
- if(key)sessionStorage.setItem(key,JSON.stringify({page,ids:[...selected],filter:$('product-filter').value}));
+ if(key)sessionStorage.setItem(key,JSON.stringify({page,hash:location.hash,y:scrollY,
+ draft:dirty?Object.fromEntries(fields.map(id=>[id,$(id)[id==='m-publish'?'checked':'value']])):null,ids:[...selected],filter:$('product-filter').value}));
 }
 function restore(){
  key=JSON.stringify(['store',ctx.session.user.id,bid,ctx.branchId||ctx.profile.branch_id]);
@@ -87,7 +101,8 @@ async function loadReadiness(){
 async function loadStore(){
  store=checked(await sb.from('marketplace_stores').select('business_id,slug,name,town,about,whatsapp,published').eq('business_id',bid).maybeSingle());
  const approval=checked(await sb.from('marketplace_moderation').select('approved').eq('business_id',bid).maybeSingle());
- if(store){$('m-name').value=store.name;$('m-slug').value=store.slug;$('m-town').value=store.town;$('m-phone').value=store.whatsapp;$('m-about').value=store.about;$('m-publish').checked=store.published;}
+ if(dirty){/* Preserve local edits during refresh. */}
+ else if(store){$('m-name').value=store.name;$('m-slug').value=store.slug;$('m-town').value=store.town;$('m-phone').value=store.whatsapp;$('m-about').value=store.about;$('m-publish').checked=store.published;}
  else {$('m-name').value=ctx.business?.name||'';$('m-slug').value=(ctx.business?.name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,63);}
  $('approval-status').textContent=$('setup-status').textContent;
  $('store-link').hidden=!(store?.published&&approval?.approved);if(store)$('store-link').href='marketplace.html?shop='+encodeURIComponent(store.slug);
@@ -150,7 +165,7 @@ $('publish-products').onclick=()=>publishSelection(true);$('unpublish-products')
 $('store-form').onsubmit=async e=>{e.preventDefault();if(!allowWrite())return;const b=e.submitter;if(b)b.disabled=true;try{
  const payload={business_id:bid,name:$('m-name').value.trim(),slug:$('m-slug').value.trim(),town:$('m-town').value.trim(),whatsapp:$('m-phone').value.trim(),about:$('m-about').value.trim(),published:$('m-publish').checked};
  if(locationReady)payload.branch_id=$('m-branch').value||null;
- checked(await sb.from('marketplace_stores').upsert(payload,{onConflict:'business_id'}));await loadReadiness();await loadStore();status('Storefront saved.');route();
+ checked(await sb.from('marketplace_stores').upsert(payload,{onConflict:'business_id'}));dirty=false;remember();await loadReadiness();await loadStore();status('Storefront saved.');route();
  }catch(e){status(e.code==='23505'?'This store link is already in use. Choose another slug.':saveError(e, 'Could not save storefront. Check the details and try again.'));}finally{syncWriteAccess();}};
 let recovering=false;
 function explain(error){
@@ -177,12 +192,12 @@ async function refresh(){
   await loadReadiness();
   if(!experienceReady)return;
   await loadStore();
-  snapshot.replaceChildren();status('');route();
+  snapshot.replaceChildren();status('');route();resume();
  }catch(error){status(explain(error));}
  finally{recovering=false;}
 }
 $('retry-store-access').onclick=refresh;
-window.addEventListener('online',()=>{if(key)refresh();});
+window.addEventListener('online',()=>{if(key&&!dirty)refresh();});
 $('product-filter').oninput=renderProducts;$('prev-product').onclick=()=>{page=Math.max(0,page-1);loadProducts().catch(()=>status('Could not load products.'));};$('next-product').onclick=()=>{page++;loadProducts().catch(()=>status('Could not load products.'));};
 (async()=>{
  try{
