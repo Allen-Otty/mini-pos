@@ -189,7 +189,12 @@
     // Catalogue changes made offline: { op: 'insert'|'update', id, rec }. Inserts carry a client-made uuid,
     // so a retry after a dropped connection can never create the item twice.
     function enqueueProduct(uid, entry) { const q = prodQ(uid); q.push(entry); return saveProdQ(uid, q); }
-    function enqueueSale(uid, entry) { const q = queue(uid); q.push(entry); return saveQueue(uid, q); }
+    function enqueueSale(uid, entry) {
+      const q=queue(uid), existing=q.find(row=>row.args.p_offline_uuid===entry.args.p_offline_uuid);
+      if(existing)return JSON.stringify(existing.authorization)===JSON.stringify(entry.authorization);
+      q.push(entry);
+      return saveQueue(uid,q);
+    }
 
     async function syncSales(ctx) {
       const uid = ctx && ctx.profile && ctx.profile.id;
@@ -236,11 +241,11 @@
         let q = sq.length ? [] : queue(uid);
         while (q.length && barCtx === ctx && localStorage.getItem('dogo_locked') !== '1') {
           const e = q[0];
-          const { data, error } = e.authorization
+          const { data, error, status } = e.authorization
             ? await sb.rpc('sync_authorized_offline_sale', e.authorization)
             : { error: { message: 'Legacy offline sale requires manual reconciliation.' } };
           if (error) {
-            if (isNetworkErr(error) || !isOnline() || ['PGRST301', 'PGRST303', '40001', '40P01', '57014'].includes(error.code)) {
+            if (isNetworkErr(error) || !isOnline() || status===0 || status===401 || status===429 || status>=500 || ['PGRST202','PGRST301', 'PGRST303', '40001', '40P01', '57014'].includes(error.code)) {
               lastError = 'Could not sync yet. Reconnect or sign in again and retry.';
               break;
             }
@@ -252,6 +257,7 @@
             lastError = 'Server rejected a sale: ' + error.message;
             rejected++;
           } else {
+            if(!data){lastError='Awaiting sale confirmation. Retry is safe.';break;}
             synced++;
             sb.functions.invoke('etims-submit', { body: { sale_id: data } }).catch(() => {});
           }
@@ -329,7 +335,16 @@
       barCtx = ctx; recoverLegacy(ctx); refreshBar();
       window.addEventListener('online', () => { refreshBar(); syncSales(ctx); });
       window.addEventListener('offline', refreshBar);
-      if (isOnline()) syncSales(ctx);
+      // A server or token refresh can recover without a browser online event.
+      const retryPending = () => {
+        if (barCtx===ctx && isOnline() && !syncing && localStorage.getItem('dogo_locked')!=='1' &&
+            (queue(ctx.profile.id).length || shiftQ(ctx.profile.id).length || prodQ(ctx.profile.id).length)) {
+          syncSales(ctx).catch(()=>{lastError='Waiting to retry sync.';refreshBar();});
+        }
+      };
+      window.addEventListener('focus',retryPending);
+      window.setInterval(retryPending,30000);
+      retryPending();
     }
     return { isOnline, isNetworkErr, lsGet, lsSet, queue, failed, enqueueSale, enqueueProduct, productQueue: prodQ, enqueueShift, shiftQueue: shiftQ, syncSales, watch, refreshBar,
       // cached read-only data (products, customers, current shift...) so pages can open offline

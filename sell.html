@@ -711,6 +711,7 @@
     $('btnConfirmCloseShift').onclick = async () => {
       if (!currentShift) return;
       if (!OFF.isOnline()) return toast('Closing a shift needs a connection. Sell offline now and close once you are back online.');
+      if(pendingRegister)return toast('Check the unresolved checkout before closing this shift.');
       if (OFF.queue(uid).length || OFF.shiftQueue(uid).length) return toast('Sync the offline sale(s) / shift first (tap the bar at the bottom), then close the shift so the cash count is right.');
       const floatVal = Number(currentShift.opening_float || 0);
       const cashSalesTotal = shiftSales
@@ -1217,7 +1218,10 @@
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
     window.addEventListener('focus', () => refreshStock());
-    window.addEventListener('online', () => refreshStock(true));
+    window.addEventListener('online', async () => {
+      await Promise.allSettled([loadTills(),refreshStock(true)]);
+      renderShiftBar();drawCart();
+    });
     setInterval(() => { if (!tradingOpen()) $('payBtn').disabled = true; else if (stockReady && (!OFF.isOnline()||tillsReady) && cart.length && currentShift && !busy) $('payBtn').disabled = false; }, 30000); // lock/unlock the button at closing/opening time
     window.addEventListener('storage', e => { if (e.key === 'dogo_products_changed') refreshStock(true); });
     setInterval(() => refreshStock(), 90000);
@@ -1332,10 +1336,17 @@
     }
     const registerPendingKey='dogo_register_pending:'+ctx.businessId+':'+ctx.profile.id;
     let pendingRegister=null;
-    try { pendingRegister=JSON.parse(sessionStorage.getItem(registerPendingKey)||'null'); }catch(e){}
+    try {
+      pendingRegister=JSON.parse(localStorage.getItem(registerPendingKey)||sessionStorage.getItem(registerPendingKey)||'null');
+    }catch(e){}
     function saveRegisterPending(value){
       pendingRegister=value; $('recoverRegister').hidden=!value;
-      try{if(value)sessionStorage.setItem(registerPendingKey,JSON.stringify(value));else sessionStorage.removeItem(registerPendingKey);}catch(e){}
+      try{
+        if(value)localStorage.setItem(registerPendingKey,JSON.stringify(value));
+        else localStorage.removeItem(registerPendingKey);
+        sessionStorage.removeItem(registerPendingKey);
+        return true;
+      }catch(e){return false;}
     }
     $('recoverRegister').hidden=!pendingRegister;
     $('recoverRegister').onclick=async()=>{
@@ -1364,7 +1375,8 @@
       const args={p_shift:currentShift.id,p_customer:$('cust').value||null,p_items:items,p_mode:priceMode(),p_discount:discount(),p_tenders:parts,p_delivery:delivery,p_total:grand,p_serials:serials||[]};
       const fingerprint=await registerFingerprint(args);
       if(pendingRegister&&pendingRegister.fingerprint!==fingerprint)return {error:{message:'A previous checkout is unresolved. Restore its original details and retry before creating another sale.'}};
-      if(!pendingRegister)saveRegisterPending({fingerprint,key:crypto.randomUUID()});
+      if(!saveRegisterPending(pendingRegister||{fingerprint,key:crypto.randomUUID()}))
+        return {error:{message:'Free device storage to save the checkout reference before payment.'}};
       let result;
       try { result=await sb.rpc('process_register_sale',{...args,p_key:pendingRegister.key}); }
       catch(e){return {error:{message:'Connection interrupted; retry the same checkout to reconcile.'}};}
@@ -1383,6 +1395,8 @@
       const invalid = cart.find(l => !DogoPosExtras.quantity(products.find(p => p.id === l.p.id) || {stock: 0}, l.qty));
       if (invalid) return toast('Check available quantity for ' + invalid.p.name + ' before payment.');
       const method = $('payMethod').value;
+      if(pendingRegister&&(!OFF.isOnline()||DIGITAL[method]||method==='pochi'))
+        return toast('Check the previous sale before changing payment method or recording offline.');
       if (!$('saleDiscount').checkValidity()) return toast('Enter a valid discount percentage.');
       if (advanced() && (!OFF.isOnline() || DIGITAL[method] || method==='pochi')) return toast('Price options, delivery and split tender require an online cash, card or credit checkout.');
       if (method==='cash' && $('amtRecv').value && Number($('amtRecv').value)<lastTotal) return toast('Cash received is below the total.');
@@ -1412,8 +1426,10 @@
       $('payBtn').disabled = true;
       busy = true;
       const useRegister=OFF.isOnline() && method!=='pochi';
-      const r = useRegister ? await recordRegister(method,serialPicks) : await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef });
-      busy = false;
+      let r;
+      try { r = useRegister ? await recordRegister(method,serialPicks) : await recordSale({ snap: snapOf(cart), customerId: $('cust').value || null, shiftId: currentShift.id, pay: method, ref: pochiRef }); }
+      catch(error){r={error:{message:'Could not confirm checkout. Check the previous sale before retrying.'}};}
+      finally{busy=false;}
       if (r.error) { toast(r.error.message.includes('Insufficient stock') ? r.error.message : 'Could not complete sale: ' + r.error.message); drawCart(); return; }
       if (serialPicks && !r.offline && !useRegister) {
         const sv = await sb.rpc('sell_serials', { p_sale_id: r.id, p_items: serialPicks });
