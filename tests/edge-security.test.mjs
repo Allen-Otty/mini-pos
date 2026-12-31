@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {proxyApi} from '../api-proxy.js';
 import {validateProduction} from '../production-config.js';
 import {rateLimit,clientIp} from '../payments/rate-limit.js';
+test('same-origin API health check uses the fixed upstream and still requires edge configuration',async()=>{
+ let calls=0;
+ const request=new Request('https://dogopos.co.ke/api/healthz');
+ const send=async(url,options)=>{calls++;assert.equal(url,'https://dogo-pos-api.onrender.com/api/healthz');assert.equal(options.headers.get('x-dogo-proxy-secret'),'a'.repeat(32));return Response.json({status:'ok'});};
+ assert.equal((await proxyApi(request,{},send)).status,503);assert.equal(calls,0);
+ const r=await proxyApi(request,{API_PROXY_SECRET:'a'.repeat(32)},send);
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:'ok'});assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.equal((await proxyApi(new Request('https://dogopos.co.ke/api/healthz/private'),{API_PROXY_SECRET:'a'.repeat(32)},send)).status,404);
+});
 test('proxy preserves auth and raw webhook bytes without forwarding spoofed headers',async()=>{
  const body='{"amount": 10}';
  const r=await proxyApi(new Request('https://dogopos.co.ke/api/payments/callbacks/paystack?x=1',{method:'POST',body,headers:{authorization:'Bearer test','x-paystack-signature':'sig','x-forwarded-for':'fake',cookie:'secret'}}),{API_PROXY_SECRET:'test-secret-012345678901234567890123'},async(url,opts)=>{

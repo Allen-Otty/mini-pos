@@ -23,6 +23,9 @@ test('Express serves public pages and rejects private paths',async t=>{
  }
  for(const p of ['/server.js','/payments/store.js','/supabase/migrations/20261011_unique_receipt_numbers.sql','/.env','/package.json','/scan-invoice.js','/api/unknown']) assert.ok([403,404].includes((await fetch(origin+p)).status),p);
  assert.equal((await fetch(origin+'/healthz')).headers.get('x-content-type-options'),'nosniff');
+ assert.equal((await fetch(origin+'/api/healthz')).status,403);
+ const health=await fetch(origin+'/api/healthz',{headers:{'x-dogo-proxy-secret':'test-secret-012345678901234567890123'}});
+ assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok'});assert.equal(health.headers.get('cache-control'),'no-store');
  assert.equal((await fetch(origin+'/api/payments/gateways')).status,403);
  assert.equal((await fetch(origin+'/api/payments/gateways',{headers:{'x-dogo-proxy-secret':'test-secret-012345678901234567890123'}})).status,503);
 });

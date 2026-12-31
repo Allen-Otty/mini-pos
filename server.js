@@ -55,6 +55,8 @@ app.use((req,res,next)=>{
 });
 app.use('/api', (req,res,next)=>{res.set('Cache-Control','no-store');requireEdge(req,res,next);});
 app.get('/healthz', (_req,res)=>res.json({status:'ok'}));
+// Same-origin Worker checks reach this alias through the authenticated edge proxy.
+app.get('/api/healthz', (_req,res)=>res.json({status:'ok'}));
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 
