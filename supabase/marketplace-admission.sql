@@ -1,4 +1,4 @@
--- Run last, after experience and location stock. Existing selections remain private.
+-- Apply after marketplace experience. Existing selections remain private.
 begin;
 create or replace function marketplace_private.merchant_admin(bid uuid) returns boolean
 language sql stable security definer set search_path='' as $$
@@ -127,7 +127,7 @@ language sql stable security definer set search_path='' as $$
  join public.products p on p.id=l.product_id and p.business_id=l.business_id
  join public.marketplace_listing_reviews r on r.business_id=l.business_id and r.product_id=l.product_id and r.approved and r.fingerprint=marketplace_private.catalogue_fingerprint(p.name,p.category,p.description,p.photo_url)
  where s.published and b.active and m.approved and not p.archived and not p.track_lots and not p.track_serials
- and (lower(coalesce(p.item_type,'product'))='service' or p.stock is null or public.register_available_qty(p.business_id,p.id,s.branch_id,p.stock)-marketplace_private.location_reserved(p.business_id,p.id,s.branch_id)>0)
+ and (lower(coalesce(p.item_type,'product'))='service' or p.stock is null or p.stock>0)
  and (coalesce(store_slug,'')='' or s.slug=store_slug)
  and (coalesce(q,'')='' or strpos(lower(p.name||' '||coalesce(p.category,'')||' '||s.name||' '||s.town),lower(left(q,100)))>0)
  order by p.name,p.id limit greatest(1,least(coalesce(take,24),60)) offset greatest(0,least(coalesce(skip,0),10000));
