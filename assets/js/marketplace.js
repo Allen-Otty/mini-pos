@@ -73,7 +73,20 @@ function showDetails(p){
  const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
  const bar=node('div',null,'pd-bar');bar.append(save,addButton);
  details.append(productPhoto(p),share,head,meta,seller,node('h4','Description'),node('p',p.description||'Contact the merchant for more details.'),bar);
+ showSimilar(p,details,bar);
  if(!$('product-dialog').open)$('product-dialog').showModal();
+}
+// Same category first, otherwise more from the same shop. Only real published listings.
+async function showSimilar(p,details,bar){
+ const find=async(q,slug)=>{const rows=await rpc('marketplace_browse_products',{q,store_slug:slug,take:12,skip:0});return (Array.isArray(rows)?rows:[]).filter(x=>x.product_id!==p.product_id);};
+ try{
+  let title='Similar products',rows=p.category?await find(String(p.category).slice(0,100),''):[];
+  if(!rows.length){title='More from this shop';rows=await find('',p.slug);}
+  if(!rows.length||!bar.isConnected)return;
+  const rail=node('div',null,'pd-similar');
+  for(const x of rows.slice(0,8)){const card=node('button',null,'pd-similar-item');card.type='button';card.append(productPhoto(x),node('span',x.name),node('strong',x.price===null?'Request quote':money(x.price)));card.onclick=()=>{showDetails(x);$('product-dialog').scrollTop=0;};rail.append(card);}
+  details.insertBefore(node('h4',title),bar);details.insertBefore(rail,bar);
+ }catch{}
 }
 function productCard(p) {
  const el=node('article',null,'dogo-card product-card'), picture=node('div',null,'product-visual');picture.append(productPhoto(p));

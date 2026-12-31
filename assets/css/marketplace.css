@@ -308,3 +308,8 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
   #details-body .pd-share { align-self: flex-end; }
   #details-body .pd-bar { margin-top: auto; }
 }
+
+.pd-similar { display: flex; gap: 10px; overflow-x: auto; flex: none; padding-bottom: 8px; }
+.pd-similar-item { flex: 0 0 140px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; }
+#details-body .pd-similar-item img, .pd-similar-item .product-placeholder { width: 100%; height: 110px; min-height: 0; object-fit: cover; }
+@media (max-width: 767px) { #product-dialog[open] { padding-bottom: 0; } }
