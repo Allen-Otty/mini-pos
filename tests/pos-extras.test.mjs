@@ -44,3 +44,10 @@ test('register pricing applies wholesale or existing bundles, then discount; spl
   assert.equal(splitTender(160, 160), null);
   assert.equal(splitTender(160, 0.001), null);
 });
+
+test('flags packets sold by weight or volume, not loose goods', () => {
+  const { looksPackaged } = env.window.DogoPosExtras;
+  for (const [name, unit] of [['Biscuits 109g', 'g'], ['Cooking Oil 1L', 'litre'], ['Flour 2 kg', 'kg'], ['Juice 500ml', 'ml']]) assert.equal(looksPackaged({ name, unit }), true, name);
+  for (const [name, unit] of [['Sugar', 'kg'], ['Biscuits 109g', 'piece'], ['Cable 2m', 'metre'], ['Omo 2 lots', 'g']]) assert.equal(looksPackaged({ name, unit }), false, name);
+  assert.equal(looksPackaged({ name: 'Biscuits 109g', unit: 'g', archived: true }), false);
+});
