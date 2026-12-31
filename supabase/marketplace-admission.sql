@@ -9,7 +9,12 @@ alter table public.marketplace_moderation add column state text not null default
  add column reason text, add column submitted_at timestamptz;
 update public.marketplace_moderation set state=case when approved then 'Approved' else 'Suspended' end;
 alter table public.marketplace_moderation add check(approved=(state='Approved'));
-update public.marketplace_listing_reviews set approved=false;
+-- Do not erase reviews if this runs against a different baseline.
+do $$ begin
+ if exists(select from public.marketplace_listing_reviews where approved) then
+  raise exception 'Preserve and reconcile prior approvals before rollout';
+ end if;
+end $$;
 create table marketplace_private.blocks(bid uuid,pid uuid,reason text not null,primary key(bid,pid));
 alter table marketplace_private.blocks enable row level security;
 revoke all on marketplace_private.blocks from public,anon,authenticated;
@@ -100,7 +105,7 @@ begin
  end if;
  return new;
 end $$;
-create trigger sync_market after update on public.products for each row execute function marketplace_private.sync_review();
+create trigger sync_market after update of name,category,photo_url,description,price,unit,archived,track_lots,track_serials on public.products for each row execute function marketplace_private.sync_review();
 create or replace function marketplace_private.stores(q text, store_slug text, take integer, skip integer)
 returns table(slug text,name text,town text,about text,whatsapp text)
 language sql stable security definer set search_path='' as $$
@@ -132,4 +137,5 @@ language sql stable security definer set search_path='' as $$
  and (coalesce(q,'')='' or strpos(lower(p.name||' '||coalesce(p.category,'')||' '||s.name||' '||s.town),lower(left(q,100)))>0)
  order by p.name,p.id limit greatest(1,least(coalesce(take,24),60)) offset greatest(0,least(coalesce(skip,0),10000));
 $$;
+notify pgrst, 'reload schema';
 commit;
