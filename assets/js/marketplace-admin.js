@@ -55,7 +55,6 @@ function saveError(error, fallback) {
  return fallback;
 }
 async function loadReadiness(){
- $('store-setup').hidden=false;
  checkingAccess=true;syncWriteAccess();
  try{
  const result=await sb.rpc('marketplace_merchant_readiness');
@@ -82,7 +81,7 @@ async function loadReadiness(){
   $('setup-checklist').replaceChildren();
   $('setup-checklist').hidden=false;
   $('store-setup').querySelector('h2').textContent='Store setup';
-  $('setup-status').textContent=missingSchema(error)?'Store checks are unavailable until Dogo completes the store update. Store approval and operator access are separate checks.':error?.code==='42501'?'An active business admin account is required. Ask the platform owner to check your access.':'Store checks could not be loaded. Retry to verify your account and publication status.';
+  $('setup-status').textContent=missingSchema(error)?'Store checks are unavailable until Dogo completes the store update.':error?.code==='42501'?'An active business admin account is required. Ask the platform owner to check your access.':'Store checks could not be loaded. Retry to verify your account and publication status.';
  }finally{checkingAccess=false;syncWriteAccess();}
 }
 async function loadStore(){
@@ -118,6 +117,8 @@ async function loadProducts() {
  listingStates.clear();
  for(const p of (await queue())?.products||[])listingStates.set(p.id,p.blocked?'Taken down · '+p.blocked:p.published?'Published':'POS only');}
  renderProducts();
+ try{sessionStorage.setItem(key+':summary',JSON.stringify({name:store.name,state:$('setup-status').textContent,
+ items:products.map(p=>p.name+' · '+D.kes(p.price)+' · '+(listingStates.get(p.id)||'POS only'))}));}catch{}
 }
 function renderProducts(){
  const body=$('listing-rows');body.replaceChildren();$('prev-product').disabled=page===0;$('next-product').disabled=!moreProducts;
@@ -151,8 +152,51 @@ $('store-form').onsubmit=async e=>{e.preventDefault();if(!allowWrite())return;co
  if(locationReady)payload.branch_id=$('m-branch').value||null;
  checked(await sb.from('marketplace_stores').upsert(payload,{onConflict:'business_id'}));await loadReadiness();await loadStore();status('Storefront saved.');route();
  }catch(e){status(e.code==='23505'?'This store link is already in use. Choose another slug.':saveError(e, 'Could not save storefront. Check the details and try again.'));}finally{syncWriteAccess();}};
-$('retry-store-access').onclick=async()=>{await loadReadiness();if(store)try{await loadProducts();}catch{status('Could not refresh listing status. Your selection is retained.');}};
+let recovering=false;
+function explain(error){
+ if(!navigator.onLine)return 'Offline. Showing saved data.';
+ if(error?.status===401||error?.code==='PGRST301')return 'Session expired. Sign in again.';
+ if(error?.status===403||error?.code==='42501')return 'Shop admin permission required.';
+ return 'Server could not refresh your store. Retry below.';
+}
+const snapshot=el('section',null);
+$('market-status').after(snapshot);
+async function refresh(){
+ if(recovering)return;
+ recovering=true;
+ try{
+  if(ctx.offline){
+   const live=await D.requireSession();
+   if(!live)return;
+   if(live.offline){status(navigator.onLine?'Sign-in server is slow. Showing saved data.':'Offline. Showing saved data.');return;}
+   if(live.session.user.id!==ctx.session.user.id||live.profile.business_id!==bid||live.profile.branch_id!==ctx.profile.branch_id||live.profile.role!=='admin'){
+    location.reload();return;
+   }
+   ctx.offline=false;
+  }
+  await loadReadiness();
+  if(!experienceReady)return;
+  await loadStore();
+  snapshot.replaceChildren();status('');route();
+ }catch(error){status(explain(error));}
+ finally{recovering=false;}
+}
+$('retry-store-access').onclick=refresh;
+window.addEventListener('online',()=>{if(key)refresh();});
 $('product-filter').oninput=renderProducts;$('prev-product').onclick=()=>{page=Math.max(0,page-1);loadProducts().catch(()=>status('Could not load products.'));};$('next-product').onclick=()=>{page++;loadProducts().catch(()=>status('Could not load products.'));};
-(async()=>{try{ctx=await D.boot('marketplace',{adminOnly:true});if(!ctx)return;if(ctx.offline){status('Connect to the internet to manage your public store.');return;}bid=ctx.businessId;restore();if(!platformMode&&ctx.profile?.role==='admin'&&bid){try{await loadReadiness();await loadStore();route();}catch(e){if(!ctx.platform)throw e;}}status('');}catch(e){status('Marketplace is not available. Confirm database setup and sign-in.');}})();
+(async()=>{
+ try{
+  ctx=await D.boot('marketplace',{adminOnly:true});
+  if(!ctx)return;
+  bid=ctx.businessId;restore();
+  $('store-setup').hidden=false;
+  const saved=JSON.parse(sessionStorage.getItem(key+':summary')||'null');
+  if(saved){
+   snapshot.append(el('h3','Saved catalogue · '+saved.name),el('p',saved.state));
+   for(const item of saved.items)snapshot.append(el('p',item));
+  }
+  if(ctx.offline)status(navigator.onLine?'Refreshing sign-in…':'Offline. Showing saved data.');
+  if(navigator.onLine)await refresh();
+ }catch(error){status(explain(error));}
 })();
-
+})();
