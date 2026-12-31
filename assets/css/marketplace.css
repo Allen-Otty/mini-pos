@@ -246,3 +246,15 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 }
 
 @media(max-width:767px){.market-mobile-nav :is(a,button){flex:1;min-width:0;white-space:normal;text-align:center}.market-header-inner:not(:has(.market-search)) .market-nav{flex-wrap:wrap}.market-header-inner:not(:has(.market-search)) .market-nav a{min-height:44px}}
+
+/* Stories home */
+#market-home #category-chips { display: flex; flex-wrap: nowrap; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+#market-home #category-chips .category-chip { flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: none; color: inherit; padding: 0; font-size: 11px; white-space: normal; }
+#market-home #category-chips .category-chip::before { content: attr(data-initial); display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--dogo-brand-forest); background: var(--dogo-brand-lime); color: var(--dogo-on-accent); font-size: 20px; font-weight: 800; }
+#market-home #category-chips .category-chip[aria-pressed="true"] { text-decoration: underline; }
+.story-rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin-block: 14px; }
+.story-rail[hidden], .sell-on-dogo[hidden] { display: none; }
+.story-slide { flex: 0 0 min(82%, 340px); scroll-snap-align: start; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 140px; padding: 16px; border-radius: 22px; background: var(--dogo-brand-forest); color: var(--dogo-brand-lime); text-decoration: none; }
+.story-slide strong { font-size: 20px; }
+.story-slide span { align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--dogo-brand-lime); color: var(--dogo-on-accent); font-weight: 800; }
+.sell-on-dogo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 18px; padding: 16px; border: 2px dashed var(--dogo-brand-forest); border-radius: 20px; }

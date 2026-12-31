@@ -176,7 +176,7 @@ $('town-filter').onchange=()=>searchFor($('town-filter').value);
 $('layout-choice').onchange=()=>{ux.save($('layout-choice').value);applyLayout();};
 $('grid-view').onclick=()=>setLayout(false);$('quick-view').onclick=()=>setLayout(true);
 $('saved-toggle').onclick=()=>showCollection('saved');
-$('mobile-search-toggle').onclick=()=>{$('search').scrollIntoView({block:'center'});$('search').focus();};
+$('mobile-search-toggle').onclick=()=>$('category-chips').scrollIntoView({block:'center'});
 $('recent-toggle').onclick=()=>showCollection('recent');
 $('collection-close').onclick=()=>{++collectionGeneration;$('collection-dialog').close();};
 $('collection-dialog').addEventListener('close',()=>{++collectionGeneration;});
