@@ -185,5 +185,5 @@ $('details-close').onclick=()=>$('product-dialog').close();
 $('more-stores').onclick=()=>load('stores',true);$('more-products').onclick=()=>load('products',true);
 $('cart-toggle').onclick=$('mobile-cart-toggle').onclick=$('quick-checkout').onclick=()=>{$('cart-note').textContent='';renderCart();openCart();};
 $('cart-close').onclick=()=>$('cart').close();
-$('recent-toggle').hidden=!collections.recent.length;renderFilters();await restoreCart();renderCart();applyLayout();ux.ready.then(()=>ux.track('view'));$('search').value=search;refresh();if(location.hash==='#cart')openCart();if(location.hash==='#search')$('search').focus();
+$('recent-toggle').hidden=!collections.recent.length;renderFilters();await restoreCart();renderCart();applyLayout();ux.ready.then(()=>ux.track('view'));$('search').value=search;refresh();if(location.hash==='#cart')openCart();if(location.hash==='#wishlist')showCollection('saved');if(location.hash==='#recent')showCollection('recent');if(location.hash==='#categories')$('category-chips').scrollIntoView({block:'center'});if(location.hash==='#search')$('search').focus();
 })();

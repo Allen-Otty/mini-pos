@@ -19,7 +19,7 @@
   if(buyer&&!document.querySelector('.market-mobile-nav')){
    const nav=document.createElement('nav');nav.className='market-mobile-nav dogo-buyer-primary';nav.setAttribute('aria-label','Mobile marketplace navigation');
    const main=location.hostname.endsWith('.dogopos.co.ke')?'https://dogopos.co.ke':'';
-   for(const [label,href] of [['Home','/marketplace.html'],['Search','/marketplace.html#search'],['Cart','/marketplace.html#cart'],['Orders','/marketplace-order.html'],['Account','/my-dogo.html?account=1']]){
+   for(const [label,href] of [['Home','/marketplace.html'],['Categories','/marketplace.html#categories'],['Cart','/marketplace.html#cart'],['Wishlist','/marketplace.html#wishlist'],['Account','/my-dogo.html?account=1']]){
     const a=document.createElement('a');a.textContent=label;a.href=main+href;if(href.split(/[?#]/)[0]===location.pathname&&!href.includes('#'))a.setAttribute('aria-current','page');nav.append(a);
    }
    document.body.append(nav);

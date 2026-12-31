@@ -44,3 +44,11 @@ select{display:block;width:100%;margin:10px 0 18px;border:1px solid var(--dogo-b
 .dogo-partner-options{margin-top:20px;padding:16px;border:1px solid var(--dogo-brand-border);border-radius:16px;background:var(--dogo-brand-surface)}
 .dogo-partner-options summary{cursor:pointer;font-weight:700}
 .dogo-partner-links{display:grid;gap:8px;margin-top:10px}.dogo-partner-links a{padding:10px 0}
+
+/* Account menu: grouped full-width rows */
+.account-list { display: flex; flex-direction: column; margin-block: 16px; }
+.account-list h2 { margin: 18px 0 0; padding: 8px 4px; font-size: 13px; opacity: .65; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.account-list a { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 0 4px; color: inherit; text-decoration: none; font-weight: 600; }
+.account-list a[hidden] { display: none; }
+.account-list i { width: 28px; text-align: center; font-style: normal; font-size: 20px; }
+.account-list a::after { content: '›'; margin-left: auto; font-size: 24px; }

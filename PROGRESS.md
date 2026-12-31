@@ -7,4 +7,5 @@
 1. Failing GitHub runs: the two recent failures were `tests/browser/commerce-workflows.mjs`; the run for f2ff67b passed. Cause not confirmed (logs not downloaded).
 2. Sell by amount or quantity: patch applies but is not applied. The database recalculates totals from quantity x price, so an exact typed amount needs a migration across the register, card, payment-quote and offline-sync pricing functions before the till may charge it. Needs testing off live, then owner approval to apply.
 7. Stories design (partly): buyer home has category circles, shop story cards, Sell on Dogo and the five tabs. Flash sales, Everyday offers and "was" prices are not built (no offer data yet).
+Account page: Jumia-style grouped list (orders, wishlist, recently viewed, business, password).
 4-6, 8-9. Not started.
