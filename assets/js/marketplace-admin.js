@@ -33,7 +33,12 @@ function restore(){
 }
 window.addEventListener('pagehide',remember);
 function route(){
- const tab=location.hash==='#listings-section'?'catalogue':location.hash.slice(1)||'overview';
+ const requested=location.hash==='#listings-section'?'catalogue':location.hash.slice(1);
+ const tab=['catalogue','storefront','insights'].includes(requested)?requested:'overview';
+ for(const link of document.querySelectorAll('.dogo-section-tabs a')){
+  if(link.getAttribute('href')==='#'+tab)link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
  $('merchant-section').hidden=tab!=='storefront'&&(tab!=='catalogue'||!!store);
  $('listings-section').hidden=tab!=='catalogue'||!store;
  $('store-setup').hidden=['catalogue','storefront','insights'].includes(tab);
@@ -56,6 +61,7 @@ function syncWriteAccess(){
   button.disabled=checkingAccess||denied||!experienceReady||button.dataset.restricted==='true'||(button.dataset.marketWrite==='bulk'&&(!experienceReady||operatorAuthorized!==true))||(button.dataset.marketWrite==='pricing'&&button.dataset.listed!=='true');
  });
  $('retry-store-access').disabled=checkingAccess;
+ $('retry-store-access').textContent=experienceReady && operatorAuthorized===true?'Refresh status':'Retry store checks';
 }
 function allowWrite(bulk=false){
  if(checkingAccess||!experienceReady||operatorAuthorized===false||(bulk&&(!experienceReady||operatorAuthorized!==true))){syncWriteAccess();return false;}
@@ -80,21 +86,35 @@ async function loadReadiness(){
  if(locationReady){const draftBranch=locationInitialized?$('m-branch').value:r.branch_id||'';const branches=checked(await sb.from('branches').select('id,name').eq('business_id',bid).eq('active',true));$('m-branch').replaceChildren(el('option','Main store'));$('m-branch').firstElementChild.value='';for(const b of branches){const option=el('option',b.name);option.value=b.id;$('m-branch').append(option);}$('m-branch').value=draftBranch;locationInitialized=true;}
  const model=await queue();
  const count=model?.products.filter(p=>p.published).length||0;
- const steps=[['Complete store profile',!!model?.town?.trim(),'storefront'],['Publish products',count>0,'catalogue'],['Publish storefront',r.published,'storefront'],['Market admission',r.approved,'submit-shop']];
- $('setup-checklist').replaceChildren(...steps.map(([name,done,target])=>{
-  const li=el('li',null),link=el('a',(done?'✓ ':'○ ')+name);link.href='#'+target;li.append(link);return li;
+ const state=model?.state||'Draft';
+ const complete=!!model?.town?.trim() && !!(model.name?.trim() || r.profile_complete);
+ const canSubmit=complete && count>0 && ['Draft','Rejected'].includes(state) && operatorAuthorized;
+ const steps=[
+  ['Store profile',complete,'storefront','Complete profile'],
+  [count+(count===1?' product':' products')+' published',count>0,'catalogue','Approve & publish products'],
+  ['Storefront',r.published,'storefront','Publish storefront']
+ ];
+ $('setup-checklist').replaceChildren(...steps.map(([name,done,target,action])=>{
+  const li=el('li',null),link=el('a',null);
+  link.href='#'+target;
+  link.dataset.done=String(!!done);
+  const label=done?name:action;
+  link.append(el('span',done?'✓':'○'),el('strong',label),el('small',done?'Edit':'Open'));
+  li.append(link);return li;
  }));
- $('setup-status').textContent=(model?.state||'Draft')+' '+(model?.reason||'');
- $('submit-shop').disabled=!count||!model?.town?.trim()||!['Draft','Rejected'].includes(model.state);
- $('insights').textContent=count+' published · '+(model?.products.filter(p=>p.blocked).length||0)+' taken down';
+ $('setup-status').textContent='Market admission · '+state+(model?.reason?' — '+model.reason:'');
+ $('approval-status').textContent=$('setup-status').textContent;
+ $('submit-shop').hidden=!canSubmit;
+ $('submit-shop').disabled=!canSubmit;
+ $('store-counts').textContent=count+' published · '+(model?.products.filter(p=>p.blocked).length||0)+' taken down';
  }catch(error){
-  $('submit-shop').disabled=true;experienceReady=false;locationReady=false;$('store-location').hidden=true;
+  $('submit-shop').disabled=true;$('submit-shop').hidden=true;experienceReady=false;locationReady=false;$('store-location').hidden=true;
   storeCheckIssue=missingSchema(error)?'Bulk publishing is unavailable until Dogo completes the store update. Your selection and POS stock are unchanged.':'Publication access could not be checked. Retry store checks; your selection is retained.';
   if(error?.code==='42501')operatorAuthorized=false;
   else if(operatorAuthorized!==false)operatorAuthorized=null;
   $('setup-checklist').replaceChildren();
   $('setup-checklist').hidden=false;
-  $('store-setup').querySelector('h2').textContent='Store setup';
+  $('store-counts').textContent='Product totals unavailable.';
   $('setup-status').textContent=missingSchema(error)?'Store checks are unavailable until Dogo completes the store update.':error?.code==='42501'?'An active business admin account is required. Ask the platform owner to check your access.':'Store checks could not be loaded. Retry to verify your account and publication status.';
  }finally{checkingAccess=false;syncWriteAccess();}
 }
