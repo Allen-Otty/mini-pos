@@ -21,8 +21,25 @@
   initials(); stories();
   // Tapping a product's picture or name opens its details.
   document.addEventListener('click', e => {
-    const hit = e.target.closest('.product-card .product-visual, .product-card h3');
+    const hit = e.target.closest('.product-card h3');
     if (hit) hit.closest('.product-card').querySelector('.product-actions button').click();
   });
+  // The basket count is independent of the active tab.
+  const nav=document.querySelector('.market-mobile-nav');
+  const home=nav.querySelector('a'), categories=$('mobile-search-toggle');
+  function selectTab(tab){
+    nav.querySelectorAll('[aria-current]').forEach(item=>item.removeAttribute('aria-current'));
+    tab?.setAttribute('aria-current','page');
+  }
+  function updateTab(){
+    if($('cart').open)selectTab($('mobile-cart-toggle'));
+    else if($('collection-dialog').open && $('collection-dialog').dataset.collection==='saved')selectTab($('mobile-wishlist-toggle'));
+    else selectTab(home);
+  }
+  const dialogs=new MutationObserver(updateTab);
+  for(const id of ['cart','collection-dialog'])dialogs.observe($(id),{attributes:true,attributeFilter:['open']});
+  categories.addEventListener('click',()=>selectTab(categories));
+  chips.addEventListener('click',()=>selectTab(home));
+  updateTab();
   $('mobile-wishlist-toggle').onclick = () => $('saved-toggle').click();
 })();

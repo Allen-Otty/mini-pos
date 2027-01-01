@@ -137,7 +137,7 @@ dialog#cart::backdrop { background: var(--dogo-brand-forest-dark); background: c
 .quick-layout .product-card h3, .quick-layout .product-card > a, .quick-layout .product-card > p { grid-column: 2; }
 .quick-layout .product-card > .price { margin: 0; }
 .quick-layout .product-actions { grid-column: 3; grid-row: 1 / span 2; }
-.quick-layout .product-card > button { grid-column: 3; grid-row: 3 / span 2; }
+.quick-layout .product-card > button.dogo-btn { grid-column: 3; grid-row: 3 / span 2; }
 .quick-layout .product-card img, .quick-layout .product-placeholder { aspect-ratio: 1; }
 .quick-basket { position: sticky; top: 100px; padding: 20px; }
 .quick-basket h3 { margin-top: 0; }
@@ -206,11 +206,11 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
   .market-view-control { justify-content: flex-start; }
   .market-mobile-nav { display: flex; justify-content: space-around; position: fixed; bottom: 0; inset-inline: 0; z-index: 35; padding: 5px 4px calc(5px + env(safe-area-inset-bottom,0px)); background: var(--dogo-white-surface); border-top: 1px solid var(--dogo-border); box-shadow: var(--dogo-shadow-float); }
   .market-mobile-nav :is(a,button) { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 8px; font: 700 12px var(--dogo-font); color: var(--dogo-text); border: 0; border-radius: var(--dogo-radius-pill); background: transparent; white-space: nowrap; }
-  .market-mobile-nav #mobile-cart-toggle { background: var(--dogo-lime); }
+  .market-mobile-nav [aria-current=page] { background: var(--dogo-brand-lime); color: var(--dogo-on-accent); }
   .quick-layout .product-card { grid-template-columns: 70px minmax(0,1fr); grid-template-rows: auto auto auto auto auto; padding: 12px; }
   .quick-layout .product-visual { grid-row: 1 / span 4; }
   .quick-layout .product-actions { grid-column: 1/-1; grid-row: 5; }
-  .quick-layout .product-card > button { grid-column: 1/-1; grid-row: 6; }
+  .quick-layout .product-card > button.dogo-btn { grid-column: 1/-1; grid-row: 6; }
   .collection-items { gap: 8px; }
   .collection-items .dogo-card { padding: 9px; }
   .collection-items .product-card h3 { font-size: 13px; }
@@ -260,8 +260,9 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 .sell-on-dogo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 18px; padding: 16px; border: 2px dashed var(--dogo-brand-forest); border-radius: 20px; }
 
 /* One product per row, and a full-screen product view on phones */
-#market-home .products.products, #market-home .products[data-layout] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 560px; margin-inline: auto; }
-#market-home .product-card .product-visual { cursor: pointer; aspect-ratio: 1 / 1; height: auto; }
+#market-home .products.products, #market-home .products[data-layout] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width:100%; max-width: 720px; margin-inline: auto; }
+.product-card .product-visual { cursor:pointer; padding:0; border:0; background:none; width:100%; color:inherit; }
+#market-home .product-card .product-visual { height:clamp(140px,32svh,300px); }
 #market-home .product-card .product-visual img { width: 100%; height: 100%; object-fit: contain; }
 #market-home .product-card h3 { cursor: pointer; }
 #details-body img { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
@@ -288,23 +289,23 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 @media (max-width: 767px) {
   .dogo-market-shell .market-header { background: var(--dogo-brand-forest); border-radius: 0 0 26px 26px; }
   .dogo-market-shell .market-header .dogo-header__brand { color: var(--dogo-brand-lime); }
-  #market-home .content { padding-inline: 12px; }
+  #market-home { padding-inline: 12px; }
   #market-home .market-discovery { background: none; border: 0; box-shadow: none; padding: 0; }
   #market-home #layout-choice { display: none; }
-  .story-slide { flex-basis: 100%; min-height: 44svh; }
+  #market-home .story-slide { flex-basis: 100%; min-height: 150px; }
   .story-slide strong { font-size: 30px; }
-  #market-home #market-hero { grid-template-columns: 1fr; grid-template-rows: minmax(34svh, 1fr) auto; min-height: 62svh; margin-block: 0 16px; }
+  #market-home #market-hero { grid-template-columns: 1fr; grid-template-rows: 170px auto; min-height: auto; margin-block: 0 16px; }
   #market-home #market-hero .hero-photo { grid-row: 1; width: 100%; height: 100%; max-height: none; }
   #market-home #market-hero .hero-inner { grid-row: 2; }
   #market-home .products.products { max-width: none; }
-  #market-home .product-card .product-visual { aspect-ratio: auto; height: 58svh; }
+  #market-home .product-card .product-visual { height:clamp(146px,52vw,250px); }
 }
 @media (max-width: 767px) {
   .dogo-market-shell .market-header .dogo-product-label { color: var(--dogo-brand-lime); }
   #market-home #category-note { display: none; }
   #product-dialog[open] { display: flex; flex-direction: column; }
   #details-body { flex: 1 0 auto; display: flex; flex-direction: column; }
-  #details-body > img, #details-body > .product-placeholder { min-height: 34svh; }
+  #details-body > img { min-height: 28svh; }
   #details-body .pd-share { align-self: flex-end; }
   #details-body .pd-bar { margin-top: auto; }
 }
@@ -313,3 +314,36 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 .pd-similar-item { flex: 0 0 140px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; }
 #details-body .pd-similar-item img, .pd-similar-item .product-placeholder { width: 100%; height: 110px; min-height: 0; object-fit: cover; }
 @media (max-width: 767px) { #product-dialog[open] { padding-bottom: 0; } }
+
+
+/* Keep the name, shop, price and actions together when a photo is unavailable. */
+.product-placeholder {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  background:var(--dogo-brand-tint); color:var(--dogo-brand-forest); aspect-ratio:1; box-shadow:none;
+}
+.product-placeholder strong { font-size:22px; font-weight:800 }
+.product-placeholder small { font-size:11px; white-space:nowrap }
+#details-body > .product-placeholder { height:110px; min-height:0; aspect-ratio:auto }
+#market-home .products .product-card:has(.product-placeholder) {
+  display:grid; grid-template-columns:clamp(72px,21vw,98px) minmax(0,1fr); grid-template-rows:auto;
+  align-items:center; gap:5px 12px; padding:14px;
+}
+#market-home .products .product-card:has(.product-placeholder) > .product-visual {
+  grid-area:1 / 1 / 5 / 2; height:auto; aspect-ratio:1; align-self:start;
+}
+#market-home .products .product-card:has(.product-placeholder) > :is(h3,a,p) { grid-column:2; line-height:1.35 }
+#market-home .products .product-card:has(.product-placeholder) .price { margin:0; font-size:17px }
+#market-home .products .product-card:has(.product-placeholder) h3 { font-size:17px }
+#market-home .products .product-card:has(.product-placeholder) .product-actions { grid-area:5 / 1 / 6 / -1; margin-top:7px; gap:10px }
+#market-home .products .product-card:has(.product-placeholder) > button.dogo-btn { grid-area:6 / 1 / 7 / -1; margin-top:4px }
+#market-home .products .product-card:has(.product-placeholder) > .dogo-product-label { grid-column:1/-1 }
+#market-home :is(.quick-layout,.products[data-layout=list]) .product-visual:not(:has(.product-placeholder)) { height:auto; aspect-ratio:1 }
+#market-home .product-card .product-actions button { font-size:14px }
+#market-home .product-card .product-visual:focus-visible { outline:3px solid var(--dogo-brand-forest); outline-offset:2px }
+.dogo-market-shell .market-mobile-nav { gap:3px }
+.dogo-market-shell .market-mobile-nav :is(a,button) { padding-inline:2px; border-radius:14px }
+@media (max-width:767px){
+  #market-home #product-heading { scroll-margin-top:135px }
+  #market-home .products { min-width:0 }
+  .pd-head { flex-wrap:wrap }
+}
