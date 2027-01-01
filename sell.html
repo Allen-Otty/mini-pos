@@ -434,7 +434,7 @@
     let catSel = '', lastTotal = 0;
     const priceMode=()=> $('priceMode').value;
     const discount=()=> $('saleDiscount').checkValidity() ? Number($('saleDiscount').value || 0) : 0;
-    const adjustedLine=l=>DogoPosExtras.registerTotal(l.p,l.qty,priceMode(),discount(),window.DogoData.bundleTotal);
+    const adjustedLine=l=>l.amount ?? DogoPosExtras.registerTotal(l.p,l.qty,priceMode(),discount(),window.DogoData.bundleTotal);
     const advanced=()=>priceMode()!=='retail'||discount()>0||$('saleDelivery').checked||$('payMethod').value==='split';
     $('discountWrap').hidden=!['admin','manager'].includes(ctx.profile.role);
     $('priceMode').onchange=()=>drawCart();
@@ -1005,22 +1005,34 @@
     }
 
     let quantityOpen = false;
+    const amountFields = l => l.amount == null ? {} : { amount: l.amount };
+    function canSellAmount(p) {
+      const grant = OFF.cacheGet('offline_pricing', uid);
+      const row = grant?.products?.[p.id];
+      return priceMode()==='retail' && discount()===0 && !p.price_breaks?.length && p.price>0 &&
+        grant?.shiftId===currentShift?.id && row?.amount_unit===p.unit &&
+        Date.parse(grant.expiresAt)>Date.now() && sameOfflinePrice(p,row);
+    }
     async function addToCart(p) {
       if (!stockReady) { toast('Stock is unverified. Check the register notice before selling.'); return null; }
       if (busy || quantityOpen) return null;
       const l = cart.find(x => x.p.id === p.id);
-      let q;
+      let q, amount;
       if (DogoPosExtras.measured(p)) {
         if (!(Number(p.stock) > 0)) { toast(p.name + ' is out of stock'); return null; }
         quantityOpen = true;
-        try { q = await DogoPosExtras.pickQuantity(p, l && l.qty); }
+        try {
+          const entry = await DogoPosExtras.pickQuantity(p, l, canSellAmount(p));
+          if (!entry) return null;
+          ({qty:q,amount}=entry);
+        }
         finally { quantityOpen = false; }
       } else {
         q = DogoPosExtras.quantity(p, (l ? l.qty : 0) + 1);
         if (q === null) toast('No more stock available for ' + p.name);
       }
       if (q === null || busy) return null;
-      if (l) { l.qty = q; l.p = p; } else cart.push({ p, qty: q });
+      if (l) { l.qty = q; l.p = p; l.amount = amount; } else cart.push({ p, qty: q, amount });
       drawCart();
       return q;
     }
@@ -1028,6 +1040,7 @@
     function drawCart() {
       offlineStatus();
       const items = cart.reduce((a, l) => a + (DogoPosExtras.measured(l.p) ? 1 : l.qty), 0);
+      $('priceMode').disabled = $('saleDiscount').disabled = cart.some(l=>l.amount!=null);
       const lineTotal = adjustedLine;
       const total = +cart.reduce((a, l) => a + lineTotal(l), 0).toFixed(2);
       $('cnt').textContent = items + (items === 1 ? ' item' : ' items');
@@ -1041,7 +1054,7 @@
             <span class="dogo-cart-line__ico" style="${tint(l.p.category)}">${pillSvg()}</span>
             <div>
             <strong>${esc(l.p.name)}</strong>
-            <div class="dogo-muted" style="font-size:12.5px;">${kes(priceMode()==='wholesale' && l.p.wholesale_price!=null ? l.p.wholesale_price : l.p.price)} / ${esc(l.p.unit || 'piece')}${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
+            <div class="dogo-muted" style="font-size:12.5px;">${kes(priceMode()==='wholesale' && l.p.wholesale_price!=null ? l.p.wholesale_price : l.p.price)} / ${esc(l.p.unit || 'piece')}${l.amount != null ? ' · By amount' : lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
             </div>
           </div>
           <div style="text-align:right;"><strong>${kes(lineTotal(l))}</strong></div>
@@ -1168,17 +1181,17 @@
       if (busy || quantityOpen) return;
       if (advanced()) return toast('Finish or clear the price and delivery options before holding this order.');
       const h = holdUi();
-      if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
+      if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty, ...amountFields(l) })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
       if (!cart.length) return toast('Add items first');
-      try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty })))); } catch (e) { return toast('Could not hold this order'); }
+      try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty, ...amountFields(l) })))); } catch (e) { return toast('Could not hold this order'); }
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
     $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; $('priceMode').value='retail'; $('saleDiscount').value='0'; $('saleDelivery').checked=false; $('saleDelivery').onchange(); $('deliveryAddress').value=''; $('deliveryPhone').value=''; drawCart(); holdUi(); };
     drawTiles(); holdUi(); loadReadyGateways();
 
-    const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
-    const snapOf = list => list.map(l => ({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }));
-    const toLines = snap => snap.map(l => { const t = window.DogoData.bundleTotal(l.qty, l.price, l.breaks); const eff = l.qty ? +(t / l.qty).toFixed(4) : Number(l.price); return { product_id: l.product_id, code: l.code, name: l.name, qty: l.qty, price: t < l.qty * Number(l.price) - 0.001 ? eff : Number(l.price), vat_rate: Number(l.vat_rate || 0), unit: l.unit || 'piece', line_total: t }; });
+    const totalOf = list => list.reduce((a, l) => a + adjustedLine(l), 0);
+    const snapOf = list => list.map(l => ({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, ...amountFields(l), price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }));
+    const toLines = snap => snap.map(l => { const t = l.amount ?? window.DogoData.bundleTotal(l.qty, l.price, l.breaks); const eff = l.qty ? +(t / l.qty).toFixed(4) : Number(l.price); return { product_id: l.product_id, code: l.code, name: l.name, qty: l.qty, ...amountFields(l), price: t < l.qty * Number(l.price) - 0.001 ? eff : Number(l.price), vat_rate: Number(l.vat_rate || 0), unit: l.unit || 'piece', line_total: t }; });
 
     /* Serial numbers: products with "track serials" on need the exact units picked before the sale is taken.
        Needs 20261018 (product_serials) and 20261023 (sell_serials). Online only, since the stock list lives on the server. */
@@ -1279,7 +1292,7 @@
           return { error: { message: 'Reconnect to authorize this shift, payment method and catalogue pricing before taking payment.' } };
         }
         const authorization = { p_grant: grant.id, p_sale_key: uuid, p_shift: shiftId, p_customer: customerId || null,
-          p_method: pay, p_items: items.map(i => ({ product_id: i.product_id, qty: i.qty, version: grant.products[i.product_id].version })),
+          p_method: pay, p_items: items.map(i => ({ product_id: i.product_id, qty: i.qty, ...amountFields(i), version: grant.products[i.product_id].version })),
           p_total: args.p_total, p_net: args.p_subtotal_excl_vat, p_tax: args.p_vat_total };
         if (!OFF.enqueueSale(uid, { args, authorization, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
@@ -1496,7 +1509,7 @@
       if(!parts||grand<=0)return {error:{message:'Enter a valid full tender amount.'}};
       const delivery=$('saleDelivery').checked?{address:$('deliveryAddress').value.trim(),phone:$('deliveryPhone').value.trim()}:null;
       if(delivery&&(!delivery.address||!delivery.phone))return {error:{message:'Enter delivery address and contact phone.'}};
-      const items=cart.map(l=>({product_id:l.p.id,qty:l.qty}));
+      const items=cart.map(l=>({product_id:l.p.id,qty:l.qty,...amountFields(l)}));
       const args={p_shift:currentShift.id,p_customer:$('cust').value||null,p_items:items,p_mode:priceMode(),p_discount:discount(),p_tenders:parts,p_delivery:delivery,p_total:grand,p_serials:serials||[]};
       const fingerprint=await registerFingerprint(args);
       if(pendingRegister&&pendingRegister.fingerprint!==fingerprint)return {error:{message:'A previous checkout is unresolved. Restore its original details and retry before creating another sale.'}};
@@ -1517,6 +1530,8 @@
       if (!tradingOpen()) { toast(hoursMsg()); return; }
       if (!currentShift) { toast('Open a shift first before making a sale.'); return; }
       if (!cart.length || busy || quantityOpen || !stockReady || (!recordingLocally()&&!tillsReady)) return;
+      const staleAmount = cart.find(l => l.amount != null && (!canSellAmount(l.p) || DogoPosExtras.amountQuantity(l.p,l.amount)!==l.qty));
+      if (staleAmount) return toast('Recheck the amount and authorized price for ' + staleAmount.p.name + ' before payment.');
       const invalid = cart.find(l => !DogoPosExtras.quantity(products.find(p => p.id === l.p.id) || {stock: 0}, l.qty));
       if (invalid) return toast('Check available quantity for ' + invalid.p.name + ' before payment.');
       const method = $('payMethod').value;

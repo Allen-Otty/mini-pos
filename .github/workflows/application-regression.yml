@@ -28,5 +28,6 @@ jobs:
       - run: node tests/browser/more-tab.mjs
       - run: node tests/browser/shop-layout.mjs
       - run: node tests/browser/install.mjs
+      - run: node tests/browser/catalog-unit.mjs
       - run: node tests/browser/theme-modules.mjs
       - run: node tests/browser/commerce-workflows.mjs

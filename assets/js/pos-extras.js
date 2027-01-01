@@ -35,26 +35,54 @@
     if (!Number.isFinite(cash) || cash <= 0 || cash >= total || moneyRound(cash) !== cash) return null;
     return [{method:'cash',amount:cash},{method:'card',amount:moneyRound(total-cash)}];
   }
-  function pickQuantity(p, current) {
+  function amountQuantity(p, value) {
+    const raw = String(value).trim();
+    if (!measured(p) || p.price_breaks?.length || !/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(raw)) return null;
+    const cents = Math.round(Number(raw) * 100);
+    const rate = Math.round(Number(p.price) * 100);
+    if (!(rate > 0) || rate/100 !== Number(p.price) || cents*1000 < rate) return null;
+    // Same positive half-up rounding to thousandths as PostgreSQL numeric.
+    return quantity(p, Math.floor((2*cents*1000 + rate)/(2*rate))/1000);
+  }
+  function pickQuantity(p, current, allowAmount=false) {
     return new Promise(resolve => {
-      const body = dialog('Quantity: ' + p.name);
+      const body = dialog('Sell ' + p.name);
       const d = body.parentElement, input = el('input', null, 'dogo-input');
       const error = el('p'), save = el('button', 'Confirm quantity', 'dogo-btn dogo-btn--primary');
-      error.setAttribute('role', 'alert');
-      input.type = 'number'; input.min = '0.001'; input.max = String(Math.min(20000, Number(p.stock)));
-      input.step = '0.001'; input.inputMode = 'decimal'; input.value = current ? String(current) : '';
-      input.setAttribute('aria-label', 'Quantity in ' + p.unit);
-      let result = null;
-      save.type = 'button';
-      save.onclick = () => {
-        result = quantity(p, input.value);
-        if (result === null) { error.textContent = 'Enter a positive quantity up to ' + input.max + ' ' + p.unit + ' (3 decimal places).'; return; }
+      const mode = el('select',null,'dogo-select'), preview = el('p');
+      mode.setAttribute('aria-label','Sell by');
+      mode.add(new Option('Quantity (' + p.unit + ')','quantity'));
+      if (allowAmount) mode.add(new Option('Amount (KES)','amount'));
+      if (allowAmount && current?.amount) mode.value='amount';
+      error.setAttribute('role','alert');
+      preview.setAttribute('aria-live','polite');
+      input.type='number'; input.inputMode='decimal';
+      let result=null;
+      const byAmount=()=>mode.value==='amount';
+      const read=()=>byAmount()?amountQuantity(p,input.value):quantity(p,input.value);
+      input.oninput=()=>{
+        error.textContent='';
+        const qty=read();
+        preview.textContent=qty && byAmount() ? 'Deduct '+qty+' '+p.unit+' (nearest 0.001). Charge KES '+Number(input.value).toFixed(2) : '';
+      };
+      mode.onchange=()=>{
+        input.min=input.step=byAmount()?'0.01':'0.001';
+        input.setAttribute('aria-label',byAmount()?'Amount in KES':'Quantity in '+p.unit);
+        input.value=String((byAmount()?current?.amount:current?.qty)??'');
+        save.textContent=byAmount()?'Confirm amount':'Confirm quantity';
+        input.oninput(); input.focus(); input.select();
+      };
+      save.type='button';
+      save.onclick=()=>{
+        const qty=read();
+        if (!qty) { error.textContent=byAmount()?'Enter a positive amount within available stock, covering at least 0.001 '+p.unit+'.':'Enter an available quantity with up to three decimal places.'; return; }
+        result={qty,...(byAmount()?{amount:Number(input.value)}:{})};
         d.close();
       };
-      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
-      d.addEventListener('close', () => resolve(result), { once: true });
-      body.append(el('p', 'Available: ' + p.stock + ' ' + p.unit), input, error, save);
-      input.focus(); input.select();
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save.click();}};
+      d.addEventListener('close',()=>resolve(result),{once:true});
+      body.append(el('p','Available: '+p.stock+' '+p.unit+' · KES '+p.price+' per '+p.unit),mode,input,preview,error,save);
+      mode.onchange();
     });
   }
   function dialog(title) {
@@ -88,5 +116,5 @@
     new IntersectionObserver(([x]) => bar.classList.toggle('is-away', x.isIntersecting)).observe(cartEl);
     update(); document.body.append(bar);
   }
-  window.DogoPosExtras = { matches, looksPackaged, measured, quantity, byCode, registerTotal, splitTender, pickQuantity, priceCheck, recentSales, cartBar };
+  window.DogoPosExtras = { matches, looksPackaged, measured, quantity, byCode, registerTotal, splitTender, amountQuantity, pickQuantity, priceCheck, recentSales, cartBar };
 })();

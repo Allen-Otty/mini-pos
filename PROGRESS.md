@@ -24,3 +24,8 @@ Local Chromium passed network loss, cold start, cash receipt, queue persistence,
 ## In progress
 
 - Isolated pricing and market migrations, buyer orders, merchandising, feedback and rewards. No live changes. Approval required for rollout.
+
+### Register
+
+- The new amount-pricing migration adds the unit to shift pricing grants. Older deployments retain quantity entry. A measured item at the standard retail price with no tiers or discounts can be entered in KES. Inventory rounds to the nearest 0.001 unit and the buyer pays the exact entered amount. A below-increment sale is rejected.
+- Isolated PostgreSQL 17 passed migration rollback, card checkout, quote capture, amount tampering, offline replay at the original authorized price and duplicate prevention. Chromium passed register checks at three widths and confirmed both Cancel and Sell as Piece with unchanged price and stock. No production write.
