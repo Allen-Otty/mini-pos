@@ -150,6 +150,12 @@
             <label style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);letter-spacing:0.5px;text-transform:uppercase;">DESCRIPTION</label>
             <input class="dogo-input" id="fDesc" placeholder="Product description..." style="background:#f8fafc;">
           </div>
+          <div class="dogo-field" id="optWrap" style="margin-bottom:12px;">
+            <label for="fOpts" style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);">OPTIONS (SIZE, COLOUR, WEIGHT)</label>
+            <input class="dogo-input" id="fOpts" placeholder="Size: M, Colour: Sand">
+            <div class="dogo-muted" style="font-size:12px;">Each option has its own price, stock and barcode.</div>
+            <button type="button" class="dogo-btn dogo-btn--outline dogo-btn--sm" id="optAdd">+ Add another option</button>
+          </div>
 
           <div class="dogo-field" style="margin-bottom:12px;">
               <label for="fUnit" style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);">SELLING UNIT (PRICE PER UNIT)</label>
@@ -485,7 +491,23 @@
       $('fStock').step = step; $('fReorder').step = step;
     }
     $('fUnit').onchange = updateUnit;
+    let hasVariantCols = false, optBase = null;
+    sb.from('products').select('variant_group,variant_options').limit(1).then(r => { hasVariantCols = !r.error; });
+    const newId4 = () => crypto.randomUUID();
+    const baseName = n => String(n || '').replace(/ \([^()]*\)$/, '');
+    const parseOpts = t => { const o = {}; t.split(',').forEach(x => { const i = x.indexOf(':'); const k = x.slice(0, i).trim(), v = x.slice(i + 1).trim(); if (i > 0 && k && v) o[k[0].toUpperCase() + k.slice(1).toLowerCase()] = v; }); return o; };
+    $('optAdd').onclick = () => {
+      const src = editing;
+      if (!src || !src.variant_group) return toast('First fill in Options and save, then open the item again.');
+      openModal(null); optBase = src;
+      $('fName').value = baseName(src.name); $('fDesc').value = src.description || ''; $('fCat').value = src.category || '';
+      $('fPrice').value = src.price; $('fCode').value = ''; $('fOpts').focus();
+    };
     function openModal(p) {
+      optBase = null;
+      $('optWrap').style.display = hasVariantCols ? '' : 'none';
+      $('optAdd').style.display = p ? '' : 'none';
+      $('fOpts').value = p && p.variant_options ? Object.entries(p.variant_options).map(([k, v]) => k + ': ' + v).join(', ') : '';
       editing = p || null; autoSku = ''; $('mTitle').textContent = (p ? 'Edit ' : 'Create ') + biz.itemWord;
       DogoBiz.fillSelect($('fCat'), biz.categories, {
         placeholder: isMenu ? 'Select menu category' : 'Select Category (Optional)',
@@ -665,6 +687,13 @@
       }
       if (hasBarcodeCol) rec.barcode = typedBarcode || null;
       if (hasExtraCols) { rec.item_type = $('fType').value || 'Product'; rec.description = ($('fDesc').value || '').trim() || null; }
+      if (hasVariantCols) {
+        const opts = parseOpts($('fOpts').value), vals = Object.values(opts);
+        if ($('fOpts').value.trim() && !vals.length) return toast('Write options like Size: M, Colour: Sand');
+        rec.variant_options = vals.length ? opts : null;
+        rec.variant_group = vals.length ? ((editing && editing.variant_group) || (optBase && optBase.variant_group) || newId4()) : null;
+        if (vals.length && rec.name) rec.name = baseName(rec.name) + ' (' + vals.join(', ') + ')';
+      }
       const wantLots = hasLotsCol && $('lotOn').checked;
       if (hasLotsCol) rec.track_lots = wantLots;
       const lotNo = ($('fLot').value || '').trim(), lotExp = $('fExpiry').value || '';

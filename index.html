@@ -16347,7 +16347,8 @@ async function saveNewProductFromPage() {
       unit: unit,
       stock: stock,
       reorder_level: reorder,
-      image_url: selectedProductImageBase64
+      image_url: selectedProductImageBase64,
+      ...(description ? { description } : {})
     };
 
     const { data, error } = await sb.from('products').insert([newProdPayload]).select().single();

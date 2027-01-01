@@ -79,8 +79,35 @@ function showDetails(p){
  const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
  const bar=node('div',null,'pd-bar');bar.append(save,addButton);
  details.append(productPhoto(p),share,head,meta,seller,node('h4','Description'),node('p',p.description||'Contact the merchant for more details.'),bar);
+ showOptions(p,details,head);
  showSimilar(p,details,bar);
  if(!$('product-dialog').open)$('product-dialog').showModal();
+}
+// Size, colour and pack choices: every option is its own published product.
+async function showOptions(p,details,head){
+ try{
+  const rows=await rpc('marketplace_product_options',{store_slug:p.slug,pid:p.product_id});
+  if(!Array.isArray(rows)||!rows.length||!head.isConnected)return;
+  const me=rows.find(x=>x.product_id===p.product_id);if(!me)return;
+  head.firstChild.textContent=p.name.replace(/ \([^()]*\)$/,'');
+  const box=node('div',null,'pd-options');
+  for(const key of Object.keys(me.options)){
+   box.append(node('p',key+': '+me.options[key]));
+   const line=node('div',null,'product-actions');line.style.flexWrap='wrap';
+   for(const value of new Set(rows.map(x=>x.options[key]).filter(Boolean))){
+    // Prefer the variant that keeps the buyer's other choices.
+    const score=x=>Object.keys(me.options).filter(k=>x.options[k]===me.options[k]).length+(x.in_stock?0.5:0);
+    const pick=rows.filter(x=>x.options[key]===value).sort((a,b)=>score(b)-score(a))[0];
+    const note=!pick.in_stock?'Sold out':pick.left?'Only '+pick.left+' left':'';
+    const on=me.options[key]===value;
+    const b=node('button',value+(note?' · '+note:''),'dogo-btn dogo-btn--sm '+(on?'dogo-btn--primary':'dogo-btn--outline'));
+    b.type='button';b.disabled=!pick.in_stock&&!on;b.setAttribute('aria-pressed',on);b.onclick=()=>showDetails(pick);line.append(b);
+   }
+   box.append(line);
+  }
+  head.after(box);
+  if(!me.in_stock){const add=details.querySelector('.pd-bar .dogo-btn--primary');if(add){add.disabled=true;add.textContent='Sold out';}}
+ }catch{}
 }
 // Same category first, otherwise more from the same shop. Only real published listings.
 async function showSimilar(p,details,bar){
