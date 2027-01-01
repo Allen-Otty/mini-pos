@@ -15,12 +15,12 @@
  const observer=new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;cards();});});
  function mount(){
   cards();observer.observe(document.body,{childList:true,subtree:true});
-  const buyer=document.body.classList.contains('dogo-market-shell')||(location.pathname.endsWith('/my-dogo.html')&&new URLSearchParams(location.search).get('account')==='1');
-  if(buyer&&!document.querySelector('.market-mobile-nav')){
+  const buyer=document.body.classList.contains('dogo-market-shell')||(/\/my-dogo(?:\.html)?$/.test(location.pathname)&&new URLSearchParams(location.search).get('account')==='1');
+  if(buyer&&!document.querySelector('.market-mobile-nav,.dogo-mobile-primary')){
    const nav=document.createElement('nav');nav.className='market-mobile-nav dogo-buyer-primary';nav.setAttribute('aria-label','Mobile marketplace navigation');
    const main=location.hostname.endsWith('.dogopos.co.ke')?'https://dogopos.co.ke':'';
    for(const [label,href] of [['Home','/marketplace.html'],['Search','/marketplace.html#search'],['Cart','/marketplace.html#cart'],['Orders','/marketplace-order.html'],['Account','/my-dogo.html?account=1']]){
-    const a=document.createElement('a');a.textContent=label;a.href=main+href;if(href.split(/[?#]/)[0]===location.pathname&&!href.includes('#'))a.setAttribute('aria-current','page');nav.append(a);
+    const a=document.createElement('a');a.textContent=label;a.href=main+href;if(href.split(/[?#]/)[0].replace(/\.html$/,'')===location.pathname.replace(/\.html$/,'')&&!href.includes('#'))a.setAttribute('aria-current','page');nav.append(a);
    }
    document.body.append(nav);
   }
