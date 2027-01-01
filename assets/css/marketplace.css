@@ -246,3 +246,70 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
 }
 
 @media(max-width:767px){.market-mobile-nav :is(a,button){flex:1;min-width:0;white-space:normal;text-align:center}.market-header-inner:not(:has(.market-search)) .market-nav{flex-wrap:wrap}.market-header-inner:not(:has(.market-search)) .market-nav a{min-height:44px}}
+
+/* Stories home */
+#market-home #category-chips { display: flex; flex-wrap: nowrap; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+#market-home #category-chips .category-chip { flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: none; color: inherit; padding: 0; font-size: 11px; white-space: normal; }
+#market-home #category-chips .category-chip::before { content: attr(data-initial); display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--dogo-brand-forest); background: var(--dogo-brand-lime); color: var(--dogo-on-accent); font-size: 20px; font-weight: 800; }
+#market-home #category-chips .category-chip[aria-pressed="true"] { text-decoration: underline; }
+.story-rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin-block: 14px; }
+.story-rail[hidden], .sell-on-dogo[hidden] { display: none; }
+.story-slide { flex: 0 0 min(82%, 340px); scroll-snap-align: start; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 140px; padding: 16px; border-radius: 22px; background: var(--dogo-brand-forest); color: var(--dogo-brand-lime); text-decoration: none; }
+.story-slide strong { font-size: 20px; }
+.story-slide span { align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--dogo-brand-lime); color: var(--dogo-on-accent); font-weight: 800; }
+.sell-on-dogo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 18px; padding: 16px; border: 2px dashed var(--dogo-brand-forest); border-radius: 20px; }
+
+/* One product per row, and a full-screen product view on phones */
+#market-home .products.products, #market-home .products[data-layout] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 560px; margin-inline: auto; }
+#market-home .product-card .product-visual { cursor: pointer; aspect-ratio: 1 / 1; height: auto; }
+#market-home .product-card .product-visual img { width: 100%; height: 100%; object-fit: contain; }
+#market-home .product-card h3 { cursor: pointer; }
+#details-body img { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
+@media (max-width: 767px) {
+  #product-dialog[open] { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; overflow-y: auto; }
+}
+
+/* Product view */
+#product-dialog .cart-top h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#product-dialog .cart-top { justify-content: flex-start; }
+#details-body .pd-share { float: right; margin-top: 8px; }
+.pd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; clear: both; padding-top: 8px; }
+.pd-head h3, .pd-head p { margin: 0; font-size: 20px; }
+.pd-head .price { white-space: nowrap; font-weight: 800; }
+.pd-row { display: flex; flex-direction: column; gap: 2px; margin-block: 14px; padding-block: 12px; border-block: 1px solid color-mix(in srgb, currentColor 15%, transparent); color: inherit; text-decoration: none; }
+.pd-bar { position: sticky; bottom: 0; display: flex; gap: 12px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--clay-surface, Canvas); }
+.pd-bar .dogo-btn--primary { flex: 1; min-height: 52px; border-radius: 999px; }
+.pd-bar .pd-heart { width: 52px; height: 52px; flex: none; padding: 0; border-radius: 50%; font-size: 0; }
+.pd-heart::before { content: '♡'; font-size: 26px; }
+.pd-heart[aria-pressed="true"]::before { content: '♥'; }
+.story-slide { background-image: linear-gradient(135deg, var(--dogo-brand-forest), color-mix(in srgb, var(--dogo-brand-forest) 70%, var(--dogo-brand-lime))); }
+
+/* Phones: forest header, circles, then full-width story cards */
+@media (max-width: 767px) {
+  .dogo-market-shell .market-header { background: var(--dogo-brand-forest); border-radius: 0 0 26px 26px; }
+  .dogo-market-shell .market-header .dogo-header__brand { color: var(--dogo-brand-lime); }
+  #market-home .content { padding-inline: 12px; }
+  #market-home .market-discovery { background: none; border: 0; box-shadow: none; padding: 0; }
+  #market-home #layout-choice { display: none; }
+  .story-slide { flex-basis: 100%; min-height: 44svh; }
+  .story-slide strong { font-size: 30px; }
+  #market-home #market-hero { grid-template-columns: 1fr; grid-template-rows: minmax(34svh, 1fr) auto; min-height: 62svh; margin-block: 0 16px; }
+  #market-home #market-hero .hero-photo { grid-row: 1; width: 100%; height: 100%; max-height: none; }
+  #market-home #market-hero .hero-inner { grid-row: 2; }
+  #market-home .products.products { max-width: none; }
+  #market-home .product-card .product-visual { aspect-ratio: auto; height: 58svh; }
+}
+@media (max-width: 767px) {
+  .dogo-market-shell .market-header .dogo-product-label { color: var(--dogo-brand-lime); }
+  #market-home #category-note { display: none; }
+  #product-dialog[open] { display: flex; flex-direction: column; }
+  #details-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+  #details-body > img, #details-body > .product-placeholder { min-height: 34svh; }
+  #details-body .pd-share { align-self: flex-end; }
+  #details-body .pd-bar { margin-top: auto; }
+}
+
+.pd-similar { display: flex; gap: 10px; overflow-x: auto; flex: none; padding-bottom: 8px; }
+.pd-similar-item { flex: 0 0 140px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; }
+#details-body .pd-similar-item img, .pd-similar-item .product-placeholder { width: 100%; height: 110px; min-height: 0; object-fit: cover; }
+@media (max-width: 767px) { #product-dialog[open] { padding-bottom: 0; } }

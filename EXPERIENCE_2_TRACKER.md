@@ -162,3 +162,9 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Updated register-responsive.mjs and unified-ui.mjs. Added more-tab.mjs to the regression workflow and documented the navigation in docs/experience-2.md.
 - Local build and 171 Node tests passed. Chromium passed 645 palette/layout cases, More and role checks at 320/390/768/1280 pixels, and checkout with a cart, discount and split tenders at 360/768/1280 pixels. Both register recovery scenarios, commerce failure/retry checks and the offline marketplace browser test passed. Browser runs used isolated fixtures.
 - No deployment, database writes or real payments for this UI change. Next action after release authorization is to push the reviewed main commits and verify the new cache, More, Store and Back on the hosted site and in installed clients. Hosted CI, Brave and installed Android/PWA checks remain unverified for this change.
+
+## Seller navigation release
+
+- Deployment approved. Merged upstream through cf88caa, retaining the grouped buyer menu, categories, wishlist, product units and product detail changes. Advanced the service worker cache to v104 and installed app build to 2027010101.
+- Confirmed the previous public script still contained the menu toggle. The merged build passed 172 Node tests, seller and buyer role checks, register checkout, marketplace failure and retry tests and dashboard → More → Settings → Back → Forward in isolated Chromium. No migrations or financial changes.
+- Verify hosted assets, Actions and the signed installers after the main push. Device installation and a physical Android back gesture require a device check.

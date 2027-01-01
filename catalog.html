@@ -44,6 +44,7 @@
         <button class="dogo-btn dogo-btn--outline dogo-btn--sm" id="csvBtn">Export CSV</button>
         <button class="dogo-btn dogo-btn--outline dogo-btn--sm" onclick="window.print()">Print</button>
       </div>
+      <section id="unitReview" class="dogo-card" hidden style="margin-bottom:12px;"></section>
       <div class="dogo-table-wrap"><table class="dogo-table">
         <thead><tr><th>Code / SKU</th><th>Name</th><th>Category</th><th>Price</th><th>Tax Rate</th><th>Stock</th><th>Reorder</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
@@ -238,6 +239,7 @@
   <script src="assets/js/subscription-guard.js"></script>
   <script src="assets/js/biz-profiles.js"></script>
   <script src="assets/js/pos-extras.js"></script>
+  <script src="assets/js/market-categories.js"></script>
   <script src="assets/js/app-version.js"></script>
   <script src="assets/js/app-shell.js"></script>
   <script>
@@ -428,7 +430,25 @@
       return products.filter(p => (view === 'archived' ? !!p.archived : !p.archived) && (!q || [p.name, p.code, p.category].some(v => String(v || '').toLowerCase().includes(q)))
         && (view !== 'inventory' || Number(p.stock) <= Number(p.reorder_level || 0)));
     }
+    // Packets set to a weight or volume unit. The owner confirms each one; only the unit is changed.
+    function drawUnitReview() {
+      const box = $('unitReview'), found = isAdmin ? products.filter(DogoPosExtras.looksPackaged) : [];
+      box.hidden = !found.length;
+      box.innerHTML = found.length ? `<strong>Check selling units (${found.length})</strong><p class="dogo-muted">These look like packets but are sold by weight or volume. Stock and price stay as they are, so check both are per packet.</p>` + found.map(p => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;"><span>${esc(p.name)}<br><small class="dogo-muted">${esc(p.unit)} · ${kes(p.price)} · stock ${esc(p.stock)}</small></span><button type="button" class="dogo-btn dogo-btn--outline dogo-btn--sm" data-piece="${esc(p.id)}">Sell as Piece</button></div>`).join('') : '';
+    }
+    $('unitReview').onclick = async e => {
+      const button = e.target.closest('[data-piece]');
+      const p = button && products.find(x => String(x.id) === button.dataset.piece);
+      if (!p) return;
+      if (!OFF.isOnline()) return toast('Connect to the internet to change a selling unit.');
+      if (!confirm('Sell "' + p.name + '" by the piece?\n\nPrice ' + p.price + ' and stock ' + p.stock + ' will not change.')) return;
+      button.disabled = true;
+      const { data, error } = await sb.from('products').update({ unit: 'piece' }).eq('id', p.id).select('id');
+      if (error || !data || !data.length) { button.disabled = false; return toast('Could not change the unit: ' + (error ? error.message : 'not permitted')); }
+      p.unit = 'piece'; OFF.cacheSet('sell_products', uid, products); draw(); toast(p.name + ' now sells by the piece.');
+    };
     function draw() {
+      drawUnitReview();
       const list = filtered(), pages = Math.max(1, Math.ceil(list.length / PER));
       page = Math.min(page, pages);
       const slice = list.slice((page - 1) * PER, page * PER);
@@ -471,6 +491,13 @@
         placeholder: isMenu ? 'Select menu category' : 'Select Category (Optional)',
         keepValue: p && p.category
       });
+      if (!isMenu) {
+        DogoMarketCategories.addTo($('fCat'));
+        const saved = p && p.category;
+        const same = Array.from($('fCat').options).filter(o => o.value === saved);
+        if (same.length > 1 && same[0].textContent.endsWith(' (existing)')) same[0].remove();
+        if (saved && !Array.from($('fCat').options).some(o => o.value === saved)) $('fCat').add(new Option(saved, saved));
+      }
       $('fCode').value = p ? p.code : '';
       $('fName').value = p ? p.name : '';
       $('fPrice').value = p ? p.price : '0.00';
@@ -663,6 +690,7 @@
 
       if (!editing && $('porOn').checked && $('fUnit').value !== 'piece') return toast('Use Piece as the selling unit for portion-based products.');
       if (!editing && ['fStock', 'fReorder'].some(id => !$(id).checkValidity())) return toast('Enter valid non-negative stock and reorder quantities for this unit.');
+      if (DogoPosExtras.looksPackaged({ name: rec.name, unit: $('fUnit').value }) && !confirm('The name has a pack size, but the selling unit is ' + $('fUnit').value + '. A packet is normally sold as Piece. Save anyway?')) return;
       const full = editing ? rec : Object.assign({ business_id: businessId, unit: $('fUnit').value, created_by: profile ? profile.id : null }, rec);
       const newId = editing ? null : (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
       // No connection (or it drops mid-save): keep the change on this device and send it when back online.
