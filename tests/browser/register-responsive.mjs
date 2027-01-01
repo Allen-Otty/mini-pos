@@ -17,7 +17,7 @@ const sb={
 window.DogoData={sb,boot:async()=>({businessId:'business',profile:{id:'cashier',role:'admin'},business:{name:'Test'},isAdmin:true}),kes:n=>'KES '+Number(n).toFixed(2),esc:x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),toast:x=>window.testToasts.push(x),withTimeout:p=>p,bundleTotal:(q,p)=>Math.round(q*Number(p)*100)/100,Offline:{cacheGet:k=>cache.get(k),cacheSet:(k,u,v)=>cache.set(k,v),isOnline:()=>true,isNetworkErr:()=>false,queue:()=>[],shiftQueue:()=>[]}};
 `;
 const html=fs.readFileSync(new URL('../../sell.html',import.meta.url),'utf8')
- .replace(/<script\s+src="[^"]+"[^>]*><\/script>/gi, tag=>tag.includes('pos-extras.js')?tag:'')
+ .replace(/<script\s+src="[^"]+"[^>]*><\/script>/gi, tag=>/pos-extras|app-shell|dogo-theme/.test(tag)?tag:'')
  .replace(/<link[^>]+https:\/\/fonts[^>]+>/g,'')
  .replace('<script src="assets/js/pos-extras.js"></script>','<script>'+mock+'</script><script src="assets/js/pos-extras.js"></script>');
 const browser=await chromium.launch({headless:true,...(process.env.DOGO_CHROMIUM_PATH?{executablePath:process.env.DOGO_CHROMIUM_PATH}:{})});
@@ -29,6 +29,7 @@ try {
    const url=new URL(route.request().url());
    if(url.hostname!=='localhost')return route.abort();
    if(url.pathname==='/sell.html')return route.fulfill({contentType:'text/html',body:html});
+   if(['/assets/js/app-shell.js','/assets/js/dogo-theme.js','/assets/css/brand.css'].includes(url.pathname))return route.fulfill({path:new URL('../..'+url.pathname,import.meta.url).pathname});
    if(url.pathname==='/assets/js/pos-extras.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(new URL('../../assets/js/pos-extras.js',import.meta.url),'utf8')});
    if(url.pathname==='/assets/css/theme.css')return route.fulfill({contentType:'text/css',body:fs.readFileSync(new URL('../../assets/css/theme.css',import.meta.url),'utf8')});
    return route.fulfill({status:404,body:''});
@@ -49,6 +50,7 @@ try {
   }
   if(process.env.DOGO_REGISTER_NO_SHIFT==='1'){assert.equal(await page.locator('#btnTriggerOpenShift').isDisabled(),false);assert.deepEqual(errors,[]);await page.close();console.log('Missing-column closed-shift recovery passed at '+width+'px');continue;}
   await page.locator('[data-id="product"]').click({timeout:10000});
+  await page.evaluate(()=>DogoShell.render({businessName:'Test shop',role:'admin',isAdmin:true}));
   await page.locator('#saleOptions summary').click();
   await page.locator('#priceMode').selectOption('wholesale');
   await page.locator('#saleDiscount').fill('10');
@@ -57,6 +59,13 @@ try {
   assert.match(await page.locator('#total').textContent(),/72\.00/);
   assert.match(await page.locator('#splitRemainder').textContent(),/52\.00/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow at '+width);
+  await page.locator('#dogoMobileMore').click();
+  await page.locator('#dogoToolSearch').fill('invoices');
+  assert.ok(await page.locator('.dogo-tools a[href="invoices.html#invoice"]').isVisible());
+  await page.locator('.dogo-mobile-primary a[href="sell.html"]').click();
+  await page.locator('#splitCash').waitFor();
+  assert.equal(await page.locator('#splitCash').inputValue(),'20');
+  assert.match(await page.locator('#total').textContent(),/72\.00/);
   await page.locator('#payBtn').click();
   await page.waitForFunction(()=>window.testCalls.some(c=>c.name==='process_register_sale'));
   const call=await page.evaluate(()=>window.testCalls.find(c=>c.name==='process_register_sale').args);

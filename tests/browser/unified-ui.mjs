@@ -38,7 +38,7 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'shop overflow '+width);
   await page.goto('http://localhost:8765/sell.html');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--dogo-brand-forest').trim()),'#1e2a78');
-  assert.equal(await page.locator('.dogo-mobile-primary').isVisible(),width<900);
+  assert.equal(await page.locator('.dogo-mobile-primary').isVisible(),true);
   assert.equal(await page.locator('.dogo-mobile-primary a[href="settings.html"]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'shell overflow '+width);
   await page.goto('http://localhost:8765/marketplace.html');

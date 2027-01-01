@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Dogo POS — shared app shell (header + nav grid)
+   Dogo POS — shared app shell (header, primary tabs and More)
    Every page calls DogoShell.render({ active: 'dashboard', businessName })
    once its #dogoHeaderRoot / #dogoNavRoot elements exist. Keeping this in
    one file means the nav only has to be edited in one place when a page
@@ -38,34 +38,6 @@
     dot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/></svg>',
     logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
   };
-
-  // Single source of truth for every page in the app. Add a page here and it
-  // shows up in the nav grid on every other page automatically.
-  const BUILT = {
-    dashboard: true,
-    customers: true,
-    catalog: true,
-    purchases: true,
-    sell: true,
-    invoices: true,
-    tables: true,
-    orders: true,
-    kitchen: true,
-    bills: true,
-    inventory: true,
-    expenses: true,
-    reports: true,
-    fixedassets: true,
-    loans: true,
-    equity: true,
-    settings: true,
-    team: true,
-    marketplace: true,
-    operations: true,
-    b2b: true
-  };
-  // NOTE: 'Legacy Modules' link is added to the nav panel below
-  const LEGACY = 'index.html?legacy=1';
 
   // ------------------------------------------------------------------------
   // Menu definition. One list, filtered and re-labelled per business type, so
@@ -137,9 +109,6 @@
     ]}
   ];
 
-  // Pages not yet migrated open the existing app so no nav link is ever a dead end.
-  const hrefFor = item => item.href;
-
   // Accepts the short signup value ("Hotel", "SME") or the long label ("Hotel / Restaurant").
   function typeKey(raw) {
     const t = String(raw || '').toLowerCase();
@@ -171,7 +140,7 @@
     const ok = i => (flags.role !== 'teller' || !managerOnly.has(i.id)) && (!i.only || i.only.includes(key)) && (!i.not || !i.not.includes(key)) && (!i.platform || flags.platform) && (!i.admin || flags.admin === true);
     const make = i => ({
       id: i.id, label: (i.labels && i.labels[key]) || i.label,
-      href: i.href ? hrefFor(i) : '', icon: (i.icons && i.icons[key]) || i.icon
+      href: i.href || '', icon: (i.icons && i.icons[key]) || i.icon
     });
     const out = [];
     MENU.filter(ok).forEach(i => {
@@ -271,48 +240,25 @@
   }
   if (typeof window !== 'undefined') setTimeout(checkAppUpdate, 5000);
 
-  const COLLAPSE_KEY = 'dogo_sidebar_collapsed';
-  const isCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (e) { return false; } };
-  function applyCollapsed(on) {
-    document.body.classList.toggle('dogo-sidebar-collapsed', !!on);
-    try { localStorage.setItem(COLLAPSE_KEY, on ? '1' : '0'); } catch (e) {}
-  }
-
   function initials(n) { return (String(n || 'D').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'D').toUpperCase(); }
 
-  function renderHeader(root, opts, tree) {
-    const all = flat(tree);
-    let crumb = '<a href="dashboard.html">Home</a>';
-    tree.forEach(n => {
-      if (n.href && isCur(n.href) && n.id !== 'dashboard') crumb += `<span class="dogo-topbar__crumb-sep">›</span><b>${esc(n.label)}</b>`;
-      if (n.children) n.children.forEach(c => { if (isCur(c.href)) crumb += `<span class="dogo-topbar__crumb-sep">›</span><span>${esc(n.label)}</span><span class="dogo-topbar__crumb-sep">›</span><b>${esc(c.label)}</b>`; });
-    });
-    if (curFile() === 'dashboard.html') crumb += `<span class="dogo-topbar__crumb-sep">›</span><b>Dashboard</b>`;
+  function renderHeader(root, opts) {
     const who = opts.userName || opts.businessName || 'Dogo POS';
     root.innerHTML = `
       <header class="dogo-header dogo-topbar">
-        <button class="dogo-header__icon-btn dogo-topbar__menu" id="dogoNavToggle" aria-label="Menu">${ICONS.menu}</button>
-        ${curFile() === 'dashboard.html' ? '' : '<button class="dogo-header__icon-btn dogo-topbar__back" id="dogoBackBtn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>'}
-        <a href="dashboard.html" class="dogo-header__brand dogo-topbar__brand">
-          <span class="dogo-header__logo"><img src="icons/icon-192.png" alt="Dogo POS"></span>
-          <span>${esc(opts.businessName || 'Dogo POS')}</span>
-        </a>
-        <div class="dogo-topbar__crumb">${crumb}</div>
+        <button class="dogo-header__icon-btn dogo-topbar__back" id="dogoBackBtn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <a class="dogo-topbar__business" href="dashboard.html">${esc(opts.businessName || 'Dogo POS')}</a>
         <div class="dogo-header__actions"><a class="dogo-workspace-link" href="marketplace.html" aria-label="Switch to shopping">Shop</a>
           <button type="button" class="dogo-topbar__bell" id="dogoBell" aria-label="Notifications">${ICONS.bell}<i id="dogoBellDot" style="display:none"></i></button>
-          <div class="dogo-topbar__user">
+          <a class="dogo-topbar__user" href="my-dogo.html?account=1" aria-label="My account">
             <span class="dogo-avatar">${opts.avatarUrl ? `<img src="${esc(opts.avatarUrl)}" alt="" onerror="this.remove()">` : ""}<span>${esc(initials(who))}</span></span>
             <span class="dogo-topbar__who"><b>${esc(who)}</b><small>${esc(opts.roleLabel || opts.typeLabel || '')}</small></span>
-          </div>
-          <button class="dogo-header__icon-btn dogo-topbar__logout" id="dogoLogoutBtn" aria-label="Log out">${ICONS.logout}</button>
+          </a>
         </div>
       </header>
       <div class="dogo-notif" id="dogoNotif" role="dialog" aria-label="Notifications"><div class="dogo-notif__hd"><b>Notifications</b><button type="button" id="dogoNotifX" aria-label="Close">&times;</button></div><div id="dogoNotifBody"><div class="dogo-notif__empty">Loading...</div></div></div>
     `;
-    const toggle = root.querySelector('#dogoNavToggle');
-    const logout = root.querySelector('#dogoLogoutBtn');
     const backB = root.querySelector('#dogoBackBtn'); if (backB) backB.addEventListener('click', () => window.DogoBack());
-    const jump = root.querySelector('#dogoJump');
     const bell = root.querySelector('#dogoBell'), panel = root.querySelector('#dogoNotif');
     if (bell && panel) {
       bell.addEventListener('click', (e) => { e.stopPropagation(); const open = !panel.classList.contains('open'); panel.classList.toggle('open', open); if (open) loadNotifications(true); });
@@ -321,21 +267,12 @@
       setTimeout(() => loadNotifications(false), 1200);
       if (!window.__dogoNotifTimer) window.__dogoNotifTimer = setInterval(() => loadNotifications(false), 300000);
     }
-    if (toggle) toggle.addEventListener('click', () => document.body.classList.toggle('dogo-nav-open'));
-    if (logout && typeof opts.onLogout === 'function') logout.addEventListener('click', opts.onLogout);
-    if (jump) {
-      const go = () => {
-        const q = jump.value.trim().toLowerCase();
-        if (!q) return;
-        const hit = all.find(i => i.label.toLowerCase() === q) || all.find(i => i.label.toLowerCase().includes(q));
-        if (hit) window.location.href = hit.href;
-      };
-      jump.addEventListener('change', go);
-      jump.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    }
   }
 
-  const curFile = () => (location.pathname.split('/').pop() || 'index.html');
+  function curFile() {
+    const file = location.pathname.split('/').pop() || 'index';
+    return file.endsWith('.html') ? file : file + '.html';
+  }
   function isCur(href) {
     if (!href) return false;
     const [f, h] = href.split('#');
@@ -362,7 +299,7 @@
       if (chat && getComputedStyle(chat).display !== 'none') { const x = chat.querySelector('header button'); if (x) x.click(); return 'handled'; }
       const m = document.querySelector('.dogo-modal.open, .modal-overlay.open, .modal-overlay.active');
       if (m) { const c = m.querySelector('[data-close], .dogo-modal__close, .modal-close, .btn-cancel, #closeBtn'); if (c) c.click(); else m.classList.remove('open', 'active'); return 'handled'; }
-      if (document.body.classList.contains('dogo-nav-open')) { document.body.classList.remove('dogo-nav-open'); return 'handled'; }
+      if (inMore()) { leaveMore(); return 'handled'; }
       if (document.body.classList.contains('dogo-search-open')) { document.body.classList.remove('dogo-search-open'); return 'handled'; }
       const f = curFile();
       if (f === 'dashboard.html' || f === '' || f === 'index.html') return 'exit';
@@ -370,10 +307,6 @@
       location.href = 'dashboard.html'; return 'handled';
     } catch (e) { return 'exit'; }
   };
-
-  const OPEN_KEY = 'dogo_nav_open';
-  function openSet() { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'); } catch (e) { return []; } }
-  function saveOpen(a) { try { localStorage.setItem(OPEN_KEY, JSON.stringify(a)); } catch (e) {} }
 
   // Platform admin only: pick any business to see it exactly as its owner would, and test it.
   function switcher(opts) {
@@ -392,70 +325,136 @@
     const first=(...ids)=>ids.map(id=>all.find(i=>i.id===id)).find(Boolean);
     return [[first('dashboard'),'Home'],[first('inventory','catalog'),'Stock'],[first('sell','orders'),'Sell'],[first('marketplace'),'Store']].filter(([item])=>item).map(([item,label])=>({...item,label}));
   }
+  // More is a history entry in the current workspace. Keep the register,
+  // catalogue and forms mounted so a trip to More never resets their state.
+  const inMore = () => new URL(location.href).searchParams.get('panel') === 'more';
+  let pageScroll = 0;
+  function leaveMore() {
+    if (history.state?.dogoMore) return history.back();
+    const url = new URL(location.href);
+    url.searchParams.delete('panel');
+    history.replaceState(history.state, '', url);
+    syncMore();
+  }
+  function syncMore() {
+    const page = document.getElementById('dogoMore');
+    if (!page) return;
+    const open = inMore(), changed = open !== document.body.classList.contains('dogo-more-open');
+    if (changed && open) pageScroll = window.scrollY;
+    document.body.classList.toggle('dogo-more-open', open);
+    page.hidden = !open;
+    const more = document.getElementById('dogoMobileMore');
+    const links = [...more.parentElement.querySelectorAll('a')];
+    const current = open ? more : links.find(a => a !== more && isCur(a.getAttribute('href')));
+    for (const a of links) a.removeAttribute('aria-current');
+    // Secondary tools belong to More. Give the parent tab a section highlight.
+    if (current) current.setAttribute('aria-current','page');
+    else more.setAttribute('aria-current','location');
+    if (changed) {
+      (open ? page.querySelector('h1') : more).focus({preventScroll:true});
+      window.scrollTo({top:open ? 0 : pageScroll, behavior:'instant'});
+    }
+  }
   function renderNav(root, opts, tree) {
-    const opened = openSet();
-    const link = (i, sub) => `<a class="dogo-nav-item ${sub ? 'dogo-nav-sub' : ''} ${isCur(i.href) ? 'is-active' : ''}" href="${i.href}" title="${esc(i.label)}">
-        <span class="dogo-nav-ico">${ICONS[i.icon] || ICONS.dot}</span><span class="dogo-nav-label">${esc(i.label)}</span></a>`;
-    const node = n => {
-      if (!n.children) return link(n, false);
-      const hasActive = n.children.some(c => isCur(c.href));
-      const open = hasActive || opened.includes(n.label);
-      return `<div class="dogo-nav-group ${open ? 'is-open' : ''}" data-g="${esc(n.label)}">
-        <button type="button" class="dogo-nav-item dogo-nav-parent ${hasActive ? 'has-active' : ''}" aria-expanded="${open}">
-          <span class="dogo-nav-ico">${ICONS[n.icon] || ''}</span><span class="dogo-nav-label">${esc(n.label)}</span><span class="dogo-nav-chev">${ICONS.chevron}</span>
-        </button>
-        <div class="dogo-nav-children">${n.children.map(c => link(c, true)).join('')}</div>
-      </div>`;
+    const url = new URL(location.href);
+    url.searchParams.set('panel','more');
+    const icon = key => `<span class="dogo-tool-icon" aria-hidden="true">${ICONS[key] || ICONS.dot}</span>`;
+    const arrow = `<span class="dogo-tool-arrow" aria-hidden="true">${ICONS.chevron}</span>`;
+    const link = item => `<a class="dogo-tool" href="${esc(item.href)}">${icon(item.icon)}${esc(item.label)}${arrow}</a>`;
+    const group = item => {
+      if (!item.children) return link(item);
+      const children = item.children.filter(child => child.id !== 'my_dogo');
+      const preview = children.slice(0,2).map(child => child.label).join(' · ');
+      return `<details data-group="${esc(item.label.toLowerCase())}"><summary>${icon(item.icon)}<span>${esc(item.label)}<small>${esc(preview)}</small></span>${arrow}</summary>
+        ${children.map(link).join('')}</details>`;
     };
-    const who = opts.userName || opts.businessName || 'Dogo POS';
+    const workspace = [
+      {label:'My account',icon:'staff',href:'my-dogo.html?account=1'},
+      {label:'Shop on Dogo',icon:'products',href:'marketplace.html'}
+    ];
+    if (opts.platform?.isPrimaryOwner) workspace.push({label:'Platform workspace',icon:'settings',href:'admin/index.html'});
+    const searchValue = root.querySelector('#dogoToolSearch')?.value || '';
     root.innerHTML = `
-      <nav class="dogo-nav-panel dogo-sidebar" id="dogoNavPanel" aria-label="Main menu">
-        <div class="dogo-sidebar__brand">
-          <span class="dogo-sidebar__logo"><img src="${esc(opts.logoUrl || 'icons/icon-192.png')}" alt="" onerror="this.onerror=null;this.src='icons/icon-192.png'"></span>
-          <span class="dogo-sidebar__brand-text"><b>${esc(opts.businessName || 'Dogo POS')}</b><small>${esc(opts.typeLabel || '')}</small></span>
-          <button class="dogo-sidebar__collapse" id="dogoCollapseBtn" aria-label="Collapse menu">${ICONS.collapse}</button>
-          <button class="dogo-sidebar__close" id="dogoCloseBtn" aria-label="Close menu">&times;</button>
+      <section class="dogo-more" id="dogoMore" aria-labelledby="dogoMoreTitle" hidden>
+        <div class="dogo-page-title"><h1 id="dogoMoreTitle" tabindex="-1">More</h1></div>
+        <div class="dogo-more-profile">
+          <img width="44" height="44" src="${esc(opts.logoUrl || 'icons/icon-192.png')}" alt="" onerror="this.hidden=true">
+          <div><strong>${esc(opts.businessName || 'Dogo POS')}</strong><small>${esc([opts.typeLabel,opts.roleLabel || opts.role].filter(Boolean).join(' · '))}</small></div>
+          ${switcher(opts)}
         </div>
-        <div class="dogo-workspace-switch" aria-label="Dogo workspaces"><span aria-current="page">Business</span><a href="marketplace.html">Switch to Shopping</a><a href="my-dogo.html?account=1">My Dogo</a></div>
-        ${flat(tree).find(i=>i.id==='sell'||i.id==='orders') ? '<a class="dogo-btn dogo-btn--primary dogo-new-sale" href="'+flat(tree).find(i=>i.id==='sell'||i.id==='orders').href+'">New Sale</a>' : ''}
-        ${opts.platform?.isPrimaryOwner ? '<a class="dogo-workspace-link" href="admin/index.html">Platform workspace</a>' : ''}
-        ${switcher(opts)}
-        <div class="dogo-sidebar__scroll">${tree.map(node).join('')}</div>
-        <div class="dogo-sidebar__user">
-          <span class="dogo-avatar">${opts.avatarUrl ? `<img src="${esc(opts.avatarUrl)}" alt="" onerror="this.remove()">` : ""}<span>${esc(initials(who))}</span></span>
-          <span class="dogo-sidebar__user-text"><b>${esc(who)}</b><small>${esc(opts.roleLabel || opts.typeLabel || '')}</small></span>
-          <button type="button" class="dogo-sidebar__out" id="dogoSideOut" aria-label="Log out">${ICONS.logout}</button>
+        <label class="dogo-tool-search">${ICONS.search}<input type="search" id="dogoToolSearch" aria-label="Search tools" placeholder="Search tools" autocomplete="off"></label>
+        <p role="status" id="dogoToolEmpty" hidden>No tools found. Try a different name.</p>
+        <div class="dogo-more-columns">
+          <nav aria-label="Business tools" class="dogo-tools">${tree.map(group).join('')}</nav>
+          <div class="dogo-more-account">
+            <nav aria-label="Workspaces" class="dogo-tools">${workspace.map(link).join('')}</nav>
+            <div data-dogo-appearance></div>
+            <button type="button" id="dogoSideOut" class="dogo-tool">${icon('logout')}Sign out</button>
+          </div>
         </div>
-      </nav>
-      <div class="dogo-sidebar__backdrop" id="dogoNavBackdrop"></div>
+      </section>
       <nav class="dogo-mobile-primary" aria-label="Primary navigation">
-        ${mobileLinks(tree).map(i=>'<a href="'+i.href+'" '+(isCur(i.href)?'aria-current="page"':'')+'><span>'+(ICONS[i.icon]||ICONS.dot)+'</span>'+esc(i.label)+'</a>').join('')}
-        <button type="button" id="dogoMobileMore"><span>${ICONS.menu}</span>More</button>
-      </nav>
-    `;
-    root.querySelector('#dogoMobileMore')?.addEventListener('click',()=>document.body.classList.toggle('dogo-nav-open'));
-    const back = root.querySelector('#dogoNavBackdrop');
-    if (back) back.addEventListener('click', () => document.body.classList.remove('dogo-nav-open'));
-    const col = root.querySelector('#dogoCollapseBtn');
-    if (col) col.addEventListener('click', () => applyCollapsed(!document.body.classList.contains('dogo-sidebar-collapsed')));
+        ${mobileLinks(tree).map(i=>'<a href="'+i.href+'"><span>'+(ICONS[i.icon]||ICONS.dot)+'</span>'+esc(i.label)+'</a>').join('')}
+        <a href="${esc(url.pathname+url.search+url.hash)}" id="dogoMobileMore"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg>More</a>
+      </nav>`;
+    window.DogoTheme?.mount();
+    const search = root.querySelector('#dogoToolSearch');
+    function filter() {
+      const q = search.value.trim().toLowerCase();
+      for (const list of root.querySelectorAll('.dogo-tools')) {
+        for (const row of list.children) {
+          const group = row.querySelector('summary');
+          if (group) {
+            const match = row.dataset.group.includes(q);
+            for (const child of row.querySelectorAll('a')) child.hidden = !match && !child.textContent.toLowerCase().includes(q);
+            row.hidden = !row.querySelector('a:not([hidden])');
+            if (q && !row.hasAttribute('data-open')) row.dataset.open = String(row.open);
+            row.open = q ? !row.hidden : row.dataset.open === 'true';
+            if (!q) delete row.dataset.open;
+          } else row.hidden = !row.textContent.toLowerCase().includes(q);
+        }
+        list.hidden = !list.querySelector('a:not([hidden])');
+      }
+      const theme = root.querySelector('[data-dogo-appearance]');
+      theme.hidden = !'theme appearance colour'.includes(q);
+      const out = root.querySelector('#dogoSideOut');
+      out.hidden = !'sign out log out logout'.includes(q);
+      root.querySelector('#dogoToolEmpty').hidden = !theme.hidden || !out.hidden || !!root.querySelector('.dogo-tools:not([hidden])');
+    }
+    search.addEventListener('input',filter);
+    if (searchValue) { search.value = searchValue; filter(); }
+    root.onclick = event => {
+      const a = event.target.closest('a');
+      if (!a || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (a.id === 'dogoMobileMore') {
+        event.preventDefault();
+        if (inMore()) return window.scrollTo(0,0);
+        const next = new URL(location.href);
+        next.searchParams.set('panel','more');
+        history.pushState({...history.state,dogoMore:true},'',next);
+        syncMore();
+      } else if (inMore() && isCur(a.getAttribute('href'))) {
+        event.preventDefault();
+        leaveMore();
+      }
+    };
+    if (!root.dataset.historyBound) {
+      root.dataset.historyBound = '1';
+      window.addEventListener('popstate',syncMore);
+      window.addEventListener('pageshow',syncMore);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && inMore() && !e.defaultPrevented && !document.querySelector('dialog[open]')) {
+          if (e.target.type === 'search' && e.target.value) return;
+          leaveMore();
+        }
+      });
+    }
     const sel = root.querySelector('#dogoBizSel');
-    if (sel && typeof opts.onSwitch === 'function') sel.addEventListener('change', () => opts.onSwitch(sel.value === opts.platform.ownId ? null : sel.value));
-    const backBtn = root.querySelector('#dogoBizBack');
-    if (backBtn && typeof opts.onSwitch === 'function') backBtn.addEventListener('click', () => opts.onSwitch(null));
-    window.addEventListener('hashchange', () => {
-      root.querySelectorAll('a.dogo-nav-item').forEach(a => a.classList.toggle('is-active', isCur(a.getAttribute('href'))));
-    });
-    const cl = root.querySelector('#dogoCloseBtn');
-    if (cl) cl.addEventListener('click', () => document.body.classList.remove('dogo-nav-open'));
-    const out = root.querySelector('#dogoSideOut');
-    if (out && typeof opts.onLogout === 'function') out.addEventListener('click', opts.onLogout);
-    root.querySelectorAll('.dogo-nav-parent').forEach(b => b.addEventListener('click', () => {
-      if (document.body.classList.contains('dogo-sidebar-collapsed') && window.innerWidth >= 900) applyCollapsed(false);
-      const g = b.parentElement; const on = g.classList.toggle('is-open');
-      b.setAttribute('aria-expanded', on);
-      const set = openSet().filter(x => x !== g.dataset.g); if (on) set.push(g.dataset.g); saveOpen(set);
-    }));
-    root.querySelectorAll('a.dogo-nav-item').forEach(a => a.addEventListener('click', () => document.body.classList.remove('dogo-nav-open')));
+    if (sel && opts.onSwitch) sel.onchange = () => opts.onSwitch(sel.value === opts.platform.ownId ? null : sel.value);
+    const back = root.querySelector('#dogoBizBack');
+    if (back && opts.onSwitch) back.onclick = () => opts.onSwitch(null);
+    root.querySelector('#dogoSideOut').onclick = opts.onLogout;
+    syncMore();
   }
 
   window.DogoShell = {
@@ -476,10 +475,10 @@
       opts.typeLabel = TYPE_LABEL[opts.showTables && !raw ? 'restaurant' : typeKey(raw)] || 'Business';
       document.body.classList.add('dogo-shell-v3', 'dogo-clay');
       applyTheme(opts.themeColor);
-      if (isCollapsed()) document.body.classList.add('dogo-sidebar-collapsed');
+      document.body.classList.toggle('dogo-home', curFile() === 'dashboard.html');
       const headerRoot = document.getElementById('dogoHeaderRoot');
       const navRoot = document.getElementById('dogoNavRoot');
-      if (headerRoot) renderHeader(headerRoot, opts, groups);
+      if (headerRoot) renderHeader(headerRoot, opts);
       if (navRoot) renderNav(navRoot, opts, groups);
     }
   };
