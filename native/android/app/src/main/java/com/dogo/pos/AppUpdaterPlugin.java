@@ -1,10 +1,11 @@
 package com.dogo.pos;
 
 import android.app.DownloadManager;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -12,131 +13,142 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.widget.Toast;
 
-import androidx.core.content.ContextCompat;
-
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.File;
+import java.util.Arrays;
+
 @CapacitorPlugin(name = "AppUpdater")
 public class AppUpdaterPlugin extends Plugin {
-    private DownloadManager downloadManager;
-    private long activeDownloadId = -1;
-    private Uri pendingInstallerUri;
-    private BroadcastReceiver downloadReceiver;
+    private static final String RELEASE = "https://github.com/Allen-Otty/mini-pos/releases/download/latest/Dogo-POS.apk";
+    private static final String APK = "application/vnd.android.package-archive";
+    private DownloadManager downloads;
+    private SharedPreferences prefs;
+    private boolean awaitingPermission;
 
     @Override
     public void load() {
-        downloadManager = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
-        downloadReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) {
-                    long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                    if (id != activeDownloadId) return;
-                    handleDownloadComplete(id);
-                }
+        downloads = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        prefs = getContext().getSharedPreferences("dogo_updater", Context.MODE_PRIVATE);
+    }
+
+    // Persist the system download ID across navigation and process restarts. A broadcast
+    // can arrive while no WebView is open, or while Android blocks background activities.
+    private long id() { return prefs.getLong("download", -1); }
+
+    private JSObject status(String state) {
+        JSObject result = new JSObject();
+        result.put("state", state);
+        return result;
+    }
+
+    private JSObject readStatus() throws Exception {
+        if (id() < 0) return status("idle");
+        try (Cursor c = downloads.query(new DownloadManager.Query().setFilterById(id()))) {
+            if (c == null || !c.moveToFirst()) return status("idle");
+            if (!RELEASE.equals(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)))) return status("idle");
+            int state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (state == DownloadManager.STATUS_FAILED) return status("failed");
+            if (state != DownloadManager.STATUS_SUCCESSFUL) {
+                JSObject result = status(state == DownloadManager.STATUS_PAUSED ? "paused" : "downloading");
+                long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                long bytes = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                if (total > 0 && bytes >= 0) result.put("percent", 100 * bytes / total);
+                return result;
             }
-        };
-        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            getContext().registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            getContext().registerReceiver(downloadReceiver, filter);
+            File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            String filename = prefs.getString("filename", "");
+            if (dir == null || !filename.matches("Dogo-POS-[0-9]+[.]apk")) return status("failed");
+            File apk = new File(dir, filename).getCanonicalFile();
+            if (!dir.getCanonicalFile().equals(apk.getParentFile())) return status("failed");
+            PackageManager pm = getContext().getPackageManager();
+            PackageInfo installed = pm.getPackageInfo(getContext().getPackageName(), PackageManager.GET_SIGNATURES);
+            PackageInfo update = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
+            if (update == null || !installed.packageName.equals(update.packageName)
+                    || installed.signatures == null || installed.signatures.length == 0
+                    || !Arrays.equals(installed.signatures, update.signatures)) return status("failed");
+            return status(update.versionCode > installed.versionCode ? "ready" : "current");
         }
     }
 
     @PluginMethod
-    public void downloadAndInstall(PluginCall call) {
-        String url = call.getString("url");
-        if (url == null || !url.startsWith("https://github.com/")) {
-            call.reject("A valid HTTPS GitHub release URL is required.");
-            return;
-        }
+    public void getUpdateStatus(PluginCall call) {
+        try { call.resolve(readStatus()); }
+        catch (Exception e) { call.reject("Could not check the download. Try again."); }
+    }
+
+    @PluginMethod
+    public synchronized void downloadUpdate(PluginCall call) {
         try {
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+            JSObject current = readStatus();
+            String state = current.getString("state");
+            if ("ready".equals(state) || "downloading".equals(state) || "paused".equals(state)) {
+                call.resolve(current);
+                return;
+            }
+            // Only discard the previous app-managed installer. Never touch user downloads.
+            if (!"idle".equals(state)) downloads.remove(id());
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(RELEASE));
             request.setTitle("Dogo POS update");
-            request.setDescription("Downloading the latest Dogo POS installer");
-            request.setMimeType("application/vnd.android.package-archive");
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_DOWNLOADS, "Dogo-POS-update.apk");
-            activeDownloadId = downloadManager.enqueue(request);
-            JSObject result = new JSObject();
-            result.put("downloadId", activeDownloadId);
-            call.resolve(result);
+            request.setDescription("Return to Dogo POS to install after download");
+            request.setMimeType(APK);
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+            String filename = "Dogo-POS-" + System.currentTimeMillis() + ".apk";
+            request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_DOWNLOADS, filename);
+            prefs.edit().putString("filename", filename).putLong("download", downloads.enqueue(request)).apply();
+            call.resolve(status("downloading"));
         } catch (Exception e) {
-            call.reject("Could not start the APK download: " + e.getMessage(), e);
+            call.reject("Could not download the update. Check your connection and storage.");
         }
     }
 
-    private void handleDownloadComplete(long id) {
-        DownloadManager.Query query = new DownloadManager.Query().setFilterById(id);
-        try (Cursor cursor = downloadManager.query(query)) {
-            if (cursor == null || !cursor.moveToFirst()) {
-                notifyUser("Dogo POS update download could not be verified.");
-                return;
-            }
-            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-            if (status != DownloadManager.STATUS_SUCCESSFUL) {
-                int reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
-                notifyUser("Dogo POS download failed (code " + reason + "). Please retry.");
-                return;
-            }
-        } catch (Exception e) {
-            notifyUser("Could not verify the downloaded Dogo POS update.");
-            return;
-        }
-        pendingInstallerUri = downloadManager.getUriForDownloadedFile(id);
-        if (pendingInstallerUri == null) {
-            notifyUser("The update downloaded, but Android could not open the installer. Open Downloads and tap Dogo-POS-update.apk.");
-            return;
-        }
-        launchInstallerOrSettings();
+    private boolean permitted() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getContext().getPackageManager().canRequestPackageInstalls();
     }
 
-    private void launchInstallerOrSettings() {
-        if (pendingInstallerUri == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getContext().getPackageManager().canRequestPackageInstalls()) {
-            try {
+    private void openInstaller() throws Exception {
+        if (!"ready".equals(readStatus().getString("state"))) throw new IllegalStateException();
+        Uri uri = downloads.getUriForDownloadedFile(id());
+        if (uri == null) throw new IllegalStateException();
+        Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, APK);
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        getActivity().startActivity(install);
+    }
+
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        try {
+            if (!permitted()) {
+                if (!"ready".equals(readStatus().getString("state"))) throw new IllegalStateException();
                 Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getContext().getPackageName()));
-                settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(settings);
-                notifyUser("Allow Dogo POS to install this update, then return to Dogo POS.");
-            } catch (Exception e) {
-                notifyUser("Allow installs from Dogo POS in Android Settings, then open the downloaded APK.");
+                awaitingPermission = true;
+                getActivity().startActivity(settings);
+                call.resolve(status("permission"));
+                return;
             }
-            return;
-        }
-        try {
-            Intent install = new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(pendingInstallerUri, "application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(install);
-            pendingInstallerUri = null;
+            openInstaller();
+            call.resolve(status("installer"));
         } catch (Exception e) {
-            notifyUser("Update downloaded. Open Downloads and tap Dogo-POS-update.apk to install.");
+            awaitingPermission = false;
+            call.reject("Android could not open the installer. Check install permissions and try again.");
         }
     }
 
     @Override
     public void handleOnResume() {
         super.handleOnResume();
-        if (pendingInstallerUri != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getContext().getPackageManager().canRequestPackageInstalls())) launchInstallerOrSettings();
-    }
-
-    private void notifyUser(String message) {
-        getActivity().runOnUiThread(() -> Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show());
-    }
-
-    @Override
-    protected void handleOnDestroy() {
-        if (downloadReceiver != null) {
-            try { getContext().unregisterReceiver(downloadReceiver); } catch (Exception ignored) {}
-            downloadReceiver = null;
+        if (!awaitingPermission) return;
+        awaitingPermission = false;
+        if (permitted()) {
+            try { openInstaller(); }
+            catch (Exception e) {
+                Toast.makeText(getContext(), "Return to Dogo POS and tap Install update again.", Toast.LENGTH_LONG).show();
+            }
         }
-        super.handleOnDestroy();
     }
 }
