@@ -213,27 +213,8 @@
       bar.innerHTML = '<span>A new version of Dogo POS is ready.</span><button type="button" class="dogo-updbar__go">Update</button><button type="button" class="dogo-updbar__x" aria-label="Later">&times;</button>';
       document.body.appendChild(bar);
       const updateButton = bar.querySelector('.dogo-updbar__go');
-      const updateMessage = bar.querySelector('span');
-      updateButton.onclick = async () => {
-        if (/electron/i.test(navigator.userAgent)) { location.href = U.exe; return; }
-        const updater = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdater;
-        if (!updater || typeof updater.downloadAndInstall !== 'function') {
-          updateMessage.textContent = 'Open the APK download in your browser, then tap the downloaded file to install.';
-          window.open(U.apk, '_system');
-          return;
-        }
-        updateButton.disabled = true;
-        updateButton.textContent = 'Downloading…';
-        updateMessage.textContent = 'Downloading the update. Keep Dogo POS open until Android opens the installer.';
-        try {
-          await updater.downloadAndInstall({ url: U.apk });
-          updateButton.textContent = 'Preparing…';
-          updateMessage.textContent = 'Download started. Android will ask you to approve the installation.';
-        } catch (error) {
-          updateButton.disabled = false;
-          updateButton.textContent = 'Retry update';
-          updateMessage.textContent = (error && error.message) || 'Could not download the update. Check your connection and try again.';
-        }
+      updateButton.onclick = () => {
+        location.href = /electron/i.test(navigator.userAgent) ? U.exe : 'download.html#android';
       };
       bar.querySelector('.dogo-updbar__x').onclick = () => { try { sessionStorage.setItem('dogo_upd_later', '1'); } catch (e) {} bar.remove(); };
     } catch (e) {}
@@ -370,7 +351,8 @@
     };
     const workspace = [
       {label:'My account',icon:'staff',href:'my-dogo.html?account=1'},
-      {label:'Shop on Dogo',icon:'products',href:'marketplace.html'}
+      {label:'Shop on Dogo',icon:'products',href:'marketplace.html'},
+      {label:'Install or update app',icon:'settings',href:'download.html'}
     ];
     if (opts.platform?.isPrimaryOwner) workspace.push({label:'Platform workspace',icon:'settings',href:'admin/index.html'});
     const searchValue = root.querySelector('#dogoToolSearch')?.value || '';
