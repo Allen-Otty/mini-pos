@@ -168,3 +168,10 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Deployment approved. Merged upstream through cf88caa, retaining the grouped buyer menu, categories, wishlist, product units and product detail changes. Advanced the service worker cache to v104 and installed app build to 2027010101.
 - Confirmed the previous public script still contained the menu toggle. The merged build passed 172 Node tests, seller and buyer role checks, register checkout, marketplace failure and retry tests and dashboard → More → Settings → Back → Forward in isolated Chromium. No migrations or financial changes.
 - Verify hosted assets, Actions and the signed installers after the main push. Device installation and a physical Android back gesture require a device check.
+
+## Buyer product cards and Paystack setup on main
+
+- Updated marketplace.css, marketplace.js and market-stories.js. A missing or failed photo now uses a small initials tile instead of 58% of the mobile viewport. The current tab follows the open view independently of basket quantity. Catalogue prices, stock and selling units are unchanged.
+- Settings now brings the selected tab into view and explains merchant verification, support-assisted connection and approval. A failed or stalled status check can be retried without activating a gateway. No migration, merchant data update, payment or credentials change.
+- Added tests/browser/shop-layout.mjs to application-regression.yml. The local build and 172 Node tests passed. Isolated Chromium passed 320, 390, 768 and 1280 px, all five palettes, product photo success/failure, cart navigation, displayed units, a gateway 503 and retry with no writes. Unified UI passed at 360, 768 and 1280 px.
+- Release cache v105 and app build 2027010102. Next verify the hosted assets, CI and packaged clients. A physical device check, merchant connection, sandbox checkout and independently approved marketplace payment rollout remain outstanding.
