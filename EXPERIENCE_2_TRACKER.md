@@ -175,3 +175,10 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Settings now brings the selected tab into view and explains merchant verification, support-assisted connection and approval. A failed or stalled status check can be retried without activating a gateway. No migration, merchant data update, payment or credentials change.
 - Added tests/browser/shop-layout.mjs to application-regression.yml. The local build and 172 Node tests passed. Isolated Chromium passed 320, 390, 768 and 1280 px, all five palettes, product photo success/failure, cart navigation, displayed units, a gateway 503 and retry with no writes. Unified UI passed at 360, 768 and 1280 px.
 - Release cache v105 and app build 2027010102. Next verify the hosted assets, CI and packaged clients. A physical device check, merchant connection, sandbox checkout and independently approved marketplace payment rollout remain outstanding.
+
+## Android install and update option
+
+- Connected More, the landing page and the native update notice to download.html. Added assets/js/install.js with an explicit Android consent step and a web install button when the browser supplies an install prompt. Preserved the Windows installer and web APK download links.
+- Updated AppUpdaterPlugin to recover the app-managed download across navigation, verify the package, signature and newer version, and hand off to Android only after the user chooses Install update. Files already saved by Brave must be opened from Downloads.
+- Updated tests/market-links.test.mjs and added tests/browser/install.mjs to application-regression.yml. Local build and 172 Node tests passed. Chromium passed the install UI with simulated browser and Capacitor events, including restart and failure. More navigation passed at 320, 390, 768 and 1280 px.
+- Service worker v106 and app build 2027010103. Next verify the signed Android build, published downloads and live site after push. Physical installation, permission return and an actual on-device upgrade require an Android device. No business data or payment changes.
