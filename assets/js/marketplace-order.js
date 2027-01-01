@@ -14,7 +14,7 @@ function status(s){$('track-status').textContent=s;}
 function validURL(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['pay.pesapal.com','cybqa.pesapal.com','checkout.paystack.com'].includes(u.hostname);}catch{return false;}}
 function render(o,url=null,code=loadedCode){
  paymentUrl=validURL(url)?url:null;loadedCode=code;
- current=o;$('order-details').hidden=false;$('order-store').textContent=o.store_name;$('order-ref').textContent='Order reference: '+o.id;$('order-note').textContent=names[o.status]||o.status;
+ current=o;$('order-details').hidden=false;try{reviewForm(o,code);}catch{}$('order-store').textContent=o.store_name;$('order-ref').textContent='Order reference: '+o.id;$('order-note').textContent=names[o.status]||o.status;
  $('order-updated').textContent=dateLabel(o.updated_at)?'Last updated '+dateLabel(o.updated_at):'';
  const progress=['received','awaiting_payment','paid','preparing',o.fulfillment==='delivery'?'out_for_delivery':'ready_for_pickup','completed'];
  const events=Array.isArray(o.events)?o.events:[],seen=new Map();for(const event of events){if(event&&names[event.status])seen.set(event.status,event.at);}
@@ -87,3 +87,21 @@ try{$('track-code').value=localStorage.getItem(trackingKey)||sessionStorage.getI
 if(valid($('track-code').value))refresh();
 })();
 
+
+// Buyers can rate the items of a completed order.
+function reviewForm(o,token){
+ document.querySelector?.('#review-box')?.remove?.();
+ if(o.status!=='completed'||!Array.isArray(o.items))return;
+ const box=document.createElement('section');box.id='review-box';box.append(Object.assign(document.createElement('h3'),{textContent:'Rate your items'}));
+ for(const item of o.items){
+  const row=document.createElement('form'),stars=document.createElement('select'),text=document.createElement('input'),send=document.createElement('button');
+  [5,4,3,2,1].forEach(n=>stars.add(new Option('★'.repeat(n),n)));text.maxLength=500;text.placeholder='Comment (optional)';
+  text.className=stars.className='dogo-input';send.className='dogo-btn dogo-btn--outline';send.textContent='Send review';
+  row.append(Object.assign(document.createElement('p'),{textContent:item.name}),stars,text,send);
+  row.onsubmit=async e=>{e.preventDefault();send.disabled=true;
+   try{const r=await fetch('/api/marketplace/reviews',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,product_id:item.product_id,rating:Number(stars.value),comment:text.value})});if(!r.ok)throw Error();send.textContent='Thank you';}
+   catch{send.disabled=false;send.textContent='Failed, try again';}};
+  box.append(row);
+ }
+ document.getElementById('order-details').append(box);
+}

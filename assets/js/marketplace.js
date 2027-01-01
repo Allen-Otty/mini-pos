@@ -101,7 +101,8 @@ async function showOptions(p,details,head){
     const note=!pick.in_stock?'Sold out':pick.left?'Only '+pick.left+' left':'';
     const on=me.options[key]===value;
     const b=node('button',value+(note?' · '+note:''),'dogo-btn dogo-btn--sm '+(on?'dogo-btn--primary':'dogo-btn--outline'));
-    b.type='button';b.disabled=!pick.in_stock&&!on;b.setAttribute('aria-pressed',on);b.onclick=()=>showDetails(pick);line.append(b);
+    b.type='button';b.disabled=!pick.in_stock&&!on;
+    if(/colou?r/i.test(key)){const dot=node('span',null);dot.style.cssText='display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #888;margin-right:6px;background:'+value.toLowerCase().replace('sand','tan');b.prepend(dot);}b.setAttribute('aria-pressed',on);b.onclick=()=>showDetails(pick);line.append(b);
    }
    box.append(line);
   }

@@ -150,6 +150,12 @@
             <label style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);letter-spacing:0.5px;text-transform:uppercase;">DESCRIPTION</label>
             <input class="dogo-input" id="fDesc" placeholder="Product description..." style="background:#f8fafc;">
           </div>
+          <div class="dogo-field" id="xWrap" style="margin-bottom:12px;">
+            <label>Was price (optional)<input class="dogo-input" id="fWas" type="number" min="0" step="any"></label>
+            <label>Flash sale ends (optional)<input class="dogo-input" id="fEnds" type="datetime-local"></label>
+            <label>Size guide<textarea class="dogo-input" id="fGuide" rows="3"></textarea></label>
+            <label>4 more photos at most (replaces the extra ones)<input id="fGallery" type="file" accept="image/*" multiple></label>
+          </div>
           <div class="dogo-field" id="optWrap" style="margin-bottom:12px;">
             <label for="fOpts" style="font-size:11px;font-weight:800;color:var(--dogo-text-muted);">OPTIONS (SIZE, COLOUR, WEIGHT)</label>
             <input class="dogo-input" id="fOpts" placeholder="Size: M, Colour: Sand">
@@ -493,6 +499,7 @@
     $('fUnit').onchange = updateUnit;
     let hasVariantCols = false, optBase = null;
     sb.from('products').select('variant_group,variant_options').limit(1).then(r => { hasVariantCols = !r.error; });
+    let hasX = false; sb.from('products').select('gallery,was_price,offer_ends,size_guide').limit(1).then(r => { hasX = !r.error; });
     const newId4 = () => crypto.randomUUID();
     const baseName = n => String(n || '').replace(/ \([^()]*\)$/, '');
     const parseOpts = t => { const o = {}; t.split(',').forEach(x => { const i = x.indexOf(':'); const k = x.slice(0, i).trim(), v = x.slice(i + 1).trim(); if (i > 0 && k && v) o[k[0].toUpperCase() + k.slice(1).toLowerCase()] = v; }); return o; };
@@ -505,6 +512,9 @@
     };
     function openModal(p) {
       optBase = null;
+      $('xWrap').style.display = hasX ? '' : 'none'; $('fGallery').value = '';
+      $('fWas').value = p && p.was_price || ''; $('fGuide').value = p && p.size_guide || '';
+      $('fEnds').value = p && p.offer_ends ? new Date(new Date(p.offer_ends) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
       $('optWrap').style.display = hasVariantCols ? '' : 'none';
       $('optAdd').style.display = p ? '' : 'none';
       $('fOpts').value = p && p.variant_options ? Object.entries(p.variant_options).map(([k, v]) => k + ': ' + v).join(', ') : '';
@@ -694,6 +704,13 @@
         rec.variant_group = vals.length ? ((editing && editing.variant_group) || (optBase && optBase.variant_group) || newId4()) : null;
         if (vals.length && rec.name) rec.name = baseName(rec.name) + ' (' + vals.join(', ') + ')';
       }
+      if (hasX) {
+        rec.was_price = Number($('fWas').value) || null; rec.size_guide = $('fGuide').value.trim() || null;
+        rec.offer_ends = $('fEnds').value ? new Date($('fEnds').value).toISOString() : null;
+        if (rec.was_price && rec.was_price <= rec.price) return toast('Was price must be higher than the selling price');
+        if (rec.offer_ends && !rec.was_price) return toast('A flash sale needs a was price');
+        if ($('fGallery').files.length > 4) return toast('Choose at most 4 extra photos');
+      }
       const wantLots = hasLotsCol && $('lotOn').checked;
       if (hasLotsCol) rec.track_lots = wantLots;
       const lotNo = ($('fLot').value || '').trim(), lotExp = $('fExpiry').value || '';
@@ -744,6 +761,18 @@
       if (res.error && OFF.isNetworkErr(res.error)) return saveOffline();
       if (res.error) return toast('Could not save: ' + res.error.message);
       const pid = editing ? editing.id : newId;
+      if (hasX && $('fGallery').files.length) {
+        try {
+          const urls = [];
+          for (const [i, f] of [...$('fGallery').files].entries()) {
+            const path = businessId + '/' + pid + '-g' + i + '-' + Date.now() + '.jpg';
+            const up = await sb.storage.from('product-photos').upload(path, await shrink(f), { contentType: 'image/jpeg' });
+            if (up.error) throw up.error;
+            urls.push(sb.storage.from('product-photos').getPublicUrl(path).data.publicUrl);
+          }
+          const g = await sb.from('products').update({ gallery: urls }).eq('id', pid); if (g.error) throw g.error;
+        } catch (e) { toast('Saved, but the extra photos failed: ' + e.message); }
+      }
       // opening stock as a proper batch (stock + lot + movement are written by receive_stock)
       if (!editing && wantLots && rec.stock > 0) {
         const r2 = await sb.from('products').update({ stock: 0 }).eq('id', pid);
