@@ -117,6 +117,8 @@
       : 'Thank you for shopping with us<br>';
     var vatNote = items.some(function (i) { return Number(i.vat) > 0; }) ? 'All items are inclusive of 16% VAT where applicable<br>' : '';
 
+    var rounding = Number(opts.rounding) || 0;
+    var roundHtml = rounding > 0 ? '<div class="pay"><span>M-Pesa rounding:</span><span>' + money(rounding) + '</span></div><div class="pay"><span>Collected:</span><span>' + money(grand + rounding) + '</span></div>' : '';
     var tendered = Number(opts.tendered) || 0;
     var payHtml = '';
     if (opts.mpesaReceipt) {
@@ -147,6 +149,7 @@
           '<div class="sum vat"><span>&nbsp;&nbsp;&nbsp;16% VAT</span><span>16 % Tax: ' + money(vatTotal) + '</span></div>'
         : '') +
       '<div class="grand"><span>RECEIPT TOTAL:</span><span>' + money(grand) + '</span></div>' +
+      roundHtml +
       payHtml +
       '<div class="foot">' + footer + vatNote + '<br>Please come again</div>' +
       (extra.barcode === false ? '' : '<div class="bc">' + barcodeSvg(opts.receiptNo || '') + '</div>') +

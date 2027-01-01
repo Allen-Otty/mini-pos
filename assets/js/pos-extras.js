@@ -26,7 +26,20 @@
       (/^\d{12}$/.test(q) ? products.find(p => codes(p).includes('0' + q)) : undefined);
   };
   const moneyRound = x => Math.round((x + Number.EPSILON) * 100) / 100;
-  function registerTotal(p, qty, mode, discount, bundleTotal) {
+  const takesAmount = p => measured(p) && !(p.price_breaks || []).length && Number(p.price) > 0;
+  // Integer arithmetic so the quantity matches the database's round(amount / price, 3).
+  function fromAmount(p, value) {
+    const raw = String(value).trim();
+    if (!takesAmount(p) || !/^\d{1,9}(?:\.\d{1,2})?$/.test(raw)) return null;
+    const cents = Math.round(Number(raw) * 100), price = Math.round(Number(p.price) * 100);
+    const qty = quantity(p, (Math.floor((cents * 2000 + price) / (2 * price)) / 1000).toFixed(3));
+    return cents > 0 && qty !== null ? { qty, amount: cents / 100 } : null;
+  }
+  // The typed amount holds only while the quantity it produced is unchanged.
+  const exactAmount = l => l.amount != null && l.qty === l.amountQty && takesAmount(l.p) ? l.amount : null;
+  const mpesaCharge = total => Math.ceil(Math.round(total * 100) / 100);
+  function registerTotal(p, qty, mode, discount, bundleTotal, amount) {
+    if (amount != null && mode === 'retail' && !discount) return amount;
     const base = mode === 'wholesale' && p.wholesale_price != null
       ? moneyRound(qty * Number(p.wholesale_price)) : bundleTotal(qty, p.price, p.price_breaks);
     return moneyRound(base * (100 - discount) / 100);
@@ -35,7 +48,7 @@
     if (!Number.isFinite(cash) || cash <= 0 || cash >= total || moneyRound(cash) !== cash) return null;
     return [{method:'cash',amount:cash},{method:'card',amount:moneyRound(total-cash)}];
   }
-  function pickQuantity(p, current) {
+  function pickQuantity(p, current, byAmount) {
     return new Promise(resolve => {
       const body = dialog('Quantity: ' + p.name);
       const d = body.parentElement, input = el('input', null, 'dogo-input');
@@ -46,14 +59,25 @@
       input.setAttribute('aria-label', 'Quantity in ' + p.unit);
       let result = null;
       save.type = 'button';
+      const money = el('input', null, 'dogo-input');
+      money.type = 'number'; money.min = '0.01'; money.step = '0.01'; money.inputMode = 'decimal';
+      money.placeholder = 'Or type an amount in KES'; money.setAttribute('aria-label', 'Amount in KES');
+      money.hidden = !(byAmount && takesAmount(p));
+      if (!money.hidden && byAmount.current != null) money.value = String(byAmount.current);
+      money.oninput = () => { const a = fromAmount(p, money.value); input.value = a ? String(a.qty) : ''; };
+      input.oninput = () => { money.value = ''; };
+      money.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
       save.onclick = () => {
-        result = quantity(p, input.value);
+        const a = !money.hidden && money.value !== '' ? fromAmount(p, money.value) : null;
+        if (!money.hidden && money.value !== '' && !a) { error.textContent = 'Enter an amount with up to 2 decimal places that the stock can cover.'; return; }
+        if (byAmount) byAmount.set(a ? a.amount : null);
+        result = a ? a.qty : quantity(p, input.value);
         if (result === null) { error.textContent = 'Enter a positive quantity up to ' + input.max + ' ' + p.unit + ' (3 decimal places).'; return; }
         d.close();
       };
       input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
       d.addEventListener('close', () => resolve(result), { once: true });
-      body.append(el('p', 'Available: ' + p.stock + ' ' + p.unit), input, error, save);
+      body.append(el('p', 'Available: ' + p.stock + ' ' + p.unit), input, money, error, save);
       input.focus(); input.select();
     });
   }
@@ -88,5 +112,5 @@
     new IntersectionObserver(([x]) => bar.classList.toggle('is-away', x.isIntersecting)).observe(cartEl);
     update(); document.body.append(bar);
   }
-  window.DogoPosExtras = { matches, looksPackaged, measured, quantity, byCode, registerTotal, splitTender, pickQuantity, priceCheck, recentSales, cartBar };
+  window.DogoPosExtras = { matches, looksPackaged, measured, quantity, byCode, registerTotal, takesAmount, fromAmount, exactAmount, mpesaCharge, splitTender, pickQuantity, priceCheck, recentSales, cartBar };
 })();

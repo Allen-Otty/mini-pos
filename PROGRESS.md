@@ -12,3 +12,11 @@ Product categories: the upload form offers marketplace departments and sub-categ
 Buyer products: one per row; tap picture or name for details. Multiple photos, video, likes and comments need new database tables (owner approval).
 Product page: picture, name and price row, seller row, share, fixed heart and Add to cart bar. No sizes or colours (products have no variant data yet).
 4-6, 8-9. Not started.
+
+## 1 Jan: sell by amount and M-Pesa round-up (branch `feat/sell-by-amount-cents`, issue #47)
+- Built: exact typed amounts (register, Pochi, card, offline, payment quote); `sales.mpesa_rounding`; receipt lines. Migration `20270101000000_sell_by_amount.sql`.
+- Tested: `npm test` 175 passed; `tests/sql/run-sell-by-amount.sh` passed on local PostgreSQL 16. Not clicked through in a browser or on a phone.
+- Not applied to production. The till hides amount entry until the migration is applied, so the front end is safe to merge first.
+- Known: receipts show a slightly different unit rate on amount lines (KES 10 at 130/litre prints 129.87). Stock moves by the quantity rounded to 3 decimals. Restaurant bills have no amount entry.
+- Automated M-Pesa STK is currently disabled in `payments/index.js`, so round-up applies to Pochi and stored M-Pesa sales.
+- Open: installed-app marketplace requests use relative URLs (found by the previous session; not fixed here). Items 4-6, 8, 9: wording needed.

@@ -121,6 +121,7 @@
       e.line(lr('VAT included', money(vat), w));
     }
     e.bold(true).size(0x01).line(lr('TOTAL', 'KSH ' + money(grand), w)).size(0).bold(false);
+    if (Number(opts.rounding) > 0) e.line(lr('M-Pesa rounding', money(opts.rounding), w)).line(lr('Collected', money(grand + Number(opts.rounding)), w));
     var tendered = Number(opts.tendered) || 0;
     if (opts.mpesaReceipt) e.line(lr((opts.gatewayName || 'M-Pesa') + ' Ref', opts.mpesaReceipt, w));
     else if (tendered >= grand && tendered > 0) {
