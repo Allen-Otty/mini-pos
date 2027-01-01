@@ -51,6 +51,14 @@ api.get('/orders/mine',requireBuyer,ipLimit('mine',120),safe(async(req,res)=>{
 }));
 
 const issueView=i=>({id:i.id,order_id:i.order_id,kind:i.kind,message:i.message,status:i.status,response:i.response,history:i.history,created_at:i.created_at});
+api.post('/reviews',requireBuyer,ipLimit('review',20),safe(async(req,res)=>{
+ const {token,product_id,rating,comment=''}=req.body||{};
+ const order=await orderByToken(req.buyerId,token);
+ if(!order||order.status!=='completed'||!order.items.some(i=>i.product_id===product_id))return res.status(403).json({success:false,error:'Only completed orders can be reviewed'});
+ if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({success:false,error:'Choose 1 to 5 stars'});
+ await rpc('marketplace_save_review',{p_order:order.id,p_product:product_id,p_rating:rating,p_comment:String(comment).slice(0,500)});
+ res.json({success:true});
+}));
 api.get('/issues/mine',requireBuyer,ipLimit('issues',120),safe(async(req,res)=>{
  const rows=await query('marketplace_order_issues',{buyer_id:'eq.'+req.buyerId,order:'created_at.desc',limit:'50'});
  return res.json({success:true,issues:rows.map(issueView)});
