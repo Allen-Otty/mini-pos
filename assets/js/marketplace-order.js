@@ -14,7 +14,7 @@ function status(s){$('track-status').textContent=s;}
 function validURL(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['pay.pesapal.com','cybqa.pesapal.com','checkout.paystack.com'].includes(u.hostname);}catch{return false;}}
 function render(o,url=null,code=loadedCode){
  paymentUrl=validURL(url)?url:null;loadedCode=code;
- current=o;$('order-details').hidden=false;reviewForm(o,code);$('order-store').textContent=o.store_name;$('order-ref').textContent='Order reference: '+o.id;$('order-note').textContent=names[o.status]||o.status;
+ current=o;$('order-details').hidden=false;if(typeof reviewForm==='function')reviewForm(o,code);$('order-store').textContent=o.store_name;$('order-ref').textContent='Order reference: '+o.id;$('order-note').textContent=names[o.status]||o.status;
  $('order-updated').textContent=dateLabel(o.updated_at)?'Last updated '+dateLabel(o.updated_at):'';
  const progress=['received','awaiting_payment','paid','preparing',o.fulfillment==='delivery'?'out_for_delivery':'ready_for_pickup','completed'];
  const events=Array.isArray(o.events)?o.events:[],seen=new Map();for(const event of events){if(event&&names[event.status])seen.set(event.status,event.at);}
