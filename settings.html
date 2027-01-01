@@ -51,6 +51,15 @@
     .settings-tab-pane.is-active {
       display: block;
     }
+    #tab-paystack [hidden] { display:none!important }
+    #tab-paystack .gateway-header { flex-wrap:wrap; gap:10px }
+    #tab-paystack .gateway-badge { color:var(--dogo-ink); background:var(--dogo-brand-tint) }
+    #tab-paystack p, #paystackSteps { line-height:1.55; font-size:15px }
+    #paystackSteps { border-block:1px solid var(--dogo-border); margin-top:18px }
+    #paystackSteps h2 { font-size:18px; margin:16px 0 6px }
+    #paystackSteps ol { padding-left:22px; margin:8px 0 16px }
+    #paystackSteps li + li { margin-top:10px }
+    #paystackSteps a { font-weight:750; text-decoration:underline }
     .gateway-header {
       display: flex;
       justify-content: space-between;
@@ -490,10 +499,22 @@
     </div>
     <div class="settings-tab-pane" id="tab-paystack">
       <section class="dogo-card" style="max-width:820px;">
-        <div class="gateway-header"><strong>Paystack — online payments</strong><span class="gateway-badge gateway-badge--sandbox" id="badgePaystackConfig">CHECKING</span></div>
-        <p id="paystackReadiness">Checking the merchant's server-side configuration…</p>
-        <p>Secret keys belong in the authorized server secret store, not in a browser form. Sandbox testing and owner approval must precede live payment activation.</p>
-        <div class="dogo-btn-row"><button class="dogo-btn dogo-btn--primary" id="btnSavePaystack" disabled>Enable live Paystack</button><button class="dogo-btn dogo-btn--outline" id="btnResetPaystack" disabled>Disable Paystack</button></div>
+        <div class="gateway-header"><strong>Paystack payments</strong><span class="gateway-badge gateway-badge--sandbox" id="badgePaystackConfig">CHECKING</span></div>
+        <p id="paystackReadiness" role="status">Checking your shop’s connection…</p>
+        <div class="dogo-btn-row">
+          <button class="dogo-btn dogo-btn--outline" id="retryPaystack" type="button">Check again</button>
+          <button class="dogo-btn dogo-btn--primary" id="btnSavePaystack" disabled hidden>Enable live Paystack</button>
+          <button class="dogo-btn dogo-btn--outline" id="btnResetPaystack" disabled hidden>Disable Paystack</button>
+        </div>
+        <div id="paystackSteps">
+          <h2>Connect your shop</h2>
+          <ol>
+            <li>Open your own <a href="https://dashboard.paystack.com/" target="_blank" rel="noopener noreferrer">Paystack dashboard</a>. Verify your business and the account that will receive payments.</li>
+            <li>Ask DogoPOS support to connect this shop and test checkout. Never send secret keys by email or chat.</li>
+            <li>After approval, tap <strong>Check again</strong>. A shop admin can then enable payments.</li>
+          </ol>
+        </div>
+        <p class="dogo-muted">Dogo Market checkout requires separate approval of your payout account. You can publish products and record cash or card terminal sales without Paystack.</p>
       </section>
     </div>
     <div class="settings-tab-pane" id="tab-airtel">
@@ -646,6 +667,8 @@
         panes.forEach(p => p.classList.remove('is-active'));
 
         btn.classList.add('is-active');
+        const row = btn.parentElement;
+        row.scrollLeft = btn.offsetLeft - row.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
         const target = $(btn.dataset.tab);
         if (target) target.classList.add('is-active');
         if (btn.dataset.tab === 'tab-team') openTeamTab();
@@ -917,18 +940,38 @@
 
     // Provider status is real and scoped; unsupported integrations cannot be activated.
     async function loadPaystackReadiness(){
+      const retry=$('retryPaystack'), enable=$('btnSavePaystack'), disable=$('btnResetPaystack');
+      if(retry.disabled)return;
+      const badge=$('badgePaystackConfig'), message=$('paystackReadiness');
+      retry.disabled=true;
+      enable.hidden=disable.hidden=enable.disabled=disable.disabled=true;
+      badge.textContent='CHECKING';
+      message.textContent='Checking your shop’s connection…';
+      let timeout;
       try{
-        const result=await window.DogoData.paymentApi('/gateways');
+        const result=await Promise.race([
+          window.DogoData.paymentApi('/gateways'),
+          new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Payment check timed out')),12000)})
+        ]);
         const p=(result.gateways||[]).find(x=>x.gateway==='paystack');
-        $('badgePaystackConfig').textContent=p?.ready?'LIVE ENABLED':p?.configured?'CONFIGURED':'NOT CONFIGURED';
-        $('paystackReadiness').textContent=p?.ready?'Merchant live credentials configured and enabled (not a provider connectivity test).':p?.configured?'Credentials are configured. Enable only after your sandbox acceptance and approval.':'Merchant live credentials are not configured.';
-        $('btnSavePaystack').disabled=!p?.configured||!!p?.enabled;
-        $('btnResetPaystack').disabled=!p?.enabled;
-      }catch(e){$('badgePaystackConfig').textContent='UNVERIFIED';$('paystackReadiness').textContent=!navigator.onLine?'Offline. Reconnect to verify settings.':
-          e.status===401?'Sign in again to verify Paystack.':e.status===403?'Shop admin access required.':
-          window.DogoData.paymentApiBase===null||e.status===404||e.invalidResponse?'Check the payment API host and /api/payments route.':
-          e.status>=500?'Check payment server configuration and financial storage.':'Payment service unreachable. Retry when connected.';$('btnSavePaystack').disabled=true;$('btnResetPaystack').disabled=true;}
+        if(!p)throw Error('Missing Paystack status');
+        badge.textContent=p.ready?'LIVE ENABLED':p.configured?'CONFIGURED':'NOT CONNECTED';
+        message.textContent=p.ready?'Paystack is enabled for this register. This check does not charge a customer.':
+          p.configured?'Your account is connected. Enable payments only after testing and approval.':
+          'Your shop does not have a verified Paystack connection yet. Follow the steps below.';
+        $('paystackSteps').hidden=!!p.ready;
+        enable.hidden=enable.disabled=!ctx.isAdmin||!p.configured||!!p.enabled;
+        disable.hidden=disable.disabled=!ctx.isAdmin||!p.enabled;
+      }catch(e){
+        badge.textContent='UNVERIFIED';
+        $('paystackSteps').hidden=false;
+        message.textContent=!navigator.onLine?'You’re offline. Reconnect to check your payment status.':
+          e.status===401?'Sign in again to verify Paystack.':e.status===403?'A shop admin needs to check this account.':
+          e.status>=500?'DogoPOS could not verify your shop’s payment settings. Try again or contact support.':
+          'The payment service is unavailable. Check your connection and try again.';
+      }finally{clearTimeout(timeout);retry.disabled=false;}
     }
+    $('retryPaystack').onclick=loadPaystackReadiness;
     async function changePaystack(enabled){
       if(enabled&&!confirm('Enable live Paystack payments for this merchant? Only proceed after sandbox verification.'))return;
       try {await window.DogoData.paymentApi('/config/paystack',{method:'POST',body:{enabled}});await loadPaystackReadiness();}
