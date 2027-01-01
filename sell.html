@@ -422,7 +422,10 @@
     let catSel = '', lastTotal = 0;
     const priceMode=()=> $('priceMode').value;
     const discount=()=> $('saleDiscount').checkValidity() ? Number($('saleDiscount').value || 0) : 0;
-    const adjustedLine=l=>DogoPosExtras.registerTotal(l.p,l.qty,priceMode(),discount(),window.DogoData.bundleTotal);
+    const sentAmount=l=>priceMode()==='retail'&&!discount()?DogoPosExtras.exactAmount(l):null;
+    const adjustedLine=l=>DogoPosExtras.registerTotal(l.p,l.qty,priceMode(),discount(),window.DogoData.bundleTotal,sentAmount(l));
+    const withAmount=(item,amount)=>amount==null?item:Object.assign(item,{amount});
+    let amountsReady=false; // true only once the database has the sell-by-amount migration
     const advanced=()=>priceMode()!=='retail'||discount()>0||$('saleDelivery').checked||$('payMethod').value==='split';
     $('discountWrap').hidden=!['admin','manager'].includes(ctx.profile.role);
     $('priceMode').onchange=()=>drawCart();
@@ -916,18 +919,20 @@
       if (!stockReady) { toast('Stock is unverified. Check the register notice before selling.'); return null; }
       if (busy || quantityOpen) return null;
       const l = cart.find(x => x.p.id === p.id);
-      let q;
+      let q, amount = null;
       if (DogoPosExtras.measured(p)) {
         if (!(Number(p.stock) > 0)) { toast(p.name + ' is out of stock'); return null; }
         quantityOpen = true;
-        try { q = await DogoPosExtras.pickQuantity(p, l && l.qty); }
+        try { q = await DogoPosExtras.pickQuantity(p, l && l.qty, amountsReady ? { current: l && DogoPosExtras.exactAmount(l), set: a => { amount = a; } } : null); }
         finally { quantityOpen = false; }
       } else {
         q = DogoPosExtras.quantity(p, (l ? l.qty : 0) + 1);
         if (q === null) toast('No more stock available for ' + p.name);
       }
       if (q === null || busy) return null;
-      if (l) { l.qty = q; l.p = p; } else cart.push({ p, qty: q });
+      const line = l || { p };
+      if (l) l.p = p; else cart.push(line);
+      line.qty = q; line.amount = amount; line.amountQty = amount == null ? null : q;
       drawCart();
       return q;
     }
@@ -947,7 +952,7 @@
             <span class="dogo-cart-line__ico" style="${tint(l.p.category)}">${pillSvg()}</span>
             <div>
             <strong>${esc(l.p.name)}</strong>
-            <div class="dogo-muted" style="font-size:12.5px;">${kes(priceMode()==='wholesale' && l.p.wholesale_price!=null ? l.p.wholesale_price : l.p.price)} / ${esc(l.p.unit || 'piece')}${lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
+            <div class="dogo-muted" style="font-size:12.5px;">${kes(priceMode()==='wholesale' && l.p.wholesale_price!=null ? l.p.wholesale_price : l.p.price)} / ${esc(l.p.unit || 'piece')}${sentAmount(l) == null && lineTotal(l) < l.qty * Number(l.p.price) - 0.001 ? ' · <span style="color:#15803d;font-weight:700;">offer saves ' + kes(l.qty * Number(l.p.price) - lineTotal(l)) + '</span>' : ''}</div>
             </div>
           </div>
           <div style="text-align:right;"><strong>${kes(lineTotal(l))}</strong></div>
@@ -1036,7 +1041,7 @@
         return;
       }
       if ($('payMethod').value === 'pochi') {
-        $('payFields').innerHTML = `<div class="dogo-field"><div style="background:#fef9c3;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px;">Ask the customer to send the total to Pochi <strong>${esc(POCHI)}</strong>, then type the M-Pesa code from their confirmation SMS.</div>
+        $('payFields').innerHTML = `<div class="dogo-field"><div style="background:#fef9c3;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px;">Ask the customer to send the total to Pochi <strong>${esc(POCHI)}</strong>, then type the M-Pesa code from their confirmation SMS.<div id="pochiAmt" style="font-weight:700;margin-top:4px;"></div></div>
           <label style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--dogo-text-muted);">M-Pesa confirmation code</label>
           <input class="dogo-input" id="pochiCode" placeholder="e.g. UJB4X7K2QD" maxlength="10" autocapitalize="characters" style="text-transform:uppercase;"></div>`;
         $('payBtn').textContent = 'Confirm Pochi payment';
@@ -1051,6 +1056,10 @@
       $('payTiles').innerHTML = [...$('payMethod').options].map(o => `<button type="button" class="pos-pay ${o.value === $('payMethod').value ? 'is-on' : ''}" data-m="${esc(o.value)}"><b>${esc(TILE[o.value] || o.text)}</b><small>${esc(o.text)}</small></button>`).join('');
     }
     function drawCash() {
+      if ($('pochiAmt')) {
+        const charge = DogoPosExtras.mpesaCharge(lastTotal);
+        $('pochiAmt').textContent = amountsReady && charge > lastTotal + 0.001 ? 'Collect ' + kes(charge) + ' (includes ' + kes(charge - lastTotal) + ' M-Pesa rounding)' : '';
+      }
       if ($('splitRemainder')) {
         const parts=DogoPosExtras.splitTender(lastTotal,Number($('splitCash').value));
         $('splitRemainder').textContent=parts?'Card terminal: '+kes(parts[1].amount):'Enter the cash portion; the rest is paid by card terminal.';
@@ -1074,17 +1083,19 @@
       if (busy || quantityOpen) return;
       if (advanced()) return toast('Finish or clear the price and delivery options before holding this order.');
       const h = holdUi();
-      if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
+      if (!cart.length && h) { cart = h.map(l => ({ p: products.find(x => String(x.id) === String(l.id)), qty: l.qty, amount: l.amount, amountQty: l.amount == null ? null : l.qty })).filter(l => l.p); try { localStorage.removeItem(HOLD_KEY); } catch (e) {} drawCart(); holdUi(); toast('Held order restored'); return; }
       if (!cart.length) return toast('Add items first');
-      try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty })))); } catch (e) { return toast('Could not hold this order'); }
+      try { localStorage.setItem(HOLD_KEY, JSON.stringify(cart.map(l => ({ id: l.p.id, qty: l.qty, amount: DogoPosExtras.exactAmount(l) })))); } catch (e) { return toast('Could not hold this order'); }
       cart = []; drawCart(); holdUi(); toast('Order held for later');
     };
     $('btnClear').onclick = () => { if (busy || quantityOpen || !cart.length) return; cart = []; $('priceMode').value='retail'; $('saleDiscount').value='0'; $('saleDelivery').checked=false; $('saleDelivery').onchange(); $('deliveryAddress').value=''; $('deliveryPhone').value=''; drawCart(); holdUi(); };
     drawTiles(); holdUi(); loadReadyGateways();
+    amountsReady = OFF.cacheGet('sale_amounts', uid) === true;
+    if (OFF.isOnline()) sb.rpc('sale_amounts_supported').then(r => { if (r.data === true) { amountsReady = true; OFF.cacheSet('sale_amounts', uid, true); } }, () => {});
 
-    const totalOf = list => list.reduce((a, l) => a + window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks), 0);
-    const snapOf = list => list.map(l => ({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }));
-    const toLines = snap => snap.map(l => { const t = window.DogoData.bundleTotal(l.qty, l.price, l.breaks); const eff = l.qty ? +(t / l.qty).toFixed(4) : Number(l.price); return { product_id: l.product_id, code: l.code, name: l.name, qty: l.qty, price: t < l.qty * Number(l.price) - 0.001 ? eff : Number(l.price), vat_rate: Number(l.vat_rate || 0), unit: l.unit || 'piece', line_total: t }; });
+    const totalOf = list => list.reduce((a, l) => a + (DogoPosExtras.exactAmount(l) ?? window.DogoData.bundleTotal(l.qty, l.p.price, l.p.price_breaks)), 0);
+    const snapOf = list => list.map(l => withAmount({ product_id: l.p.id, code: l.p.code, name: l.p.name, qty: l.qty, price: Number(l.p.price), vat_rate: Number(l.p.vat_rate || 0), unit: l.p.unit || 'piece', breaks: l.p.price_breaks || null }, DogoPosExtras.exactAmount(l)));
+    const toLines = snap => snap.map(l => { const t = l.amount ?? window.DogoData.bundleTotal(l.qty, l.price, l.breaks); const eff = l.qty ? +(t / l.qty).toFixed(4) : Number(l.price); return withAmount({ product_id: l.product_id, code: l.code, name: l.name, qty: l.qty, price: l.amount == null && t < l.qty * Number(l.price) - 0.001 ? eff : Number(l.price), vat_rate: Number(l.vat_rate || 0), unit: l.unit || 'piece', line_total: t }, l.amount); });
 
     /* Serial numbers: products with "track serials" on need the exact units picked before the sale is taken.
        Needs 20261018 (product_serials) and 20261023 (sell_serials). Online only, since the stock list lives on the server. */
@@ -1157,7 +1168,7 @@
           return { error: { message: 'Reconnect to authorize this shift, payment method and catalogue pricing before taking payment.' } };
         }
         const authorization = { p_grant: grant.id, p_sale_key: uuid, p_shift: shiftId, p_customer: customerId || null,
-          p_method: pay, p_items: items.map(i => ({ product_id: i.product_id, qty: i.qty, version: grant.products[i.product_id].version })),
+          p_method: pay, p_items: items.map(i => withAmount({ product_id: i.product_id, qty: i.qty, version: grant.products[i.product_id].version }, i.amount)),
           p_total: args.p_total, p_net: args.p_subtotal_excl_vat, p_tax: args.p_vat_total };
         if (!OFF.enqueueSale(uid, { args, authorization, at: Date.now() })) return { error: { message: 'This device is out of storage - the sale was NOT saved. Connect to the internet to complete it.' } };
         // keep local stock honest so the till can't oversell while offline
@@ -1232,8 +1243,9 @@
       if (d.rejected) toast(d.rejected + ' offline sale(s) were rejected by the server (e.g. stock ran out). Check with your Admin.');
     });
     function showReceipt(r, pay, ref) {
+      const rounding = amountsReady && (pay === 'pochi' || pay === 'mpesa') ? +(DogoPosExtras.mpesaCharge(r.grand) - r.grand).toFixed(2) : 0;
       let rcHtml = '';
-      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
+      try { if (window.DogoReceipt) rcHtml = window.DogoReceipt.build({ business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, grand: r.grand, rounding, mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
         items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit })) }); } catch (e) { rcHtml = ''; }
       $('receiptBox').innerHTML = `<h2>Sale complete</h2><div class="dogo-muted" style="font-size:13px;margin-bottom:10px;">${esc(r.receipt)} · ${esc(new Date().toLocaleString())}</div>
         ${r.offline ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;">Saved on this device. It will sync automatically when you are back online, with this receipt number.</div>' : ''}
@@ -1242,6 +1254,7 @@
         <div class="dogo-list-row"><span class="dogo-muted">VAT included</span><span>${kes(r.vat)}</span></div>
         <div class="dogo-total-row"><span>Total</span><span>${kes(r.grand)}</span></div>
         `}
+        ${rounding > 0 ? `<div class="dogo-list-row"><span class="dogo-muted">M-Pesa rounding</span><span>${kes(rounding)}</span></div><div class="dogo-list-row"><span class="dogo-muted">Collected by M-Pesa</span><strong>${kes(r.grand + rounding)}</strong></div>` : ''}
         <div class="dogo-list-row"><span class="dogo-muted">Paid by</span><strong>${esc(NAMES[pay] || pay)}</strong></div>
         ${r.tenders && r.tenders.length===2 ? r.tenders.map(t=>`<div class="dogo-list-row"><span>${esc(NAMES[t.method]||t.method)}</span><strong>${kes(t.amount)}</strong></div>`).join('') : ''}
         ${ref ? `<div class="dogo-list-row"><span class="dogo-muted">Reference</span><strong>${esc(ref)}</strong></div>` : ''}
@@ -1253,7 +1266,7 @@
         const extra = (window.DogoReceipt && window.DogoReceipt.getExtra(ctx.business && ctx.business.id)) || {};
         const opts = { business: ctx.business, profile: ctx.profile, receiptNo: r.receipt, extra, payMethod: pay,
           mpesaReceipt: ref || '', gatewayName: r.tenders?.length===2?r.tenders.map(t=>(NAMES[t.method]||t.method)+' '+kes(t.amount)).join(' / '):NAMES[pay]||pay,
-          items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit, line_total: i.line_total })), grand: r.grand };
+          items: r.items.map(i => ({ name: i.name, qty: i.qty, price: i.qty ? i.line_total / i.qty : i.price, vat: i.vat_rate, unit: i.unit, line_total: i.line_total })), grand: r.grand, rounding };
         const go = async () => { const x = await HW.printReceipt(opts); if (!x.ok) toast('Could not print: ' + x.error); };
         $('rcPrintBtn').textContent = 'Print receipt'; $('rcPrintBtn').onclick = go;
         if (hs.autoPrint) go();
@@ -1371,7 +1384,7 @@
       if(!parts||grand<=0)return {error:{message:'Enter a valid full tender amount.'}};
       const delivery=$('saleDelivery').checked?{address:$('deliveryAddress').value.trim(),phone:$('deliveryPhone').value.trim()}:null;
       if(delivery&&(!delivery.address||!delivery.phone))return {error:{message:'Enter delivery address and contact phone.'}};
-      const items=cart.map(l=>({product_id:l.p.id,qty:l.qty}));
+      const items=cart.map(l=>withAmount({product_id:l.p.id,qty:l.qty},sentAmount(l)));
       const args={p_shift:currentShift.id,p_customer:$('cust').value||null,p_items:items,p_mode:priceMode(),p_discount:discount(),p_tenders:parts,p_delivery:delivery,p_total:grand,p_serials:serials||[]};
       const fingerprint=await registerFingerprint(args);
       if(pendingRegister&&pendingRegister.fingerprint!==fingerprint)return {error:{message:'A previous checkout is unresolved. Restore its original details and retry before creating another sale.'}};
