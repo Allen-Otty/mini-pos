@@ -154,3 +154,11 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Released 96954c0 to main, Cloudflare and Render. Confirmed the four live site assets match the local build and /api/healthz returns 200. Hot-T Ventures remains approved and published. Six selected products await the shop admin's confirmation. Four have stock and two are out of stock.
 - Updated the commerce browser fixture for owner publication and tab navigation after a CI timeout on a hidden storefront form. The updated suite passed locally at 360, 768 and 1280 pixels, including six error recovery cases at each width.
 - Production verification used read-only queries and public HTTP requests. No customer checkout, signed-in merchant mutation, device queue reconciliation, online marketplace checkout migration or payment activation. Next check the first merchant-confirmed publication and real register activity through normal business operations.
+
+## Unified seller navigation on local main
+
+- Replaced the sidebar in app-shell.js and theme.css with searchable More, role-filtered tabs and history navigation. Updated the helper, device theme, shared data client, register heading and service worker cache. The sync strip has dedicated space above phone navigation.
+- Integrated the seller shell on My Account, preserved buyer navigation and added a catalogue publishing link for admins. Simplified the My Store overview and restored a manual Refresh status action. Existing shop, QR, order, payment and operations routes are unchanged.
+- Updated register-responsive.mjs and unified-ui.mjs. Added more-tab.mjs to the regression workflow and documented the navigation in docs/experience-2.md.
+- Local build and 171 Node tests passed. Chromium passed 645 palette/layout cases, More and role checks at 320/390/768/1280 pixels, and checkout with a cart, discount and split tenders at 360/768/1280 pixels. Both register recovery scenarios, commerce failure/retry checks and the offline marketplace browser test passed. Browser runs used isolated fixtures.
+- No deployment, database writes or real payments for this UI change. Next action after release authorization is to push the reviewed main commits and verify the new cache, More, Store and Back on the hosted site and in installed clients. Hosted CI, Brave and installed Android/PWA checks remain unverified for this change.

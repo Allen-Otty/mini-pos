@@ -1,7 +1,12 @@
 # Dogo Experience 2.0
 
 ## Merchant navigation
-`assets/js/app-shell.js` holds seven sections: Overview, Sales, Inventory, My Store, Customers, Finance, Settings. Sales retains restaurant orders/kitchen/bills and invoices; My Store contains publishing, online orders, Paystack setup and merchant operations. Existing page addresses remain compatible. A separate primary-owner workspace holds platform administration and moderation. Seller mobile navigation is Home, Stock, Sell, Store, More, filtered by actual permissions. Buyer navigation is Home, Search, Cart, Orders, Account.
+
+The seller tabs are Home, Stock, Sell, Store and More. They appear below the page on phones and in the header on desktop. The shared menu in `assets/js/app-shell.js` filters links by role and business type. More groups the permitted tools under Overview, Sales, Inventory, My Store, Customers, Finance and Settings. Platform administration stays in its own workspace.
+
+More adds `panel=more` to the current URL and keeps the workspace mounted. Use Back or the originating tab to return to the same draft. A move to a different document still depends on that page's save and restore logic. Account and More use the same personal theme preference. Buyer-only accounts keep the shopping navigation.
+
+For product publishing, use Store → Catalogue or Products → Publish to My Store. Select eligible products, accept the rules and choose **Approve & publish selected**. The overview shows market admission separately. An eligible Draft or Rejected shop can submit for admission. Orders and Payments open their existing destinations. Insights links to operations.
 
 ## Market layouts
 Grid, large cards and compact list. Priority: shopper's saved choice, then a running experiment, then the category default (more than half of loaded products), then grid.
