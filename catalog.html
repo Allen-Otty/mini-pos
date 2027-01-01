@@ -22,10 +22,13 @@
         <h1 style="font-size:24px;font-weight:800;margin:0 0 4px;color:var(--dogo-ink);">Product Catalogue</h1>
         <p style="font-size:14px;color:var(--dogo-text-muted);margin:0;" id="bizName">Manage your shop items and inventory levels</p>
       </div>
-      <button style="background:#d97706;color:#fff;border:none;border-radius:var(--dogo-radius-pill);padding:9px 22px;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 6px rgba(217,119,6,0.25);" id="addBtn">
+      <div class="dogo-btn-row">
+        <a id="publishCatalogue" class="dogo-btn dogo-btn--outline" href="marketplace-admin.html#catalogue" hidden>Publish to My Store</a>
+        <button class="dogo-btn dogo-btn--primary" id="addBtn">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>New Product / Service</span>
-      </button>
+        </button>
+      </div>
     </div>
 
     <div class="dogo-toolbar" style="justify-content:space-between;margin-bottom:14px;">
@@ -320,7 +323,8 @@
     const biz = DogoBiz.profileFor(ctx.business && ctx.business.business_type);
     const isMenu = biz.key === 'restaurant';
     const fieldLabel = id => $(id).closest('.dogo-field').querySelector('label');
-    document.querySelector('h1').textContent = biz.pageTitle;
+    document.querySelector('main h1').textContent = biz.pageTitle;
+    $('publishCatalogue').hidden = !isAdmin;
     document.querySelector('#addBtn span').textContent = biz.addLabel;
     $('mTitle').nextElementSibling.textContent = biz.subtitle;
     fieldLabel('fName').textContent = biz.nameLabel;

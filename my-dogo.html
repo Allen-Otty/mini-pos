@@ -7,10 +7,14 @@
 <link rel="stylesheet" href="assets/css/theme.css">
 <link rel="stylesheet" href="assets/css/my-dogo.css">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="assets/js/dogo-data.js"></script>
+<script defer src="assets/js/app-shell.js"></script>
 <script defer src="assets/js/my-dogo.js"></script>
 <link rel="stylesheet" href="assets/css/dogo-ui.css"><script src="assets/js/dogo-ui.js" defer></script></head>
 <body class="dogo-account-shell dogo-clay">
-<header><a href="index.html"><img src="icons/icon-192.png" width="38" height="38" alt=""> Dogo</a>
+<div id="dogoHeaderRoot"></div>
+<div id="dogoNavRoot"></div>
+<header class="account-header"><a href="index.html"><img src="icons/icon-192.png" width="38" height="38" alt=""> Dogo</a>
 <nav><a href="marketplace.html">Shop</a><a href="my-dogo.html?path=business">Business</a><button id="session">Sign in</button></nav></header>
 <main>
 <section id="access">
@@ -49,7 +53,7 @@
 </form>
 </section>
 <section id="home" hidden>
-<h1 id="welcome">My account</h1>
+<div class="dogo-page-title"><h1 id="welcome">My account</h1></div>
 <p id="account"></p>
 <div class="account-list">
 <h2>My Dogo account</h2>
@@ -77,4 +81,4 @@
 <button id="removeDraft" class="secondary" type="button" hidden>Discard draft</button>
 </form></section>
 <p role="status" id="message"></p>
-<div data-dogo-appearance></div></main></body></html>
+<div class="dogo-account-actions" data-dogo-appearance></div></main></body></html>

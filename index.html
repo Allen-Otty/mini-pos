@@ -6655,9 +6655,9 @@
   <section class="dogo-section" id="getApp" data-v="home" style="padding-top:20px;">
     <div class="site-app-card" id="getAppCard">
       <h2>Your shop, in your pocket.</h2>
-      <p>Get the DogoPOS app on your phone or computer. Keep selling when the internet is down, and update in one tap.</p>
+      <p>Get the DogoPOS app on your phone or computer. Keep selling when the internet is down, and install updates from More.</p>
       <div class="site-app-btns">
-        <a class="site-app-btn" id="dlApk" href="https://dogopos.co.ke/downloads/Dogo-POS.apk"><i class="fa-brands fa-android"></i><span><small>Android phone / tablet</small>Download APK</span></a>
+        <a class="site-app-btn" id="dlApk" href="download.html#android"><i class="fa-brands fa-android"></i><span><small>Android phone / tablet</small>Install Dogo POS</span></a>
         <a class="site-app-btn" id="dlExe" href="https://dogopos.co.ke/downloads/Dogo-POS-Setup.exe"><i class="fa-brands fa-windows"></i><span><small>Windows computer</small>Download for Windows</span></a>
       </div>
       <div class="site-app-note">On Android, tap <strong>Open</strong> in the download notification, or open <strong>Dogo-POS.apk</strong> from <strong>Files → Downloads</strong>. <a href="download.html#android">View install steps</a>.</div>
@@ -16689,7 +16689,7 @@ async function saveNewProductFromPage() {
           var m=t.match(/DOGO_BUILD\s*=\s*(\d+)/);
           if (m && Number(m[1])>cur) {
             var c=document.getElementById('appUpdateCard'), g=document.getElementById('updGo');
-            if (c && g) { g.href = isEl ? U.exe : U.apk; c.style.display=''; }
+            if (c && g) { g.href = isEl ? U.exe : 'download.html#android'; c.style.display=''; }
           }
         }).catch(function(){});
       }

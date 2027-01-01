@@ -292,16 +292,24 @@
       const sh = shiftQ(uid).length, legacy=legacyCount(barCtx);
       if (!off && !n && !np && !bad && !sh && !legacy) { if (bar) bar.style.display = 'none'; return; }
       if (!bar) {
-        bar = document.createElement('div');
-        bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;padding:9px 14px;font:600 13px system-ui,sans-serif;text-align:center;cursor:pointer;padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))';
+        bar = document.createElement('button');
+        bar.type = 'button';
+        bar.className = 'dogo-sync-status';
+        bar.ariaLive = 'polite';
+        // Text can wrap with more than one queue, zoom, or a narrow phone.
+        if (window.ResizeObserver) {
+          new ResizeObserver(() => {
+            document.body.style.setProperty('--dogo-sync-height', bar.offsetHeight + 'px');
+          }).observe(bar);
+        }
         bar.onclick = () => { if(legacyCount(barCtx)) return showRecovery(barCtx); if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
           syncSales(barCtx).then(r => toast(r.remaining ? (lastError || (r.remaining + ' sale(s) still waiting.')) : 'All sales synced.')); };
         document.body.appendChild(bar);
       }
       bar.style.display = 'block';
-      bar.style.background = off ? 'transparent' : (bad ? '#fee2e2' : '#0f172a');
-      bar.style.pointerEvents = off && !legacy ? 'none' : 'auto';
-      bar.style.color = off ? '#92400e' : (bad ? '#991b1b' : '#facc15');
+      bar.style.background = off ? '#fff7df' : (bad ? '#fee2e2' : 'var(--dogo-brand-forest)');
+      bar.disabled = off && !legacy;
+      bar.style.color = off ? '#92400e' : (bad ? '#991b1b' : 'white');
       bar.textContent = legacy ? legacy+' legacy records need review — tap for recovery details.' : (off ? 'Offline mode' : '')
         + (np ? (off ? ' ' : '') + np + ' catalogue change' + (np === 1 ? '' : 's') + ' waiting to sync' + (off ? '.' : ' — tap to sync now.') : '')
         + (sh && !n ? (off ? ' ' : '') + 'Shift waiting to sync' + (off ? '.' : ' - tap to sync now.') : '')
@@ -362,22 +370,24 @@
     } catch (e) { toast('Could not switch business'); }
   }
 
-  // Common page start-up: renders header/nav, enforces login, returns context.
-  async function boot(active, opts) {
-    opts = opts || {};
-    try { sessionStorage.removeItem('dogo_legacy'); } catch (e) {}
-    DogoShell.render({ active, businessName: 'Dogo POS', onLogout: logout });
-    const ctx = await requireSession();
-    if (!ctx) return null;
+  function renderWorkspace(active, ctx) {
     const name = ctx.business && ctx.business.name;
     ctx.businessId = ctx.profile && ctx.profile.business_id;
     ctx.isAdmin = !!(ctx.profile && ctx.profile.role === 'admin');
     const rawType = (ctx.business && ctx.business.business_type || '').toLowerCase();
     ctx.isHotelOrRestaurant = rawType.includes('hotel') || rawType.includes('restaurant');
-    if (name) {
-      DogoShell.render({ active, businessName: name, onLogout: logout, showTables: ctx.isHotelOrRestaurant, businessType: ctx.business && ctx.business.business_type, userName: (ctx.profile && (ctx.profile.full_name || ctx.profile.name)) || (ctx.session && ctx.session.user && ctx.session.user.email) || name, roleLabel: ctx.isAdmin ? 'Owner / Admin' : ((ctx.profile && ctx.profile.role) || 'Staff'), isAdmin: ctx.isAdmin, role: ctx.profile && ctx.profile.role, themeColor: ctx.business && ctx.business.theme_color, logoUrl: ctx.business && ctx.business.logo_url, platform: ctx.platform, onSwitch: platformSwitch, avatarUrl: ctx.profile && ctx.profile.avatar_url });
-      const sub = document.getElementById('bizName'); if (sub) sub.textContent = name;
-    }
+    DogoShell.render({ active, businessName: name, onLogout: logout, showTables: ctx.isHotelOrRestaurant, businessType: ctx.business && ctx.business.business_type, userName: (ctx.profile && (ctx.profile.full_name || ctx.profile.name)) || (ctx.session && ctx.session.user && ctx.session.user.email) || name, roleLabel: ctx.isAdmin ? 'Owner / Admin' : ((ctx.profile && ctx.profile.role) || 'Staff'), isAdmin: ctx.isAdmin, role: ctx.profile && ctx.profile.role, themeColor: ctx.business && ctx.business.theme_color, logoUrl: ctx.business && ctx.business.logo_url, platform: ctx.platform, onSwitch: platformSwitch, avatarUrl: ctx.profile && ctx.profile.avatar_url });
+    const sub = document.getElementById('bizName'); if (sub && name) sub.textContent = name;
+  }
+
+  // Common page start-up: renders header/nav, enforces login, returns context.
+  async function boot(active, opts) {
+    opts = opts || {};
+    try { sessionStorage.removeItem('dogo_legacy'); } catch (e) {}
+    DogoShell.render({ active, businessName: 'Dogo POS', role: 'teller', onLogout: logout });
+    const ctx = await requireSession();
+    if (!ctx) return null;
+    renderWorkspace(active, ctx);
     const managerPages = new Set(['reports','purchases','expenses','fixedassets','loans','equity']);
     if (managerPages.has(active) && !['admin','manager'].includes(ctx.profile?.role)) {
       document.querySelector('main').textContent = 'This page requires a business manager or admin.';
@@ -580,5 +590,5 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(false); });
   window.addEventListener('online', () => beat(true));
 
-  window.DogoData = { withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders, paymentApiBase, paymentApi, initiatePayment, retrievePaymentSale };
+  window.DogoData = { renderWorkspace, withTimeout, platformSwitch, notifyProductsChanged, stockValue, bundleTotal, Offline, isOnline, sb, kes, esc, requireSession, logout, toast, boot, downloadCSV, planLimitsFor, apiAuthHeaders, paymentApiBase, paymentApi, initiatePayment, retrievePaymentSale };
 })();

@@ -154,3 +154,31 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Released 96954c0 to main, Cloudflare and Render. Confirmed the four live site assets match the local build and /api/healthz returns 200. Hot-T Ventures remains approved and published. Six selected products await the shop admin's confirmation. Four have stock and two are out of stock.
 - Updated the commerce browser fixture for owner publication and tab navigation after a CI timeout on a hidden storefront form. The updated suite passed locally at 360, 768 and 1280 pixels, including six error recovery cases at each width.
 - Production verification used read-only queries and public HTTP requests. No customer checkout, signed-in merchant mutation, device queue reconciliation, online marketplace checkout migration or payment activation. Next check the first merchant-confirmed publication and real register activity through normal business operations.
+
+## Unified seller navigation on local main
+
+- Replaced the sidebar in app-shell.js and theme.css with searchable More, role-filtered tabs and history navigation. Updated the helper, device theme, shared data client, register heading and service worker cache. The sync strip has dedicated space above phone navigation.
+- Integrated the seller shell on My Account, preserved buyer navigation and added a catalogue publishing link for admins. Simplified the My Store overview and restored a manual Refresh status action. Existing shop, QR, order, payment and operations routes are unchanged.
+- Updated register-responsive.mjs and unified-ui.mjs. Added more-tab.mjs to the regression workflow and documented the navigation in docs/experience-2.md.
+- Local build and 171 Node tests passed. Chromium passed 645 palette/layout cases, More and role checks at 320/390/768/1280 pixels, and checkout with a cart, discount and split tenders at 360/768/1280 pixels. Both register recovery scenarios, commerce failure/retry checks and the offline marketplace browser test passed. Browser runs used isolated fixtures.
+- No deployment, database writes or real payments for this UI change. Next action after release authorization is to push the reviewed main commits and verify the new cache, More, Store and Back on the hosted site and in installed clients. Hosted CI, Brave and installed Android/PWA checks remain unverified for this change.
+
+## Seller navigation release
+
+- Deployment approved. Merged upstream through cf88caa, retaining the grouped buyer menu, categories, wishlist, product units and product detail changes. Advanced the service worker cache to v104 and installed app build to 2027010101.
+- Confirmed the previous public script still contained the menu toggle. The merged build passed 172 Node tests, seller and buyer role checks, register checkout, marketplace failure and retry tests and dashboard → More → Settings → Back → Forward in isolated Chromium. No migrations or financial changes.
+- Verify hosted assets, Actions and the signed installers after the main push. Device installation and a physical Android back gesture require a device check.
+
+## Buyer product cards and Paystack setup on main
+
+- Updated marketplace.css, marketplace.js and market-stories.js. A missing or failed photo now uses a small initials tile instead of 58% of the mobile viewport. The current tab follows the open view independently of basket quantity. Catalogue prices, stock and selling units are unchanged.
+- Settings now brings the selected tab into view and explains merchant verification, support-assisted connection and approval. A failed or stalled status check can be retried without activating a gateway. No migration, merchant data update, payment or credentials change.
+- Added tests/browser/shop-layout.mjs to application-regression.yml. The local build and 172 Node tests passed. Isolated Chromium passed 320, 390, 768 and 1280 px, all five palettes, product photo success/failure, cart navigation, displayed units, a gateway 503 and retry with no writes. Unified UI passed at 360, 768 and 1280 px.
+- Release cache v105 and app build 2027010102. Next verify the hosted assets, CI and packaged clients. A physical device check, merchant connection, sandbox checkout and independently approved marketplace payment rollout remain outstanding.
+
+## Android install and update option
+
+- Connected More, the landing page and the native update notice to download.html. Added assets/js/install.js with an explicit Android consent step and a web install button when the browser supplies an install prompt. Preserved the Windows installer and web APK download links.
+- Updated AppUpdaterPlugin to recover the app-managed download across navigation, verify the package, signature and newer version, and hand off to Android only after the user chooses Install update. Files already saved by Brave must be opened from Downloads.
+- Updated tests/market-links.test.mjs and added tests/browser/install.mjs to application-regression.yml. Local build and 172 Node tests passed. Chromium passed the install UI with simulated browser and Capacitor events, including restart and failure. More navigation passed at 320, 390, 768 and 1280 px.
+- Service worker v106 and app build 2027010103. Next verify the signed Android build, published downloads and live site after push. Physical installation, permission return and an actual on-device upgrade require an Android device. No business data or payment changes.

@@ -21,6 +21,7 @@
   values['--dogo-on-accent']='#101923';
   for(const [k,v] of Object.entries(values))html.style.setProperty(k,v);
   if(remember){try{root.localStorage.setItem(KEY,key);}catch{}try{const host=root.location?.hostname||'';if(host==='dogopos.co.ke'||host.endsWith('.dogopos.co.ke'))root.document.cookie=KEY+'='+encodeURIComponent(key)+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure; Domain=dogopos.co.ke';}catch{}}
+  for(const select of root.document.querySelectorAll?.('[data-dogo-appearance] select') || [])select.value=key;
   return key;
  }
  function mount(){for(const host of root.document.querySelectorAll('[data-dogo-appearance]')){
@@ -31,5 +32,11 @@
   select.value=read();select.addEventListener('change',()=>apply(select.value,true));label.append(select);host.append(label);
  }}
  root.DogoTheme=Object.freeze({THEMES,apply,read,valid,mount});
- if(root.document?.documentElement){apply(read());root.addEventListener?.('storage',e=>{if(e.key===KEY){apply(read());for(const select of root.document.querySelectorAll('[data-dogo-appearance] select'))select.value=read();}});if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();}
+ if(root.document?.documentElement){
+  apply(read());
+  root.addEventListener?.('storage',e=>{if(e.key===KEY)apply(read());});
+  root.addEventListener?.('pageshow',e=>{if(e.persisted)apply(read());});
+  if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',mount,{once:true});
+  else mount();
+ }
 })(typeof window==='undefined'?globalThis:window);

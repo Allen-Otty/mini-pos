@@ -42,7 +42,7 @@ byId('toggle').onclick=()=>{registering=!registering;mode();message('');};
 byId('session').onclick=()=>location.assign('my-dogo.html');
 async function start() {
   if(!window.supabase) throw Error();
-  const sb=window.supabase.createClient('https://uzwomzkzqrpiumtnniik.supabase.co','sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D');
+  const sb=window.DogoData?.sb || window.supabase.createClient('https://uzwomzkzqrpiumtnniik.supabase.co','sb_publishable_wt1aY_uj1ZR4z5RqIgDZQw_qYNoCl7D');
   const {data:{session}}=await sb.auth.getSession();
   if(!session){
     show('access');
@@ -128,7 +128,7 @@ async function start() {
   show('home');
   byId('account').textContent=user.email;
   const name=user.user_metadata?.full_name;
-  if(typeof name==='string') byId('welcome').textContent='Welcome, '+name;
+  if(typeof name==='string' && name.trim()) byId('account').textContent=name+' · '+user.email;
   if(drafts.error) message('Private drafts are unavailable. Please retry later.');
   for(const draft of drafts.data||[]){
     const line=document.createElement('p');
@@ -148,6 +148,15 @@ async function start() {
   const membership=await sb.from('profiles').select('active').eq('id',user.id).maybeSingle();
   byId('pos').hidden=!membership.data?.active;
   byId('newPos').hidden=!!membership.error || !!membership.data;
+  // Only attach merchant navigation after verifying an active membership.
+  if(membership.data?.active && window.DogoData && window.DogoShell && localStorage.getItem('dogo_locked')!=='1'){
+    const ctx=await window.DogoData.requireSession();
+    if(ctx?.session.user.id!==user.id || !ctx.profile?.active) return;
+    document.querySelector('.account-header').hidden=true;
+    document.querySelector('.dogo-buyer-primary')?.remove();
+    document.querySelector('main').classList.add('dogo-page');
+    window.DogoData.renderWorkspace('my_dogo',ctx);
+  }
 }
 start().catch(()=>message('Could not load Dogo ID. Check your connection and reload.'));
 

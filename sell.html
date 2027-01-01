@@ -522,7 +522,7 @@
     if (isRestaurant) {
       const foodCount = products.filter(x => isFoodCat(x.category)).length;
       if (foodCount > 0) products = products.filter(x => isFoodCat(x.category));
-      const pgTitle = document.querySelector('.dogo-page-title');
+      const pgTitle = document.querySelector('main .dogo-page-title h1');
       if (pgTitle) pgTitle.textContent = 'Restaurant Till & Cashier';
       const pgSub = document.getElementById('bizName');
       if (pgSub) pgSub.textContent = 'Tap food dishes and drinks to add them, or pick a table under Menu & Tables.';

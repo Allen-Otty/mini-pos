@@ -53,10 +53,16 @@ function storeCard(s) {
  const mark=node('span',(s.name||'Shop').trim().slice(0,2).toUpperCase(),'store-mark');mark.setAttribute('aria-hidden','true');
  el.append(mark,node('h3',s.name),node('p',s.town||'Kenya'),node('p',s.about||''),a);return el;
 }
+function missingPhoto(p){
+ const tile=node('div',null,'product-placeholder');
+ const initials=String(p.name||'').trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
+ tile.append(node('strong',initials||'—'),node('small','No photo'));
+ return tile;
+}
 function productPhoto(p){
  if(typeof p.photo_url==='string'&&p.photo_url.startsWith('https://uzwomzkzqrpiumtnniik.supabase.co/storage/v1/object/public/product-photos/')) {
- const img=node('img',null);img.src=p.photo_url;img.alt=p.name;img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.replaceWith(node('div','Photo unavailable','product-placeholder')));return img;
- }return node('div','Photo unavailable','product-placeholder');
+ const img=node('img',null);img.src=p.photo_url;img.alt=p.name;img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.replaceWith(missingPhoto(p)));return img;
+ }return missingPhoto(p);
 }
 function showDetails(p){
  ux.track('detail');
@@ -89,7 +95,8 @@ async function showSimilar(p,details,bar){
  }catch{}
 }
 function productCard(p) {
- const el=node('article',null,'dogo-card product-card'), picture=node('div',null,'product-visual');picture.append(productPhoto(p));
+ const el=node('article',null,'dogo-card product-card'), picture=node('button',null,'product-visual');
+ picture.type='button';picture.setAttribute('aria-label','View '+p.name);picture.onclick=()=>showDetails(p);picture.append(productPhoto(p));
  const a=node('a',p.store_name+(p.town?' · '+p.town:''));a.href=linkFor(p.slug);
  const actions=node('div',null,'product-actions'),details=node('button','Details','dogo-btn dogo-btn--outline dogo-btn--sm'),save=node('button','Save','dogo-btn dogo-btn--outline dogo-btn--sm');
  details.type=save.type='button';details.onclick=()=>showDetails(p);save.setAttribute('data-save-reference',p.slug+':'+p.product_id);updateSaveButton(save,p);save.onclick=()=>toggleSaved(p,save);actions.append(details,save);
@@ -110,7 +117,7 @@ async function loadCollection(){
  }
  status.textContent=[failed?'Some listings could not be checked. Close and reopen to retry.':'',missing?'Some items are no longer discoverable. Search the shop for alternatives.':''].filter(Boolean).join(' ');
 }
-function showCollection(kind){if(!buyer.requireAccount())return;collectionKind=kind;$('collection-title').textContent=kind==='saved'?'Saved items':'Recently viewed';if(!$('collection-dialog').open)$('collection-dialog').showModal();loadCollection();}
+function showCollection(kind){if(!buyer.requireAccount())return;collectionKind=kind;$('collection-dialog').setAttribute('data-collection',kind);$('collection-title').textContent=kind==='saved'?'Saved items':'Recently viewed';if(!$('collection-dialog').open)$('collection-dialog').showModal();loadCollection();}
 async function load(type,append=false) {
  const id=generation; const isStore=type==='stores';const status=$(isStore?'store-state':'product-state'), grid=$(type),more=$(isStore?'more-stores':'more-products');
  more.hidden=true; if(!append){grid.replaceChildren(...Array.from({length:3},()=>{const e=node('div',null,'dogo-skeleton');e.setAttribute('aria-hidden','true');return e;}));}status.textContent='Loading…';
@@ -196,7 +203,11 @@ $('town-filter').onchange=()=>searchFor($('town-filter').value);
 $('layout-choice').onchange=()=>{ux.save($('layout-choice').value);applyLayout();};
 $('grid-view').onclick=()=>setLayout(false);$('quick-view').onclick=()=>setLayout(true);
 $('saved-toggle').onclick=()=>showCollection('saved');
-$('mobile-search-toggle').onclick=()=>$('category-chips').scrollIntoView({block:'center'});
+$('mobile-search-toggle').onclick=()=>{
+ const chips=$('category-chips');
+ chips.scrollIntoView({block:'center'});
+ chips.querySelector?.('button')?.focus({preventScroll:true});
+};
 $('recent-toggle').onclick=()=>showCollection('recent');
 $('collection-close').onclick=()=>{++collectionGeneration;$('collection-dialog').close();};
 $('collection-dialog').addEventListener('close',()=>{++collectionGeneration;});
