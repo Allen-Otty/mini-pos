@@ -1,5 +1,18 @@
--- After admission and product options/offers. No activation of payment or reward programmes.
+-- After admission, checkout, location stock, product options and market media. No activation of payment or reward programmes.
 begin;
+-- Some installations already have the gallery and offers RPCs, without checkout
+-- or reviews. Preserve their products and the existing expiration job.
+alter table public.products
+ add column if not exists gallery jsonb check (gallery is null or jsonb_array_length(gallery)<=4),
+ add column if not exists was_price numeric(12,2), add column if not exists offer_ends timestamptz,
+ add column if not exists size_guide text;
+create table if not exists public.marketplace_reviews(
+ order_id uuid not null references public.marketplace_orders(id), product_id uuid not null,
+ business_id uuid not null, rating int not null check(rating between 1 and 5),
+ comment text not null default '' check(char_length(comment)<=500),
+ created_at timestamptz not null default now(),primary key(order_id,product_id));
+alter table public.marketplace_reviews enable row level security;
+revoke all on public.marketplace_reviews from public,anon,authenticated;
 create table marketplace_private.presentations (
  shop uuid, product uuid, video text,
  primary key(shop,product),
@@ -30,7 +43,7 @@ begin
  if not marketplace_private.merchant_admin(bid) or not exists(
    select from public.marketplace_listing_reviews where product_id=pid and business_id=bid and approved)
  then raise insufficient_privilege; end if;
- if path is not null and path !~ ('^'||bid::text||'/'||pid::text||'/[a-f0-9-]{36}[.]mp4$')
+ if path is not null and (path !~ ('^'||bid::text||'/'||pid::text||'/[a-f0-9-]{36}[.]mp4$') or not exists(select from storage.objects where bucket_id='market-media' and name=path))
  then raise invalid_parameter_value; end if;
  insert into marketplace_private.presentations(shop,product,video) values(bid,pid,path)
  on conflict(shop,product) do update set video=excluded.video;
@@ -65,6 +78,11 @@ end $$;
 -- "was" figure become a future POS price via the older scheduled task.
 create function marketplace_private.offer_guard() returns trigger language plpgsql set search_path='' as $$
 begin
+ -- POS edits, including Sell as Piece, must not depend on stale marketing metadata.
+ if tg_op='UPDATE' and new.was_price is not distinct from old.was_price
+    and (new.unit is distinct from old.unit or new.price is distinct from old.price) then
+   new.was_price:=null;
+ end if;
  if new.was_price is null then new.offer_ends:=null; return new; end if;
  if tg_op='INSERT' or new.unit is distinct from old.unit or new.price is null or new.price<0
     or new.was_price<=new.price or new.was_price is distinct from old.price and
@@ -79,6 +97,15 @@ create or replace function public.expire_offers() returns void language sql secu
  update public.products set was_price=null,offer_ends=null where offer_ends<=now()
 $$;
 
+create or replace function public.marketplace_offers() returns setof jsonb
+language sql stable security definer set search_path='' as $$
+ select to_jsonb(b) from public.products p
+ join public.marketplace_stores s on s.business_id=p.business_id
+ cross join lateral marketplace_private.products(p.name,s.slug,60,0) b
+ where b.product_id=p.id and b.price is not null and p.was_price>p.price
+ and (p.offer_ends is null or p.offer_ends>now())
+ order by p.offer_ends nulls last,p.id limit 12
+$$;
 -- Keep the existing API, enforce the same catalogue gate for every extension.
 create or replace function public.marketplace_extras(ids uuid[]) returns setof jsonb
 language sql stable security definer set search_path='' as $$
@@ -99,6 +126,8 @@ language sql stable security definer set search_path='' as $$
  left join marketplace_private.presentations x on x.product=p.id and x.shop=p.business_id
  where p.id=any(ids[1:60]) and marketplace_private.visible_product(p.id)
 $$;
+revoke all on function public.expire_offers(),public.marketplace_offers(),public.marketplace_extras(uuid[]) from public,anon,authenticated;
+grant execute on function public.marketplace_offers(),public.marketplace_extras(uuid[]) to anon,authenticated;
 revoke all on function marketplace_private.offer_guard(),marketplace_private.visible_product(uuid),
  marketplace_private.shopper(),public.market_video(uuid,text),public.market_react(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.market_video(uuid,text),public.market_react(uuid,text,text) to authenticated;

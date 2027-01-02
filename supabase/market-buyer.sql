@@ -1,5 +1,7 @@
 -- After admission, discovery, checkout, reservations and Paystack. No programme is enabled here.
 begin;
+-- SECURITY INVOKER checkout functions need explicit access on projects without default grants.
+grant select on public.marketplace_stores,public.marketplace_listings,public.marketplace_moderation to service_role;
 -- Bind history in the same transaction as the reservation. Only the verified API supplies p_buyer.
 create function public.market_buyer_order(p_buyer uuid,p_slug text,p_token_hash text,p_request_hash text,
  p_customer text,p_phone text,p_fulfillment text,p_address text,p_items jsonb)
@@ -7,6 +9,8 @@ returns public.marketplace_orders language plpgsql security invoker set search_p
 declare o public.marketplace_orders;
 begin
  if p_buyer is null then raise insufficient_privilege; end if;
+ -- Serialize first-order checks against simultaneous welcome/referral claims.
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||p_buyer,0));
  o:=public.marketplace_create_order(p_slug,p_token_hash,p_request_hash,p_customer,p_phone,p_fulfillment,p_address,p_items);
  update public.marketplace_orders set buyer_id=p_buyer where id=o.id and buyer_id is null;
  select * into strict o from public.marketplace_orders where id=o.id and buyer_id=p_buyer;
@@ -50,10 +54,11 @@ create function public.market_wallet(collect uuid default null, referral uuid de
 language plpgsql security definer set search_path='' as $$
 declare uid uuid:=marketplace_private.shopper(); friend uuid;
 begin
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||uid,0));
  insert into marketplace_private.members(buyer) values(uid) on conflict do nothing;
  perform from marketplace_private.members where buyer=uid for update;
  if referral is not null then
-  select buyer into friend from marketplace_private.members where code=referral and buyer<>uid;
+  select buyer into friend from marketplace_private.members where code=referral and buyer<>uid and referred_by is distinct from uid;
   if friend is null or exists(select from public.marketplace_orders where buyer_id=uid) then raise invalid_parameter_value; end if;
   update marketplace_private.members set referred_by=friend where buyer=uid and referred_by is null;
   if not found then raise invalid_parameter_value; end if;
@@ -89,6 +94,17 @@ alter table public.marketplace_orders add column voucher_discount numeric(10,2) 
 create function marketplace_private.apply_voucher() returns trigger language plpgsql security definer set search_path='' as $$
 declare discount numeric;
 begin
+ -- Refuse a taken-down or unpublished item even when it was in a cart
+ -- before moderation. Never prevent settlement once a payment is in flight.
+ if new.status in ('awaiting_payment','payment_pending') and old.status is distinct from new.status
+ and exists(select from jsonb_array_elements(new.items) i where not exists(
+    select from public.marketplace_listing_reviews r
+    join public.marketplace_listings l using(business_id,product_id)
+    join public.products p on p.id=r.product_id and p.business_id=r.business_id
+    where r.business_id=new.business_id and r.product_id=(i->>'product_id')::uuid and r.approved
+    and not p.archived and not p.track_lots and not p.track_serials
+    and r.fingerprint=marketplace_private.catalogue_fingerprint(p.name,p.category,p.description,p.photo_url)))
+ then raise exception 'Product no longer available'; end if;
  if new.status='awaiting_payment' and old.status='received' then
    update marketplace_private.vouchers v set used_on=new.id where shop=new.business_id and buyer=new.buyer_id
     and used_on is null and new.subtotal>=minimum and exists(select from marketplace_private.terms t where t.shop=v.shop and t.enabled)
@@ -112,13 +128,14 @@ $$;
 create function marketplace_private.earn_coins() returns trigger language plpgsql security definer set search_path='' as $$
 declare t marketplace_private.terms; friend uuid;
 begin
- if new.buyer_id is null or not marketplace_private.paid(new) then return new; end if;
+ if new.buyer_id is null or exists(select from public.profiles where id=new.buyer_id and business_id=new.business_id) or not marketplace_private.paid(new) then return new; end if;
  select * into t from marketplace_private.terms where shop=new.business_id and enabled;
  if not found then return new; end if;
  if t.order_coins>0 then insert into marketplace_private.coins values(new.buyer_id,new.id,'order',t.order_coins) on conflict do nothing; end if;
  if new.fulfillment='delivery' and old.status='out_for_delivery' and t.referral_coins>0 then
    update marketplace_private.members set referral_order=new.id where buyer=new.buyer_id and referred_by is not null
-    and referral_order is null returning referred_by into friend;
+    and referral_order is null and not exists(select from public.profiles p where p.id=referred_by and p.business_id=new.business_id)
+    returning referred_by into friend;
    if found then insert into marketplace_private.coins values(friend,new.id,'referral',t.referral_coins) on conflict do nothing; end if;
  end if;
  return new;
@@ -143,6 +160,8 @@ begin
  select o.buyer_id,o.id,'review',review_coins from marketplace_private.terms where shop=o.business_id and enabled and review_coins>0
  on conflict do nothing;
 end $$;
+revoke all on function public.marketplace_save_review(uuid,uuid,int,text) from public,anon,authenticated;
+grant execute on function public.marketplace_save_review(uuid,uuid,int,text) to service_role;
 revoke all on function marketplace_private.apply_voucher(),marketplace_private.paid(public.marketplace_orders),
  marketplace_private.earn_coins(),public.market_wallet(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.market_wallet(uuid,uuid) to authenticated;
