@@ -21,3 +21,8 @@ Local Chromium passed network loss, cold start, cash receipt, queue persistence,
 - Verify required files in the active service worker before advertising offline restart. A broken network can still use authorized prices and saved stock in the open tab. A failed sync and subsequent online reload must retain the local stock deduction.
 - Review rejected sales by receipt reference on Sell. Keep pending records and never retry an uncertain online charge as a second offline sale. Resolve discrepancies with an admin before closing.
 - No marketplace, payment, pricing, database or live-record changes in the POS patch. Test on a connected cashier device before relying on a production rollout. Roll back client code by reverting the POS commits, advancing the worker and application versions and retaining device data until queues are reconciled.
+
+### PR #50 regression follow-up
+- Security CI flagged the existing ws 8.23.1 dependency. Updated only its lock entry to 8.23.4. Production npm audit passed with zero vulnerabilities.
+- Application CI caught a startup error on main from #49. Provide the existing online shop renderer with its private helper functions after loading its script. Keep Market, Paystack and order placement online. No new offline services.
+- Chromium passed the product cards, cart and payment-settings retry checks at 320, 390, 768 and 1280 pixels. Register and missing-schema recovery passed at 360, 768 and 1280 pixels.

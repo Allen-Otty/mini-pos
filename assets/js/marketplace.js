@@ -244,5 +244,9 @@ $('details-close').onclick=()=>$('product-dialog').close();
 $('more-stores').onclick=()=>load('stores',true);$('more-products').onclick=()=>load('products',true);
 $('cart-toggle').onclick=$('mobile-cart-toggle').onclick=$('quick-checkout').onclick=()=>{$('cart-note').textContent='';renderCart();openCart();};
 $('cart-close').onclick=()=>$('cart').close();
+// Share only the rendering helpers with the optional online shopping module.
+if(window.dogoMarketExtras){
+ ({productCard,showDetails}=window.dogoMarketExtras({productCard,showDetails,rpc,node,money,$,shop}));
+}
 $('recent-toggle').hidden=!collections.recent.length;renderFilters();$('search').value=search;refresh();await restoreCart();renderCart();applyLayout();ux.ready.then(()=>ux.track('view'));if(location.hash==='#cart')openCart();if(location.hash==='#wishlist')showCollection('saved');if(location.hash==='#recent')showCollection('recent');if(location.hash==='#categories')$('category-chips').scrollIntoView({block:'center'});if(location.hash==='#search')$('search').focus();
 })();
