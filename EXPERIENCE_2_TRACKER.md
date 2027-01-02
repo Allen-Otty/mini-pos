@@ -193,3 +193,9 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 ### Local checkpoint only — owner requested POS-only delivery
 - Unreleased follow-up work on feature/issue-47-market-register. See PROGRESS.md and the individual git commits for files and test results. Additional staging review required before enabling market-discovery.sql, market-media.sql, market-buyer.sql or amount-pricing.sql. Optional programmes remain disabled.
 - Continue from the separately tested POS-only revision for delivery. Keep this checkpoint off production.
+
+### #47 consolidated follow-up after main ebb4f42
+- Supersedes the local checkpoint. Preserved the merged POS-only offline work. Added amount and quantity handling in sell.html, pos-extras.js and supabase/amount-pricing.sql. The offline receipt retains its original amount, version and quantity.
+- Catalogue, Market, My Dogo, Settings and payment routes now cover buyer history, promotions, video, verified shops, feedback, optional rewards, checkout status, account recovery and public store links. SQL is under supabase/market-{media,discovery,buyer}.sql. scripts/issue47-sql.py generates the review bundle.
+- Local build and 173 Node tests passed. Chromium passed More, themes, shop, catalogue, admission, register, offline and buyer checks. Isolated PostgreSQL 17 passed RLS, pricing, reservation, simulated settlement, reward and rollback tests. Added CI coverage in application-regression.yml and the existing database fixture generators.
+- Next action is PR review followed by owner-authorized Supabase staging and payment sandbox verification per docs/issue-47-release.md. Actual device sessions, production data changes, deployment and payment activation are outside this run.
