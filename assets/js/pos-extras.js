@@ -7,7 +7,7 @@
     if (!q) return [];
     return products.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.code || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q)).slice(0, 8);
   };
-  const measured = p => !p.track_serials && !p.portion_size && ['kg', 'g', 'litre', 'ml', 'metre'].includes(String(p.unit || '').toLowerCase());
+  const measured = p => !p.track_serials && !p.track_lots && !p.portion_size && ['kg', 'g', 'litre', 'ml', 'metre'].includes(String(p.unit || '').toLowerCase());
   // A pack size in the name ("Biscuits 109g") suggests a packet, which is normally sold by the piece.
   const packSizeInName = p => /(^|[^\w.])\d+(?:[.,]\d+)?\s?(?:kgs?|g|gms?|grams?|ml|l|ltrs?|litres?|liters?)(?![a-z0-9])/i.test(String(p.name || ''));
   const looksPackaged = p => !p.archived && ['kg', 'g', 'litre', 'ml'].includes(String(p.unit || '').toLowerCase()) && packSizeInName(p);

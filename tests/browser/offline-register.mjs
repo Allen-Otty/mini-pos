@@ -8,7 +8,7 @@ const fake=String.raw`
 (()=>{
  const user={id:'seller',email_confirmed_at:'ok'}, profile={id:user.id,business_id:'shop',active:true,role:'admin'};
  const product={id:'item',name:'Tea',price:100,stock:5,unit:'piece',code:'T',vat_rate:0};
- const tables={profiles:profile,businesses:{id:'shop',name:'Local test',active:true},products:[product],customers:[],
+ const tables={profiles:profile,businesses:{id:'shop',name:'Local test',active:true},products:[product,{...product,id:'measured',code:'WEIGHT',name:'Rice',unit:'kg',price:333}],customers:[],
   shift_sessions:[{id:'open',business_id:'shop',user_id:'seller',status:'OPEN',created_at:new Date().toISOString(),opening_float:0}],
   register_tills:[{id:'till',name:'One'}],sales:[]};
  const network=()=>!navigator.onLine||localStorage.network==='down';
@@ -19,9 +19,9 @@ const fake=String.raw`
    limit(){return query},maybeSingle(){return query},then(resolve){resolve(network()?lost:{data:tables[name]||[]})}};return query},
  rpc:async(name,args)=>{
    if(network())return lost;
-   if(name==='register_stock')return {data:[{product_id:'item',available:localStorage.synced?4:5}]};
+   if(name==='register_stock')return {data:[{product_id:'item',available:localStorage.synced?4:5},{product_id:'measured',available:5}]};
    if(name==='issue_offline_pricing')return {data:{id:'grant',issuedAt:new Date(Date.now()-1000).toISOString(),
-    expiresAt:new Date(Date.now()+3600000).toISOString(),shiftId:args.p_shift,products:{item:{price:100,vat_rate:0,version:'3'}}}};
+    expiresAt:new Date(Date.now()+3600000).toISOString(),shiftId:args.p_shift,products:{item:{price:100,vat_rate:0,version:'3'},measured:{version:'4',price:333,vat_rate:0,amount_unit:'kg'}}}};
    if(name==='sync_authorized_offline_sale'){
     localStorage.attempts=JSON.stringify([...JSON.parse(localStorage.attempts||'[]'),args]);
     if(!localStorage.allowSync)return {error:{message:'Unavailable'},status:503};
@@ -98,6 +98,19 @@ try {
  await page.reload();
  await page.getByText(/Offline sales ·/).waitFor();
  assert.equal(await page.evaluate(()=>localStorage.unexpected),undefined);
+ await context.setOffline(true);
+ await page.locator('[data-id="measured"]').click();
+ await page.getByLabel('Sell by',{exact:true}).selectOption('amount');
+ await page.getByLabel('Amount in KES').fill('100');
+ await page.getByRole('button',{name:'Confirm amount'}).click();
+ await page.locator('#payBtn').click();
+ await page.locator('#receiptBox').getByText(/Saved on this device/).waitFor();
+ await page.reload();
+ await page.getByText(/Offline sales ·/).waitFor();
+ const [measured]=await queued();
+ assert.equal(measured.authorization.p_total,100);
+ assert.deepEqual(measured.authorization.p_items,[{product_id:'measured',qty:0.3,amount:100,version:'4'}]);
+ assert.match(await page.locator('[data-id=measured]').textContent(),/4[.]7/);
  await page.evaluate(()=>{
   const off=DogoData.Offline,grant=off.cacheGet('offline_pricing','seller');
   off.cacheSet('offline_pricing','seller',{...grant,expiresAt:'2020-01-01T00:00:00Z'});
@@ -106,7 +119,7 @@ try {
  await page.reload();
  await page.locator('[data-id=item]').click();
  await page.locator('#payBtn').click();
- assert.equal((await queued()).length,0,'expired grant refused');
+ assert.deepEqual(await queued(),[measured],'expired grant refused, existing receipt preserved');
  assert.deepEqual(errors,[]);
  console.log('Offline 307 redirect, cold reload, authorized checkout, queue recovery, 503 replay, weak signal and expiry passed');
 }finally{await browser.close();server.closeAllConnections();server.close();}

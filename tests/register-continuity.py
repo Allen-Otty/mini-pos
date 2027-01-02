@@ -37,7 +37,7 @@ end $$;""",migration,check,tests.split('-- Count a branch')[0],sep='\n')
 # cart and capture functions and the checkout_scope names used by the migration.
 print(read('supabase/migrations/20261214_payment_quote.sql'))
 print(read('supabase/migrations/20261218_quoted_claim_reconciliation.sql').split('create or replace function public.record_confirmed_payment_sale')[0])
-print(read('supabase/amount-pricing.sql').rsplit('commit;',1)[0], "rollback;")
+print(subprocess.check_output([sys.executable,'scripts/issue47-sql.py','pricing'],text=True))
 print(read('supabase/migrations/20261224121000_checkout_scope.sql').split('alter function public.record_confirmed_payment_sale')[0])
 pricing=read('supabase/amount-pricing.sql')
 print(pricing.rsplit('commit;',1)[0], "rollback; do $$ begin assert to_regprocedure('public.measured_line_total(jsonb,jsonb,numeric,jsonb)') is null; end $$;")

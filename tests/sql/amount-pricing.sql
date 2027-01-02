@@ -10,6 +10,10 @@ begin
  insert into public.products(id,business_id,price,vat_rate,code,name,unit,stock)
  values(pid,b,333,0.16,'AMT','Measured','kg',5);
  lines:=jsonb_build_array(jsonb_build_object('product_id',pid,'qty',0.300,'amount',100));
+ begin
+  perform public.measured_line_total(lines->0,'{"unit":"kg","track_lots":true}'::jsonb,333,null);
+  raise exception 'lot tracking bypassed';
+ exception when invalid_parameter_value then null; end;
  assert public.quote_payment_cart(b,lines)=100;
  assert public.capture_payment_quote(b,'amount',lines,100)=100;
  assert (select (items->0->>'line_total')::numeric=100 and tax=13.79 from public.payment_quotes where request_key='amount');

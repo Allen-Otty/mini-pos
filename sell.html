@@ -1232,7 +1232,7 @@
       if (!currentShift || !OFF.isOnline() || grantRefresh) return;
       const shiftId = currentShift.id;
       const cached = validGrant();
-      const matches = cached?.shiftId === shiftId && Date.parse(cached.expiresAt) > Date.now() + 15 * 60 * 1000 &&
+      const matches = cached?.amountChecked && cached.shiftId === shiftId && Date.parse(cached.expiresAt) > Date.now() + 15 * 60 * 1000 &&
         products.filter(p => !p.track_serials).every(p => sameOfflinePrice(p, cached.products[p.id]));
       if (matches && !force) { offlineStatus(); return; }
       grantRefresh = sb.rpc('issue_offline_pricing', { p_shift: shiftId });
@@ -1241,7 +1241,7 @@
         const { data, error } = await window.DogoData.withTimeout(grantRefresh,12000);
         if (currentShift?.id!==shiftId) return;
         if (error || !data?.id || !data.products || data.shiftId!==shiftId) throw error || new Error('Missing shift prices');
-        const saved=OFF.cacheSet('offline_pricing', uid, data) && OFF.cacheSet(shiftKey,uid,[currentShift]);
+        const saved=OFF.cacheSet('offline_pricing', uid, {...data,amountChecked:true}) && OFF.cacheSet(shiftKey,uid,[currentShift]);
         grantMessage=saved?(validGrant()?'':'No matching offline prices. Refresh stock and retry. '):'Storage full. Free space before working offline. ';
       } catch (error) {
         if(error?.code==='42501')OFF.cacheSet('offline_pricing',uid,null);

@@ -7,7 +7,8 @@ declare q numeric:=(item->>'qty')::numeric; amount numeric;
 begin
  if not (item ? 'amount') then return public.authoritative_bundle_total(q,unit_price,tiers); end if;
  if jsonb_typeof(item->'amount') is distinct from 'number' or item->>'amount' !~ '^[0-9]{1,9}([.][0-9]{1,2})?$'
-    or coalesce(product->>'unit','') not in ('kg','g','litre','ml','metre')
+    or lower(coalesce(product->>'unit','')) not in ('kg','g','litre','ml','metre')
+    or coalesce((product->>'track_lots')::boolean,false)
     or coalesce((product->>'track_serials')::boolean,false) or coalesce((product->>'portion_size')::numeric,0)>0
     or coalesce(tiers,'null'::jsonb) not in ('[]'::jsonb,'null'::jsonb)
     or unit_price is null or unit_price<=0 or unit_price>1000000000 or unit_price<>round(unit_price,2)

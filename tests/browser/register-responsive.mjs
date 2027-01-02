@@ -57,7 +57,16 @@ try {
   assert.match(await page.locator('#total').textContent(),/100\.00/);
   assert.equal(await page.locator('#priceMode').isDisabled(),true);
   assert.match(await page.locator('.measured-qty').textContent(),/0\.3 kg/);
-  await page.locator('#btnClear').click();
+  await page.locator('#payTiles [data-m="card"]').click();
+  await page.locator('#payBtn').click();
+  await page.waitForFunction(()=>window.testCalls.some(c=>c.name==='process_register_sale'));
+  const amountSale=await page.evaluate(()=>window.testCalls.find(c=>c.name==='process_register_sale').args);
+  assert.deepEqual(amountSale.p_items,[{product_id:'measured',qty:0.3,amount:100}]);
+  assert.deepEqual(amountSale.p_tenders,[{method:'card',amount:100}]);
+  assert.equal(amountSale.p_total,100);
+  assert.deepEqual(errors,[]);
+  await page.locator('#rcClose').click();
+  await page.evaluate(()=>{window.testCalls.length=0;});
   await page.locator('[data-id="product"]').click({timeout:10000});
   await page.evaluate(()=>DogoShell.render({businessName:'Test shop',role:'admin',isAdmin:true}));
   await page.locator('#saleOptions summary').click();
