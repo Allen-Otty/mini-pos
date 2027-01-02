@@ -36,13 +36,18 @@ test('public RPC SQL restricts opted-in, approved, active stores and archived it
 test('multi-shop checkout places one separately tracked order per shop',async()=>{
  const ids=new Map();const get=id=>{if(!ids.has(id))ids.set(id,new E('id'));return ids.get(id);};
  const products=[{product_id:'1',slug:'alpha',store_name:'Alpha',name:'Soap',price:120,whatsapp:'254712345678'},{product_id:'2',slug:'beta',store_name:'Beta',name:'Book',price:50,whatsapp:'254711111111'}];
- const orders=[],store=new Map();let went;
+ const orders=[],store=new Map();let went,enabled=false;
  const env={document:{getElementById:get,createElement:t=>new E(t)},location:{search:'',origin:'https://example.test',assign:u=>went=u},URLSearchParams,crypto:globalThis.crypto,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
-  fetch:async(url,o)=>{if(url==='/api/marketplace/orders'){orders.push(JSON.parse(o.body));return{ok:true,json:async()=>({success:true,order:{id:'o'+orders.length}})};}return{ok:true,json:async()=>url.endsWith('stores')?[]:products};},
+  fetch:async(url,o)=>{if(url==='/api/marketplace/orders'){if(!enabled)return{ok:false,json:async()=>({submitted:false,error:'Unavailable'})};orders.push(JSON.parse(o.body));return{ok:true,json:async()=>({success:true,order:{id:'o'+orders.length}})};}return{ok:true,json:async()=>url.endsWith('stores')?[]:products};},
   window:{marketIdentity:{id:'test',requireAccount:()=>true,headers:async()=>({})},open(){}}};
  vm.runInNewContext(fs.readFileSync(new URL('assets/js/marketplace.js',root),'utf8'),env);await flush();
  for(const i of [0,1])get('products').children[i].children.at(-1).onclick();
+ await get('order-form').onsubmit({preventDefault(){}});
+ const saved=JSON.parse(store.get('dogo_marketplace_cart_v1:test'));
+ assert.deepEqual(saved.pending,[],'definitive refusal releases checkout');
+ assert.equal(saved.items.length,2);
+ enabled=true;
  await get('order-form').onsubmit({preventDefault(){}});
  assert.deepEqual(orders.map(o=>o.slug),['alpha','beta']);assert.notEqual(orders[0].token,orders[1].token);
  assert.deepEqual(orders.map(o=>o.items.map(i=>i.product_id)),[['1'],['2']]);assert.equal(went,'marketplace-order.html');

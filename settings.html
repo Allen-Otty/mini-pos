@@ -506,6 +506,7 @@
           <button class="dogo-btn dogo-btn--primary" id="btnSavePaystack" disabled hidden>Enable live Paystack</button>
           <button class="dogo-btn dogo-btn--outline" id="btnResetPaystack" disabled hidden>Disable Paystack</button>
         </div>
+        <p id="marketPaymentStatus" role="status" hidden></p>
         <div id="paystackSteps">
           <h2>Connect your shop</h2>
           <ol>
@@ -939,9 +940,39 @@
     };
 
     // Provider status is real and scoped; unsupported integrations cannot be activated.
+    let marketPaymentCheck=0;
+    async function checkMarketPayments(){
+      const line=$('marketPaymentStatus'),D=window.DogoData;
+      if(!ctx.isAdmin||!D.apiAuthHeaders||D.paymentApiBase==null)return;
+      const check=++marketPaymentCheck;
+      line.hidden=false;
+      line.textContent='Checking Dogo Market…';
+      const labels={
+        catalogue:'Catalogue only. Customers can contact your shop directly.',
+        schema:'Order storage is incomplete. Ask support to finish the checkout update.',
+        orders:'Orders are enabled. Online payments are switched off.',
+        destination:'Ask support to verify your shop’s payout account.',
+        mismatch:'The approved payout account does not match the payment server. Contact support.',
+        configuration:'Ask support to check the Paystack connection and payment mode.',
+        sandbox:'Test mode only. Customers cannot pay real money.',
+        live:'Live checkout is configured for this shop.'
+      };
+      try{
+        const r=await fetch(D.paymentApiBase+'/api/marketplace/merchant/readiness',{
+          headers:await D.apiAuthHeaders(),cache:'no-store',signal:AbortSignal.timeout(12000)});
+        if(!r.ok)throw Object.assign(new Error(),{status:r.status});
+        const data=await r.json();
+        if(!Object.hasOwn(labels,data.state))throw Error();
+        if(check===marketPaymentCheck)line.textContent='Dogo Market · '+labels[data.state];
+      }catch(e){
+        if(check===marketPaymentCheck)line.textContent='Dogo Market · '+(!navigator.onLine?'Reconnect to check online payments.':
+          e.status===401?'Sign in again.':e.status===403?'An active admin account is required.':'Status unavailable. Try Check again.');
+      }
+    }
     async function loadPaystackReadiness(){
       const retry=$('retryPaystack'), enable=$('btnSavePaystack'), disable=$('btnResetPaystack');
       if(retry.disabled)return;
+      checkMarketPayments();
       const badge=$('badgePaystackConfig'), message=$('paystackReadiness');
       retry.disabled=true;
       enable.hidden=disable.hidden=enable.disabled=disable.disabled=true;

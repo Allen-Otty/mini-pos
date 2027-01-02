@@ -21,6 +21,6 @@ test('site actions, app update, storefront and sharing targets',()=>{
  assert.ok(home.includes('id="dlApk" href="download.html#android"'));
  const shop=readFileSync('assets/js/marketplace-admin.js','utf8');
  assert.ok(shop.includes('https://wa.me/?text='));
- assert.ok(shop.includes("location.origin+'/s/'+encodeURIComponent(store.slug)"));
+ assert.ok(shop.includes("publicOrigin+'/s/'+encodeURIComponent(store.slug)"));
  assert.ok(shop.includes('qr.addData(link)'));
 });

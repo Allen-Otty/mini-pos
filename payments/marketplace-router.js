@@ -30,16 +30,54 @@ const tokenKey=req=>validToken(req.body?.token)?tokenHash(req.body.token):'inval
 const ipLimit=(scope,max,windowMs=60000)=>rateLimit({scope:'market-'+scope,max,windowMs});
 const tokenLimit=(scope,max,windowMs=60000)=>rateLimit({scope:'market-token-'+scope,max,windowMs,keyFn:tokenKey});
 api.use(ipLimit('global',600));
-const guard=(req,res,next)=>enabled()?next():respond(res,503,'Online checkout is not available yet.');
+const guard=(req,res,next)=>enabled()?next():res.status(503).json({
+ success:false,submitted:false,error:'Online checkout is unavailable. Your basket is saved. Contact the shop to order.'
+});
 const admin=async(req,res,next)=>{try{if(!await activeBusiness(req.admin.business_id))return respond(res,403,'Business unavailable');next();}catch(e){next(e);}};
 
+// Merchant-only diagnosis, independent of the POS gateway switch. No secrets or provider calls.
+api.get('/merchant/readiness',requireBusinessAdmin,admin,ipLimit('readiness',30),safe(async(req,res)=>{
+ const business=req.admin.business_id;
+ const report=state=>res.set('Cache-Control','no-store').json({success:true,state});
+ if(!enabled())return report('catalogue');
+ let destination;
+ try{
+   await query('marketplace_orders',{business_id:'eq.'+business,select:'id,buyer_id,stock_state,branch_id',limit:'1'});
+   destination=await destinationFor(business);
+   await query('marketplace_payment_attempts',{business_id:'eq.'+business,select:'id,provider',limit:'1'});
+ }catch(e){
+   if(['PGRST205','PGRST204','42P01','42703'].includes(e.code))return report('schema');
+   throw e;
+ }
+ if(!payEnabled())return report('orders');
+ if(!destination)return report('destination');
+ try{
+   const config=paystackFor(business);
+   if(!approvedPaystack(config,destination))return report('mismatch');
+   const origin=new URL(process.env.APP_URL);
+   if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)return report('configuration');
+   return report(config.is_live?'live':'sandbox');
+ }catch{return report('configuration');}
+}));
+
 api.post('/orders',requireBuyer,guard,ipLimit('order',30),tokenLimit('create',4),safe(async(req,res)=>{
- let x;try{x=sanitizeOrder(req.body);}catch{return respond(res,400,'Please check your order details.');}
+ let x;try{x=sanitizeOrder(req.body);}catch{return res.status(400).json({success:false,submitted:false,error:'Please check your order details.'});}
  try{
   const {token,...request}=x;
-  const result=one(await rpc('marketplace_create_order',{p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items}));
-  // History is keyed to the verified Auth id, never to anything the client sent.
-  if(!result.buyer_id)await patch('marketplace_orders',{id:'eq.'+result.id,buyer_id:'is.null'},{buyer_id:req.buyerId}).catch(()=>{});
+  const args={p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items};
+  let result;
+  try {
+    result=one(await rpc('market_buyer_order',{...args,p_buyer:req.buyerId}));
+  } catch(error) {
+    // Before the account migration only. Never retry an ambiguous failure using a different RPC.
+    if(error.code!=='PGRST202')throw error;
+    result=one(await rpc('marketplace_create_order',args));
+    if(!result.buyer_id){
+      const [bound]=await patch('marketplace_orders',{id:'eq.'+result.id,buyer_id:'is.null'},{buyer_id:req.buyerId});
+      result=bound||await orderByToken(req.buyerId,token);
+    }
+  }
+  if(result?.buyer_id!==req.buyerId)throw Error('Buyer binding failed');
   return res.json({success:true,order:shopperView(result)});
  }catch(e){return respond(res,e.code==='P0001'||e.code==='22P02'?409:503,'Order could not be placed. Check stock and store availability, then recover or retry with the same tracking code.');}
 }));
@@ -52,9 +90,11 @@ api.get('/orders/mine',requireBuyer,ipLimit('mine',120),safe(async(req,res)=>{
 
 const issueView=i=>({id:i.id,order_id:i.order_id,kind:i.kind,message:i.message,status:i.status,response:i.response,history:i.history,created_at:i.created_at});
 api.post('/reviews',requireBuyer,ipLimit('review',20),safe(async(req,res)=>{
- const {token,product_id,rating,comment=''}=req.body||{};
- const order=await orderByToken(req.buyerId,token);
- if(!order||order.status!=='completed'||!order.items.some(i=>i.product_id===product_id))return res.status(403).json({success:false,error:'Only completed orders can be reviewed'});
+ const {token,order_id,product_id,rating,comment=''}=req.body||{};
+ const order=isUuid(order_id)
+   ?await first('marketplace_orders',{id:'eq.'+order_id,buyer_id:'eq.'+req.buyerId})
+   :await orderByToken(req.buyerId,token);
+ if(!isUuid(product_id)||!order||order.buyer_id!==req.buyerId||order.status!=='completed'||!order.items.some(i=>i.product_id===product_id))return res.status(403).json({success:false,error:'Only completed orders can be reviewed'});
  if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({success:false,error:'Choose 1 to 5 stars'});
  await rpc('marketplace_save_review',{p_order:order.id,p_product:product_id,p_rating:rating,p_comment:String(comment).slice(0,500)});
  res.json({success:true});
@@ -99,9 +139,12 @@ async function reconcile(a){
  if(a.provider==='paystack'){
   const c=paystackFor(a.business_id);if(!matchingPaystack(c,a))return;
   const v=verifiedMarketPaystack(a,await getMarketPaystackStatus(c,paystackReference(a)));
-  if(!v)return;
+  if(!v)throw Error('Payment verification pending');
   if(!a.checkout_id){const [bound]=await patch('marketplace_payment_attempts',{id:'eq.'+a.id,checkout_id:'is.null',status:'in.(initiating,review)'},{checkout_id:a.id,status:'pending',updated_at:timestamp()});a=bound||await first('marketplace_payment_attempts',{id:'eq.'+a.id,checkout_id:'eq.'+a.id});if(!a)return;}
-  if(v.status==='success'&&a.status!=='success')await rpc('marketplace_settle_payment',{p_attempt:a.id,p_checkout:a.id,p_receipt:v.receipt,p_amount:Number(a.amount)});
+  if(v.status==='success'&&a.status!=='success'){
+    const settled=await rpc('marketplace_settle_payment',{p_attempt:a.id,p_checkout:a.id,p_receipt:v.receipt,p_amount:Number(a.amount)});
+    if(settled!==true)throw Error('Payment settlement pending');
+  }
   else if(v.status==='failed'||v.status==='reversed')await rpc('marketplace_terminal_payment',{p_attempt:a.id,p_checkout:a.id,p_status:v.status});
   return;
  }

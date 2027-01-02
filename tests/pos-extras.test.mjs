@@ -22,6 +22,14 @@ test('measured quantities respect precision, stock, maximum and serial constrain
   const { quantity, measured, byCode } = env.window.DogoPosExtras;
   const p = { unit: 'kg', stock: 1.25, barcode: '0123456789012', code: 'SKU' };
   assert.equal(measured(p), true);
+  const { amountQuantity } = env.window.DogoPosExtras;
+  const rice = {...p,price:333};
+  assert.equal(amountQuantity(rice, '100'), 0.3);
+  assert.equal(amountQuantity({...rice,price:400}, '1.00'), 0.003);
+  assert.equal(quantity({...rice,track_lots:true}, '0.125'), 0.125);
+  for (const extra of [{track_lots:true},{track_serials:true},{price_breaks:[{}]},{portion_size:2}])
+    assert.equal(amountQuantity({...rice,...extra}, '100'), null);
+  for (const v of ['0.33', '1.003', '500', '-1', '1e2']) assert.equal(amountQuantity(rice, v), null);
   assert.equal(quantity(p, '0.125'), 0.125);
   assert.equal(quantity(p, 1.25), 1.25);
   for (const v of [0, -1, '0.0001', 1.251, Infinity, '1e-1']) assert.equal(quantity(p, v), null);

@@ -151,8 +151,8 @@
             <input class="dogo-input" id="fDesc" placeholder="Product description..." style="background:#f8fafc;">
           </div>
           <div class="dogo-field" id="xWrap" style="margin-bottom:12px;">
-            <label>Was price (optional)<input class="dogo-input" id="fWas" type="number" min="0" step="any"></label>
-            <label>Flash sale ends (optional)<input class="dogo-input" id="fEnds" type="datetime-local"></label>
+            <label>Previous POS price (optional)<input class="dogo-input" id="fWas" type="number" min="0" step="any"></label>
+            <label>End flash label (optional, selling price stays unchanged)<input class="dogo-input" id="fEnds" type="datetime-local"></label>
             <label>Size guide<textarea class="dogo-input" id="fGuide" rows="3"></textarea></label>
             <label>4 more photos at most (replaces the extra ones)<input id="fGallery" type="file" accept="image/*" multiple></label>
           </div>
@@ -707,6 +707,14 @@
       if (hasX) {
         rec.was_price = Number($('fWas').value) || null; rec.size_guide = $('fGuide').value.trim() || null;
         rec.offer_ends = $('fEnds').value ? new Date($('fEnds').value).toISOString() : null;
+        if (editing && rec.was_price && rec.was_price===Number(editing.was_price) &&
+            (rec.price!==Number(editing.price) || rec.unit!==editing.unit)) {
+          rec.was_price=null;
+          rec.offer_ends=null;
+        }
+        if (rec.was_price && (!editing || (rec.was_price!==Number(editing.price) &&
+          (rec.was_price!==Number(editing.was_price) || rec.price!==Number(editing.price))))) return toast('Use the previous POS selling price for this offer.');
+        if (rec.offer_ends && Date.parse(rec.offer_ends)<=Date.now()) return toast('Choose a future end time or clear the flash offer.');
         if (rec.was_price && rec.was_price <= rec.price) return toast('Was price must be higher than the selling price');
         if (rec.offer_ends && !rec.was_price) return toast('A flash sale needs a was price');
         if ($('fGallery').files.length > 4) return toast('Choose at most 4 extra photos');

@@ -7,7 +7,8 @@ for f in ['tests/sql/sales-fixture.sql','tests/sql/register-release-fixture.sql'
     print(read(f))
 print("begin;",read('supabase/migrations/20261215_product_price_history.sql'),"commit;",sep='\n')
 print(read('supabase/migrations/20261222_offline_authorization.sql'))
-for table in 'payment_ledger payment_requests payment_refunds payment_quotes payment_initiation_claims stock_movements product_lots etims_submissions kitchen_tickets'.split():
+print(read('supabase/migrations/20261216_atomic_payment_sale.sql').split('create function public.capture_payment_quote')[0])
+for table in 'payment_ledger payment_requests payment_refunds payment_initiation_claims stock_movements product_lots etims_submissions kitchen_tickets'.split():
     print(f'create table if not exists public.{table}(id uuid);')
 tests=read('tests/sql/register-release.sql')
 print(tests.split('insert into public.branches')[0])
@@ -31,3 +32,13 @@ do $$ begin
  assert (select count(*) from public.shift_sessions)=7;
  assert (select count(*) from public.sales)=0;
 end $$;""",migration,check,tests.split('-- Count a branch')[0],sep='\n')
+
+# The minimal register fixture lacks the separate payment service. Load its actual
+# cart and capture functions and the checkout_scope names used by the migration.
+print(read('supabase/migrations/20261214_payment_quote.sql'))
+print(read('supabase/migrations/20261218_quoted_claim_reconciliation.sql').split('create or replace function public.record_confirmed_payment_sale')[0])
+print(subprocess.check_output([sys.executable,'scripts/issue47-sql.py','pricing'],text=True))
+print(read('supabase/migrations/20261224121000_checkout_scope.sql').split('alter function public.record_confirmed_payment_sale')[0])
+pricing=read('supabase/amount-pricing.sql')
+print(pricing.rsplit('commit;',1)[0], "rollback; do $$ begin assert to_regprocedure('public.measured_line_total(jsonb,jsonb,numeric,jsonb)') is null; end $$;")
+print(pricing,read('tests/sql/amount-pricing.sql'))

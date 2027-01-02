@@ -44,8 +44,8 @@ function renderFilters(){
 }
 function learnFilters(rows,isStore){for(const row of rows){if(typeof row.town==='string'&&row.town.trim())towns.add(row.town.trim().slice(0,100));if(!isStore&&typeof row.category==='string'&&row.category.trim())categories.add(row.category.trim().slice(0,100));}renderFilters();}
 
-async function rpc(name,data) {
-const r=await fetch(endpoint+name,{...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(15000)}:{}),method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});
+async function rpc(name,data,personal=false) {
+const r=await fetch(endpoint+name,{...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(15000)}:{}),method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(personal?await buyer.headers():{})},body:JSON.stringify(data),cache:'no-store'});
 if(!r.ok)throw Error('Marketplace unavailable');return r.json();
 }
 function storeCard(s) {
@@ -74,11 +74,12 @@ function showDetails(p){
  const meta=node('p',[p.category,p.unit?'Sold per '+p.unit:''].filter(Boolean).join(' · '),'fine');
  const seller=node('a',null,'pd-row');seller.href=linkFor(p.slug);seller.append(node('strong',p.store_name),node('small',(p.town?p.town+' · ':'')+'Visit shop'));
  const share=node('button','Share','dogo-btn dogo-btn--outline dogo-btn--sm pd-share');share.type='button';
- share.onclick=async()=>{const url=new URL(linkFor(p.slug),location.href);url.searchParams.set('q',p.name);try{if(navigator.share)await navigator.share({title:p.name,url:url.href});else{await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}};
+ share.onclick=async()=>{const url=new URL(linkFor(p.slug),buyer.apiBase||location.href);url.searchParams.set('q',p.name);try{if(navigator.share)await navigator.share({title:p.name,url:url.href});else{await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}};
  const save=node('button','Save','dogo-btn dogo-btn--outline pd-heart');save.type='button';save.setAttribute('data-save-reference',p.slug+':'+p.product_id);updateSaveButton(save,p);save.onclick=()=>toggleSaved(p,save);
  const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
  const bar=node('div',null,'pd-bar');bar.append(save,addButton);
  details.append(productPhoto(p),share,head,meta,seller,node('h4','Description'),node('p',p.description||'Contact the merchant for more details.'),bar);
+ extras?.details(p,details,bar).catch(()=>{});
  showOptions(p,details,head);
  showSimilar(p,details,bar);
  if(!$('product-dialog').open)$('product-dialog').showModal();
@@ -124,6 +125,7 @@ async function showSimilar(p,details,bar){
 }
 function productCard(p) {
  const el=node('article',null,'dogo-card product-card'), picture=node('button',null,'product-visual');
+ el.setAttribute('data-pid',p.product_id);el.setAttribute('data-store',p.slug);
  picture.type='button';picture.setAttribute('aria-label','View '+p.name);picture.onclick=()=>showDetails(p);picture.append(productPhoto(p));
  const a=node('a',p.store_name+(p.town?' · '+p.town:''));a.href=linkFor(p.slug);
  const actions=node('div',null,'product-actions'),details=node('button','Details','dogo-btn dogo-btn--outline dogo-btn--sm'),save=node('button','Save','dogo-btn dogo-btn--outline dogo-btn--sm');
@@ -154,6 +156,7 @@ async function load(type,append=false) {
  if(id!==generation)return;
  if(!Array.isArray(rows))throw Error('Invalid response');
  if(!append)grid.replaceChildren();learnFilters(rows,isStore);rows.forEach(r=>grid.append(isStore?storeCard(r):productCard(r)));
+ if(!isStore)extras?.cards(grid).catch(()=>{});
  offsets[type]+=rows.length;more.hidden=rows.length<24;
  if(!isStore){for(const r of rows)if(r.category)shownCategories.push(String(r.category));await ux.ready;if(id!==generation)return;applyLayout();if(rows.length)ux.track('impression',{value:rows.length});if(trackSearch&&!append){trackSearch=false;ux.track('search',{value:rows.length});}}
  status.textContent=rows.length||append?'':(isStore?'No participating shops match this search.':'No published products match your search.');
@@ -167,7 +170,9 @@ async function loadSponsored(){
  const box=$('sponsored-products');box.replaceChildren();for(const p of Array.isArray(rows)?rows:[]){const card=productCard(p),badge=node('p','Sponsored · '+p.headline,'dogo-product-label');card.append(badge);box.append(card);}$('sponsored-section').hidden=!box.children.length;
  }catch{$('sponsored-section').hidden=true;}
 }
-function refresh(){generation++;shownCategories.length=0;offsets={stores:0,products:0};if(!shop)load('stores');else{$('market-hero').hidden=true;$('shop-section').hidden=true;$('store-heading').hidden=true;$('store-state').hidden=true;loadShop();}load('products');loadSponsored();}
+const extras=window.dogoMarketExtras?.({rpc,node,money,buyer,productCard});
+if(!shop&&!search)extras?.offers().catch(()=>{});
+function refresh(){const offers=$('market-offers');if(offers)offers.hidden=!!search;generation++;shownCategories.length=0;offsets={stores:0,products:0};if(!shop)load('stores');else{$('market-hero').hidden=true;$('shop-section').hidden=true;$('store-heading').hidden=true;$('store-state').hidden=true;loadShop();}load('products');loadSponsored();}
 function add(p,show=true){if(!buyer.requireAccount())return;if(checkoutToken){$('cart-note').textContent='You have started checkout. Recover your existing order before changing this cart.';openCart();return;}if(!validPhone(p.whatsapp))return;
  const old=cart.get(p.product_id);if(!old&&cart.size>=25){$('cart-note').textContent='This basket has 25 items. Please checkout before adding more.';openCart();return;}
  cart.set(p.product_id,{p,qty:Math.min((old?.qty||0)+1,99)});ux.track('add_to_cart');$('cart-note').textContent='Added to your basket.';renderCart();$('cart-feedback').textContent=p.name+' added to basket.';if(show)openCart();
@@ -183,7 +188,7 @@ function renderCart(){
 function shopGroups(){const groups=new Map();for(const item of cart.values()){if(!groups.has(item.p.slug))groups.set(item.p.slug,[]);groups.get(item.p.slug).push(item);}return groups;}
 $('checkout').onclick=()=>{if(!buyer.requireAccount())return;const first=cart.values().next().value;if(!first||!validPhone(first.p.whatsapp))return;
  const lines=Array.from(cart.values()).map(({p,qty})=>qty+' × '+p.name+' — '+(p.price===null?'price on request':money(p.price)+' each'));
- const text='Hello '+first.p.store_name+', I found your store on Dogo Market. Please confirm my order:\n\n'+lines.join('\n')+'\n\nPlease confirm availability, total price and pickup/delivery options.\nStore: '+location.origin+'/'+linkFor(first.p.slug);
+ const text='Hello '+first.p.store_name+', I found your store on Dogo Market. Please confirm my order:\n\n'+lines.join('\n')+'\n\nPlease confirm availability, total price and pickup/delivery options.\nStore: '+(buyer.apiBase||location.origin)+'/'+linkFor(first.p.slug);
  window.open('https://wa.me/'+first.p.whatsapp+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');$('cart-note').textContent='Order prepared in WhatsApp. Please send the message to the merchant.';
 };
 // One high-entropy tracking credential per shop order; never put it in the URL.
@@ -211,15 +216,24 @@ function saveToken(token){try{localStorage.setItem(trackingKey,token);}catch{try
 function saveOrderToken(id,token){try{const map=JSON.parse(localStorage.getItem(trackingKey+':orders')||'{}');map[id]=token;localStorage.setItem(trackingKey+':orders',JSON.stringify(Object.fromEntries(Object.entries(map).slice(-50))));}catch{}}
 $('order-form').onsubmit=async e=>{
  e.preventDefault();if(!cart.size)return;
- const btn=$('submit-order');btn.disabled=true;let placed=0;
+ const btn=$('submit-order');if(btn.disabled)return;
+ btn.disabled=true;let placed=0;
  try{
   for(const [slug,items] of shopGroups()){
    let token=shopTokens.get(slug);
+   const recovering=!!token;
    if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');shopTokens.set(slug,token);}
    checkoutToken=token;saveToken(token);$('recover-order').hidden=false;renderCart();
-   const response=await fetch('/api/marketplace/orders',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,slug,customer:$('order-name').value,phone:$('order-phone').value,fulfillment:$('order-method').value,address:$('order-address').value,items:items.map(i=>({product_id:i.p.product_id,quantity:i.qty}))}),cache:'no-store'});
+   const response=await fetch((buyer.apiBase||'')+'/api/marketplace/orders',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,slug,customer:$('order-name').value,phone:$('order-phone').value,fulfillment:$('order-method').value,address:$('order-address').value,items:items.map(i=>({product_id:i.p.product_id,quantity:i.qty}))}),cache:'no-store'});
    const data=await response.json();
-   if(!response.ok||!data.success){$('cart-note').textContent=items[0].p.store_name+': '+(data.error||'Order unavailable. Keep your tracking code.')+(placed?' '+placed+' other order(s) were placed; see Orders.':'');return;}
+   if(!response.ok||!data.success){
+     // Only release a fresh cart when the API has explicitly refused it before submission.
+     if(!recovering && data.submitted===false){
+       shopTokens.delete(slug);
+       checkoutToken=shopTokens.values().next().value||null;
+       $('recover-order').hidden=!checkoutToken;
+     }
+     $('cart-note').textContent=items[0].p.store_name+': '+(data.error||'Order unavailable. Keep your tracking code.')+(placed?' '+placed+' other order(s) were placed; see Orders.':'');return;}
    if(data.order?.id){saveOrderToken(data.order.id,token);ux.track('order_placed',{order_id:data.order.id,value:Math.min(Date.now()-(checkoutOpened||Date.now()),3600000)});}
    placed++;for(const i of items)cart.delete(i.p.product_id);shopTokens.delete(slug);checkoutToken=null;
   }
@@ -244,9 +258,5 @@ $('details-close').onclick=()=>$('product-dialog').close();
 $('more-stores').onclick=()=>load('stores',true);$('more-products').onclick=()=>load('products',true);
 $('cart-toggle').onclick=$('mobile-cart-toggle').onclick=$('quick-checkout').onclick=()=>{$('cart-note').textContent='';renderCart();openCart();};
 $('cart-close').onclick=()=>$('cart').close();
-// Share only the rendering helpers with the optional online shopping module.
-if(window.dogoMarketExtras){
- ({productCard,showDetails}=window.dogoMarketExtras({productCard,showDetails,rpc,node,money,$,shop}));
-}
 $('recent-toggle').hidden=!collections.recent.length;renderFilters();$('search').value=search;refresh();await restoreCart();renderCart();applyLayout();ux.ready.then(()=>ux.track('view'));if(location.hash==='#cart')openCart();if(location.hash==='#wishlist')showCollection('saved');if(location.hash==='#recent')showCollection('recent');if(location.hash==='#categories')$('category-chips').scrollIntoView({block:'center'});if(location.hash==='#search')$('search').focus();
 })();
