@@ -21,6 +21,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser/register-responsive.mjs
+      - run: node tests/browser/offline-register.mjs
       - run: DOGO_REGISTER_FAILURE=both node tests/browser/register-responsive.mjs
       - run: DOGO_REGISTER_FAILURE=column DOGO_REGISTER_NO_SHIFT=1 node tests/browser/register-responsive.mjs
       - run: node tests/browser/unified-ui.mjs

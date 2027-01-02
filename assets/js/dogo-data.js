@@ -19,6 +19,10 @@
      The last good { profile, business } is remembered per signed-in user so the
      app can reopen with no connection. It only ever restores data that came from
      a real earlier sign-in; it never invents a user. */
+  // A signed-in user may enter directly at /sell or skip the landing page entirely.
+  if ('serviceWorker' in navigator && !window.Capacitor && /^https?:$/.test(location.protocol) && /^\/sell(?:\.html)?$/.test(location.pathname)) {
+    navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+  }
   const CTX_KEY = 'dogo_ctx_v1';
   const isOnline = () => navigator.onLine !== false;
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
@@ -51,9 +55,15 @@
   async function requireSession() {
     // After any logout the device stays "locked" until the password is entered again (online or offline).
     if (localStorage.getItem('dogo_locked') === '1') { await toSignIn('locked'); return null; }
-    const cached = lsGet(CTX_KEY, null);
-    // Offline with a remembered sign-in: open straight away, no waiting on the network.
-    if (cached && !isOnline()) return cachedResult(cached);
+    const saved = lsGet(CTX_KEY, null);
+    const sessionUser = lsGet('sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token',null)?.user?.id;
+    const cached = saved?.userId && (!sessionUser || sessionUser === saved.userId) &&
+      saved.profile?.id===saved.userId && saved.profile.active!==false && saved.business?.active!==false &&
+      saved.business?.id && saved.business.id===saved.profile.business_id ? saved : null;
+    if (!isOnline() && saved) {
+      if (!cached) { await toSignIn('locked'); return null; }
+      return cachedResult(cached);
+    }
     let session = null, sessErr = null;
     try { const r = await withTimeout(sb.auth.getSession(), cached ? 2500 : 15000); session = r.data && r.data.session; sessErr = r.error; } catch (e) { sessErr = e; }
     if (!session) {
@@ -97,7 +107,8 @@
           } else lsSet(paKey, { pa: false, t: Date.now() });
         }
       } catch (e) {}
-      const { data: business } = await sb.from('businesses').select('*').eq('id', bizId).maybeSingle();
+      const { data: business, error: businessError } = await sb.from('businesses').select('*').eq('id', bizId).maybeSingle();
+      if (businessError) throw businessError;
       lsSet(CTX_KEY, { userId: session.user.id, profile: prof, business, platform, savedAt: Date.now() });
       return { session, profile: prof, business, platform };
     })();
@@ -303,7 +314,7 @@
           }).observe(bar);
         }
         bar.onclick = () => { if(legacyCount(barCtx)) return showRecovery(barCtx); if (!isOnline()) return toast('Still offline - it will sync when you reconnect.');
-          syncSales(barCtx).then(r => toast(r.remaining ? (lastError || (r.remaining + ' sale(s) still waiting.')) : 'All sales synced.')); };
+          syncSales(barCtx).then(r => toast(r.failed || failed(barCtx.profile.id).length ? 'Some sales need reconciliation. Check with your admin.' : r.remaining ? (lastError || (r.remaining + ' sale(s) still waiting.')) : 'All sales synced.')); };
         document.body.appendChild(bar);
       }
       bar.style.display = 'block';
@@ -341,7 +352,7 @@
     }
     function watch(ctx) {
       barCtx = ctx; recoverLegacy(ctx); refreshBar();
-      window.addEventListener('online', () => { refreshBar(); syncSales(ctx); });
+      window.addEventListener('online', () => { refreshBar(); retryPending(); });
       window.addEventListener('offline', refreshBar);
       // A server or token refresh can recover without a browser online event.
       const retryPending = () => {
@@ -351,6 +362,7 @@
         }
       };
       window.addEventListener('focus',retryPending);
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryPending();});
       window.setInterval(retryPending,30000);
       retryPending();
     }

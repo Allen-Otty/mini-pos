@@ -182,3 +182,10 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Updated AppUpdaterPlugin to recover the app-managed download across navigation, verify the package, signature and newer version, and hand off to Android only after the user chooses Install update. Files already saved by Brave must be opened from Downloads.
 - Updated tests/market-links.test.mjs and added tests/browser/install.mjs to application-regression.yml. Local build and 172 Node tests passed. Chromium passed the install UI with simulated browser and Capacitor events, including restart and failure. More navigation passed at 320, 390, 768 and 1280 px.
 - Service worker v106 and app build 2027010103. Next verify the signed Android build, published downloads and live site after push. Physical installation, permission return and an actual on-device upgrade require an Android device. No business data or payment changes.
+
+### Issue 47 · Offline register
+- Changed sell.html, service-worker.js, assets/js/{dogo-data,app-version}.js, tests/browser/offline-register.mjs and application-regression.yml. Cached pages now resolve the redirected /sell route. Check per-shift readiness, stock, authorization and queue replay.
+- Local results on 6fe873d plus patch — 172 Node tests, register layout at three widths and Chromium offline restart/retry passed with isolated services. No real sales, shift closures or live migrations.
+- Next action is owner-approved release, then verify on a cashier device after online preparation. The server cannot prepare a disconnected device.
+- POS-only follow-up in the same files verifies critical cache entries, protects pending stock through a failed reconnect and lists rejected receipts for reconciliation. Chromium passed the additional failed-sync reload check. No live change.
+- PR #50 regression gates on 6fe873d required the ws lockfile patch and a script scope fix in marketplace.html, assets/js/marketplace.js and assets/js/market-extras.js. Production dependency audit clean. Online shop tests passed across four widths. Next check GitHub Actions before owner-approved rollout.
