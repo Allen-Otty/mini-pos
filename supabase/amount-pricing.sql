@@ -47,6 +47,11 @@ begin
     end if;
     line_total := public.measured_line_total(item,to_jsonb(product),version.price,version.price_breaks);$patch$)
  ) as edits(fn,old_sql,new_sql) loop
+  -- Some deployments still use the original entry points without checkout_scope wrappers.
+  if not exists(select from pg_proc where pronamespace='public'::regnamespace and proname=change.fn) then
+    change.fn:=case change.fn when 'issue_active_shift_pricing' then 'issue_offline_pricing'
+                              when 'sync_priced_offline_sale' then 'sync_authorized_offline_sale' else change.fn end;
+  end if;
   select oid::regprocedure into strict target from pg_proc where pronamespace='public'::regnamespace and proname=change.fn;
   definition:=pg_get_functiondef(target);
   if array_length(string_to_array(definition,change.old_sql),1) is distinct from 2 then
