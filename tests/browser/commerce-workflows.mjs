@@ -31,7 +31,8 @@ const fixture=`(()=>{
   if(name==='register_list_deliveries')return {data:null,error:{code:'PGRST202',message:'function missing'}};
   return {data:null,error:null};
  }};
- window.DogoData={sb,boot:async()=>({session:{user:{id:'fixture-owner'}},businessId:bid,business:{name:'Fixture Shop'},profile:{role:'admin'},platform:null}),paymentApi:async()=>({gateways:[{gateway:'paystack',configured:false}]}),kes:n=>'KES '+Number(n).toFixed(2)};
+ window.DogoData={sb,requireSession:async()=>({session:{user:{id:'fixture-owner'}},profile:{business_id:bid,role:'admin'}}),
+ boot:async()=>({offline:location.search==='?cached',session:{user:{id:'fixture-owner'}},businessId:bid,business:{name:'Fixture Shop'},profile:{role:'admin'},platform:null}),paymentApi:async()=>({gateways:[{gateway:'paystack',configured:false}]}),kes:n=>'KES '+Number(n).toFixed(2)};
 })();`;
 const browser=await chromium.launch({...process.env.DOGO_CHROMIUM_PATH?{executablePath:process.env.DOGO_CHROMIUM_PATH}:{}});
 try{
@@ -45,6 +46,17 @@ try{
   });
   await page.goto('http://localhost:8765/marketplace-admin.html');
   const tab=name=>page.locator('nav a[href="#'+name+'"]').click();
+  await tab('catalogue');
+  await page.locator('#listing-rows input[type=checkbox]').waitFor();
+  await page.goto('http://localhost:8765/marketplace-admin.html?cached');
+  await page.waitForFunction(()=>document.querySelector('#setup-status').textContent.includes('Approved'));
+  await tab('storefront');
+  await page.locator('#m-name').fill('Reconnect draft');
+  await page.context().setOffline(true);
+  await page.waitForFunction(()=>document.querySelector('#save-storefront').disabled);
+  await page.context().setOffline(false);
+  await page.waitForFunction(()=>!document.querySelector('#save-storefront').disabled);
+  assert.equal(await page.locator('#m-name').inputValue(),'Reconnect draft');
   await tab('catalogue');
   await page.locator('#rules').check();
   await page.locator('#listing-rows input[type=checkbox]').check();
