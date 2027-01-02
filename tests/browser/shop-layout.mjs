@@ -36,6 +36,7 @@ try{
    if(url.origin!==base)return route.abort();
    if(url.pathname.startsWith('/api/')){
     if(req.method()!=='GET')writes.push(url.pathname);
+    if(url.pathname==='/api/marketplace/merchant/readiness')return route.fulfill({json:{success:true,state:ready?'sandbox':'schema'}});
     return route.fulfill(ready?{json:{success:true,gateways:[{gateway:'paystack',ready:false,enabled:false,configured:true}]}}:{status:503,json:{success:false}});
    }
    const file=new URL(url.pathname.slice(1),root);
@@ -73,6 +74,7 @@ try{
   await page.goto(base+'/settings.html#tab-paystack');
   await page.waitForFunction(()=>document.getElementById('badgePaystackConfig').textContent==='UNVERIFIED');
   assert.equal(await page.locator('#btnSavePaystack').isVisible(),false);
+  await page.locator('#marketPaymentStatus').filter({hasText:'Order storage is incomplete'}).waitFor();
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   const tab=await page.locator('.settings-tab-btn.is-active').boundingBox();
   assert.ok(tab.x>=0&&tab.x+tab.width<=width,'active settings tab is in view');
@@ -80,6 +82,7 @@ try{
   ready=true;
   await page.locator('#retryPaystack').click();
   await page.locator('#btnSavePaystack').waitFor();
+  await page.locator('#marketPaymentStatus').filter({hasText:'Test mode only'}).waitFor();
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
   console.log('Product cards, cart and Paystack retry passed at '+width+'px');

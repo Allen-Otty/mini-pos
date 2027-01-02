@@ -76,6 +76,7 @@ try{
  await page.goto(base+'/marketplace-order.html');
  await page.getByText('Send review').click();
  await page.getByText('Thank you').waitFor();
+ assert.equal(review.order_id,order.id);
  assert.equal(review.product_id,pid);
  assert.equal(review.rating,5);
  assert.deepEqual(errors,[]);

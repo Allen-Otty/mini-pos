@@ -74,7 +74,7 @@ function showDetails(p){
  const meta=node('p',[p.category,p.unit?'Sold per '+p.unit:''].filter(Boolean).join(' · '),'fine');
  const seller=node('a',null,'pd-row');seller.href=linkFor(p.slug);seller.append(node('strong',p.store_name),node('small',(p.town?p.town+' · ':'')+'Visit shop'));
  const share=node('button','Share','dogo-btn dogo-btn--outline dogo-btn--sm pd-share');share.type='button';
- share.onclick=async()=>{const url=new URL(linkFor(p.slug),location.href);url.searchParams.set('q',p.name);try{if(navigator.share)await navigator.share({title:p.name,url:url.href});else{await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}};
+ share.onclick=async()=>{const url=new URL(linkFor(p.slug),buyer.apiBase||location.href);url.searchParams.set('q',p.name);try{if(navigator.share)await navigator.share({title:p.name,url:url.href});else{await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}};
  const save=node('button','Save','dogo-btn dogo-btn--outline pd-heart');save.type='button';save.setAttribute('data-save-reference',p.slug+':'+p.product_id);updateSaveButton(save,p);save.onclick=()=>toggleSaved(p,save);
  const addButton=node('button',p.price===null?'Add to quote':'Add to cart','dogo-btn dogo-btn--primary');addButton.type='button';addButton.onclick=()=>{$('product-dialog').close();add(p,true);};
  const bar=node('div',null,'pd-bar');bar.append(save,addButton);
@@ -188,7 +188,7 @@ function renderCart(){
 function shopGroups(){const groups=new Map();for(const item of cart.values()){if(!groups.has(item.p.slug))groups.set(item.p.slug,[]);groups.get(item.p.slug).push(item);}return groups;}
 $('checkout').onclick=()=>{if(!buyer.requireAccount())return;const first=cart.values().next().value;if(!first||!validPhone(first.p.whatsapp))return;
  const lines=Array.from(cart.values()).map(({p,qty})=>qty+' × '+p.name+' — '+(p.price===null?'price on request':money(p.price)+' each'));
- const text='Hello '+first.p.store_name+', I found your store on Dogo Market. Please confirm my order:\n\n'+lines.join('\n')+'\n\nPlease confirm availability, total price and pickup/delivery options.\nStore: '+location.origin+'/'+linkFor(first.p.slug);
+ const text='Hello '+first.p.store_name+', I found your store on Dogo Market. Please confirm my order:\n\n'+lines.join('\n')+'\n\nPlease confirm availability, total price and pickup/delivery options.\nStore: '+(buyer.apiBase||location.origin)+'/'+linkFor(first.p.slug);
  window.open('https://wa.me/'+first.p.whatsapp+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');$('cart-note').textContent='Order prepared in WhatsApp. Please send the message to the merchant.';
 };
 // One high-entropy tracking credential per shop order; never put it in the URL.
@@ -216,15 +216,24 @@ function saveToken(token){try{localStorage.setItem(trackingKey,token);}catch{try
 function saveOrderToken(id,token){try{const map=JSON.parse(localStorage.getItem(trackingKey+':orders')||'{}');map[id]=token;localStorage.setItem(trackingKey+':orders',JSON.stringify(Object.fromEntries(Object.entries(map).slice(-50))));}catch{}}
 $('order-form').onsubmit=async e=>{
  e.preventDefault();if(!cart.size)return;
- const btn=$('submit-order');btn.disabled=true;let placed=0;
+ const btn=$('submit-order');if(btn.disabled)return;
+ btn.disabled=true;let placed=0;
  try{
   for(const [slug,items] of shopGroups()){
    let token=shopTokens.get(slug);
+   const recovering=!!token;
    if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');shopTokens.set(slug,token);}
    checkoutToken=token;saveToken(token);$('recover-order').hidden=false;renderCart();
    const response=await fetch((buyer.apiBase||'')+'/api/marketplace/orders',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,slug,customer:$('order-name').value,phone:$('order-phone').value,fulfillment:$('order-method').value,address:$('order-address').value,items:items.map(i=>({product_id:i.p.product_id,quantity:i.qty}))}),cache:'no-store'});
    const data=await response.json();
-   if(!response.ok||!data.success){$('cart-note').textContent=items[0].p.store_name+': '+(data.error||'Order unavailable. Keep your tracking code.')+(placed?' '+placed+' other order(s) were placed; see Orders.':'');return;}
+   if(!response.ok||!data.success){
+     // Only release a fresh cart when the API has explicitly refused it before submission.
+     if(!recovering && data.submitted===false){
+       shopTokens.delete(slug);
+       checkoutToken=shopTokens.values().next().value||null;
+       $('recover-order').hidden=!checkoutToken;
+     }
+     $('cart-note').textContent=items[0].p.store_name+': '+(data.error||'Order unavailable. Keep your tracking code.')+(placed?' '+placed+' other order(s) were placed; see Orders.':'');return;}
    if(data.order?.id){saveOrderToken(data.order.id,token);ux.track('order_placed',{order_id:data.order.id,value:Math.min(Date.now()-(checkoutOpened||Date.now()),3600000)});}
    placed++;for(const i of items)cart.delete(i.p.product_id);shopTokens.delete(slug);checkoutToken=null;
   }
