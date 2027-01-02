@@ -90,6 +90,24 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// The register can keep running in an open tab even if a required script
+// failed to cache. Only promise a cold restart after checking the active cache.
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'check-pos-cache' || !event.ports?.[0]) return;
+  const files = ASSETS_TO_CACHE.filter(file => file === "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" ||
+    /sell[.]html$|\/(dogo-data|app-shell|payment-attempt|pos-extras|receipt-format|subscription-guard)[.]js$/.test(file));
+  event.waitUntil((async()=>{
+    const cache = await caches.open(CACHE_NAME);
+    const results = await Promise.all(files.map(async path=>{
+      if (await cache.match(path)) return true;
+      if (!event.data.repair) return false;
+      try { await cache.add(new Request(path,{cache:'reload'})); return true; }
+      catch { return false; }
+    }));
+    event.ports[0].postMessage(results.every(Boolean));
+  })().catch(()=>event.ports[0].postMessage(false)));
+});
+
 // Speed strategy:
 //  - No connection: answer straight from the cache (no waiting on a network that is not there).
 //  - Static files (scripts, styles, icons, images, CDN libraries, fonts): cache first, refreshed quietly in the
@@ -108,7 +126,7 @@ self.addEventListener("fetch", (event) => {
   // Cloudflare redirects *.html to extensionless URLs. Both must resolve to
   // the very same cached shell, including More on a register with a draft.
   const page = req.mode === 'navigate' && parsed.origin === self.location.origin;
-  const more = page && parsed.search === '?panel=more';
+  const more = page && /^\/(sell|dashboard)(?:\.html)?$/.test(parsed.pathname) && parsed.search === '?panel=more';
   const key = new URL(parsed.href);
   if (more) key.search = '';
   if (page && /\/[a-z0-9-]+$/.test(key.pathname)) key.pathname += '.html';

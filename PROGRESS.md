@@ -16,3 +16,8 @@ Product page: picture, name and price row, seller row, share, fixed heart and Ad
 ## #47 · Offline register on 6fe873d
 Fixed clean-URL offline reload and direct register startup. Sell now shows the saved shift's authorization deadline and supports manual offline operation when a network reports online but services are unreachable. Keep the same account and device. Open Sell with an open shift online once, check Offline ready, then sync before expiry. Do not clear app data or close a shift with unsynced sales.
 Local Chromium passed network loss, cold start, cash receipt, queue persistence, server 503 and retry with one sale key, weak signal and expiry. No production grants were issued. Release and a cashier's connected preparation are still required.
+
+### POS only
+- Verify required files in the active service worker before advertising offline restart. A broken network can still use authorized prices and saved stock in the open tab. A failed sync and subsequent online reload must retain the local stock deduction.
+- Review rejected sales by receipt reference on Sell. Keep pending records and never retry an uncertain online charge as a second offline sale. Resolve discrepancies with an admin before closing.
+- No marketplace, payment, pricing, database or live-record changes in the POS patch. Test on a connected cashier device before relying on a production rollout. Roll back client code by reverting the POS commits, advancing the worker and application versions and retaining device data until queues are reconciled.

@@ -160,6 +160,11 @@
       <button id="prepareOffline" type="button" class="dogo-btn dogo-btn--outline dogo-btn--sm">Prepare offline sales</button>
       <button id="switchOffline" type="button" class="dogo-btn dogo-btn--outline dogo-btn--sm" hidden>Work offline</button>
     </div>
+    <details id="offlineReview" class="dogo-card" hidden>
+      <summary>Offline sales needing review</summary>
+      <p>Match these references to your receipts before closing. Share them with your admin and keep this device’s data.</p>
+      <ul></ul>
+    </details>
     <div id="shiftStatusBar"></div>
 
     <div class="dogo-pos">
@@ -352,7 +357,8 @@
 
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">
         <button class="dogo-btn dogo-btn--outline" onclick="closeCloseShiftModal()">Cancel</button>
-        <button class="dogo-btn dogo-btn--primary" id="btnConfirmCloseShift" style="background:#dc2626;color:#fff;border-color:#b91c1c;">
+        <label hidden><input id="reviewedOffline" type="checkbox"> I reconciled the rejected offline receipts with my admin.</label>
+          <button class="dogo-btn dogo-btn--primary" id="btnConfirmCloseShift" style="background:#dc2626;color:#fff;border-color:#b91c1c;">
           Confirm &amp; Close Shift
         </button>
       </div>
@@ -445,11 +451,40 @@
     let grantRefresh = null, useSaved = false, manualOffline = false, grantMessage = '';
     const recordingLocally = () => !OFF.isOnline() || useSaved || manualOffline;
     const connectionLost = e => OFF.isNetworkErr(e) || e?.status===0 || e?.status>=500 || e?.name==='TimeoutError';
+    const bundled=!!window.Capacitor || location.protocol==='app:';
+    let restartReady=bundled, checkingCache=false;
+    async function checkRegisterCache(repair=false) {
+      if(bundled || !navigator.serviceWorker || checkingCache)return;
+      checkingCache=true;
+      try {
+        const registration=await window.DogoData.withTimeout(navigator.serviceWorker.ready,12000);
+        const channel=new MessageChannel();
+        try{
+          const response=new Promise(resolve=>{channel.port1.onmessage=e=>resolve(e.data===true);});
+          registration.active.postMessage({type:'check-pos-cache',repair},[channel.port2]);
+          restartReady=await window.DogoData.withTimeout(response,8000);
+        }finally{channel.port1.close();}
+      }catch{restartReady=false;}
+      finally{checkingCache=false;offlineStatus();}
+    }
     function validGrant() {
       const grant = OFF.cacheGet('offline_pricing', uid);
       return currentShift && currentShift.user_id===uid && grant?.id && grant.shiftId===currentShift.id &&
         grant.products && products.some(p=>!p.track_serials && grant.products[p.id]?.version && sameOfflinePrice(p,grant.products[p.id])) &&
         Date.parse(grant.issuedAt)<=Date.now() && Date.parse(grant.expiresAt)>Date.now() ? grant : null;
+    }
+    function showOfflineReview(){
+      const panel=$('offlineReview'), rows=OFF.failed?.(uid)||[];
+      panel.hidden=!rows.length;
+      const list=panel.querySelector('ul');
+      list.replaceChildren();
+      for(const {entry,reason} of rows){
+        const row=document.createElement('li'),sale=entry.args;
+        row.style.overflowWrap='anywhere';
+        row.textContent='OFF-'+sale.p_offline_uuid+' · '+new Date(entry.at).toLocaleString()+
+          ' · '+kes(sale.p_total)+' · '+sale.p_payment_method+' · '+reason;
+        list.append(row);
+      }
     }
     function offlineStatus() {
       $('offlinePanel').hidden = !currentShift;
@@ -459,12 +494,13 @@
       const ready=grant && stockReady && Array.isArray(stock) && stock.some(p=>grant.products[p.id]?.version && sameOfflinePrice(p,grant.products[p.id])) &&
         OFF.cacheGet(shiftKey,uid)?.some(s=>s.id===currentShift.id && s.status==='OPEN');
       $('offlineState').textContent=ready
-        ? (local?'Offline sales · Cash, card terminal or credit. ':'Offline ready. ') +
+        ? (local?'Offline sales · Cash, card terminal or credit. ':restartReady?'Offline ready. ':'') +
+          (restartReady?'':checkingCache?'Preparing offline restart… ':'Keep Sell open. Offline restart is unavailable. ') +
           'Sync before ' + new Date(grant.expiresAt).toLocaleString([], {dateStyle:'short',timeStyle:'short'}) + '. '
         : grantRefresh?'Preparing offline sales… ':grantMessage || (local?
           'Reconnect to prepare this shift before recording offline. ':'Prepare this shift while connected to sell offline. ');
-      $('prepareOffline').hidden=!!ready || !OFF.isOnline();
-      $('prepareOffline').disabled=!!grantRefresh;
+      $('prepareOffline').hidden=!!ready && restartReady || !OFF.isOnline();
+      $('prepareOffline').disabled=!!grantRefresh || checkingCache;
       $('switchOffline').hidden=!ready || !OFF.isOnline();
       $('switchOffline').textContent=local?'Reconnect':'Work offline';
     }
@@ -535,6 +571,16 @@
       if (pRes.error || shRes.error) throw new Error('Unable to load catalogue or shift');
       const shift = (shRes.data || []).find(s => s.status==='OPEN');
       pRes.data = await locatedProducts(pRes.data || [],shift);
+      // Keep local deductions through a weak-signal reload until the server
+      // acknowledges them. Never replace them with a higher server balance.
+      if (shift && OFF.queue(uid).some(entry=>entry.args.p_shift_id===shift.id)) {
+        const saved=OFF.cacheGet(locationStockKey,uid) || [];
+        const counts=new Map(saved.map(row=>[row.id,row.stock]));
+        for (const row of pRes.data) {
+          const local=counts.get(row.id);
+          if (local!=null && row.stock!=null) row.stock=Math.min(Number(local),Number(row.stock));
+        }
+      }
       OFF.cacheSet(locationStockKey, uid, pRes.data);
       stockReady = true;
       OFF.cacheSet('sell_customers', uid, cRes.data || []);
@@ -718,6 +764,8 @@
       $('reconExpected').textContent = kes(expectedCash);
       $('reconActualInput').value = expectedCash.toFixed(2);
       $('reconNotes').value = '';
+      $('reviewedOffline').checked=false;
+      $('reviewedOffline').parentElement.hidden=!OFF.failed?.(uid).some(f=>f.entry.args.p_shift_id===currentShift.id);
 
       updateVarianceDisplay(expectedCash, expectedCash);
 
@@ -751,8 +799,10 @@
 
     $('btnConfirmCloseShift').onclick = async () => {
       if (!currentShift) return;
-      if (!OFF.isOnline()) return toast('Closing a shift needs a connection. Sell offline now and close once you are back online.');
+      if (recordingLocally()) return toast('Closing a shift needs a connection. Sell offline now and close once you are back online.');
       if(pendingRegister)return toast('Check the unresolved checkout before closing this shift.');
+      if(!$('reviewedOffline').parentElement.hidden && !$('reviewedOffline').checked)
+        return toast('Review rejected receipts with your admin before closing.');
       if (OFF.queue(uid).length || OFF.shiftQueue(uid).length) return toast('Sync the offline sale(s) / shift first (tap the bar at the bottom), then close the shift so the cash count is right.');
       const floatVal = Number(currentShift.opening_float || 0);
       const cashSalesTotal = shiftSales
@@ -1181,10 +1231,12 @@
         const saved=OFF.cacheSet('offline_pricing', uid, data) && OFF.cacheSet(shiftKey,uid,[currentShift]);
         grantMessage=saved?(validGrant()?'':'No matching offline prices. Refresh stock and retry. '):'Storage full. Free space before working offline. ';
       } catch (error) {
+        if(error?.code==='42501')OFF.cacheSet('offline_pricing',uid,null);
         grantMessage=error?.code==='42501'?'Check your sign-in and open shift to prepare offline sales. ':'Could not prepare offline sales. Check your connection and retry. ';
       } finally { grantRefresh = null;offlineStatus(); }
     }
     $('prepareOffline').onclick=async()=>{
+      checkRegisterCache(true);
       await refreshStock(true);
       await refreshOfflinePricing(true);
     };
@@ -1194,6 +1246,9 @@
       else if(validGrant()) manualOffline=true;
       drawCart(); offlineStatus();
     };
+    navigator.serviceWorker?.addEventListener('controllerchange',()=>checkRegisterCache(true));
+    checkRegisterCache(OFF.isOnline());
+    showOfflineReview();
     window.addEventListener('offline',()=>{ if(!busy){drawCart(); offlineStatus();} });
     setInterval(()=>{offlineStatus();if(!recordingLocally() && currentShift && !busy)refreshOfflinePricing();},60000);
     async function reconnect() {
@@ -1295,6 +1350,7 @@
     setInterval(() => useSaved && !manualOffline ? reconnect() : refreshStock(), 90000);
     window.addEventListener('dogo:synced', e => {
       const d = e.detail || {};
+      showOfflineReview();
       if(!d.remaining && useSaved && !manualOffline && (d.synced || d.rejected)) reconnect().then(afterSale);
       else afterSale();
       if (d.synced) toast(d.synced + ' offline sale' + (d.synced === 1 ? '' : 's') + ' synced.');

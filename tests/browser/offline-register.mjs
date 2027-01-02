@@ -84,6 +84,10 @@ try {
  await context.setOffline(false);
  await page.waitForFunction(()=>localStorage.attempts);
  assert.equal((await queued()).length,1,'503 leaves sale queued');
+ await page.reload();
+ await page.locator('[data-id=item]').waitFor();
+ assert.match(await page.locator('[data-id=item]').textContent(),/4 left/,'failed reconnect preserves the local deduction');
+ assert.equal((await queued()).length,1);
  await page.evaluate(()=>{localStorage.allowSync='yes';window.dispatchEvent(new Event('online'))});
  await page.waitForFunction(()=>!DogoData.Offline.queue('seller').length);
  const attempts=await page.evaluate(()=>JSON.parse(localStorage.attempts));
