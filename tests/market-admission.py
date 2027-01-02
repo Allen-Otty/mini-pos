@@ -17,3 +17,34 @@ do $$ begin
  assert has_table_privilege('authenticated','marketplace_listings','insert');
 end $$;
 """+read('supabase/marketplace-admission.sql')+read('tests/sql/market-admission.sql'))
+
+# Rehearse checkout and the #47 batch together, then roll the whole upgrade back.
+print("""
+create table auth.users(id uuid primary key,email_confirmed_at timestamptz,is_anonymous boolean);
+create table public.branches(id uuid primary key,business_id uuid,active boolean);
+alter table public.profiles add column branch_id uuid;
+create table public.branch_stock(business_id uuid,product_id uuid,branch_id uuid,qty numeric,updated_at timestamptz);
+create function public.register_transit_qty(uuid,uuid) returns numeric language sql as $$select 0$$;
+create schema storage;
+create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(bucket_id text,name text);
+grant select on public.products,public.businesses to service_role;
+""")
+loc=read('supabase/migrations/20261227010000_register_locations.sql')
+print(loc[loc.index('create function public.register_available_qty'):loc.index('create function public.register_stock')])
+batch=['supabase/marketplace-'+x+'.sql' for x in ['checkout','reservations','issues','location-stock','paystack']]
+batch+=['supabase/migrations/20270101000000_product_options.sql','supabase/migrations/20270101010000_market_offers_reviews.sql']
+batch+=['supabase/market-'+x+'.sql' for x in ['discovery','media','buyer']]
+print('begin;')
+for path in batch:
+    script=read(path).split('begin;',1)[1].rsplit('commit;',1)[0]
+    # Vanilla PostgreSQL has no Supabase pg_cron scheduler.
+    print(script.split('create extension if not exists pg_cron;')[0])
+print(test.split(' assert exists(select from public.marketplace_browse_products')[0]+' end $$; reset role;')
+print(read('tests/sql/market-buyer.sql'))
+print("""rollback;
+do $$ begin
+ assert to_regclass('public.marketplace_orders') is null;
+ assert to_regclass('marketplace_private.coins') is null;
+ assert to_regprocedure('public.market_queue()') is not null;
+end $$;""")

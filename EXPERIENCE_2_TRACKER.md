@@ -189,3 +189,7 @@ The existing register deployment requires a clean cutover. Seven open shifts, tw
 - Next action is owner-approved release, then verify on a cashier device after online preparation. The server cannot prepare a disconnected device.
 - POS-only follow-up in the same files verifies critical cache entries, protects pending stock through a failed reconnect and lists rejected receipts for reconciliation. Chromium passed the additional failed-sync reload check. No live change.
 - PR #50 regression gates on 6fe873d required the ws lockfile patch and a script scope fix in marketplace.html, assets/js/marketplace.js and assets/js/market-extras.js. Production dependency audit clean. Online shop tests passed across four widths. Next check GitHub Actions before owner-approved rollout.
+
+### Local checkpoint only — owner requested POS-only delivery
+- Unreleased follow-up work on feature/issue-47-market-register. See PROGRESS.md and the individual git commits for files and test results. Additional staging review required before enabling market-discovery.sql, market-media.sql, market-buyer.sql or amount-pricing.sql. Optional programmes remain disabled.
+- Continue from the separately tested POS-only revision for delivery. Keep this checkpoint off production.
