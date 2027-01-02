@@ -707,6 +707,11 @@
       if (hasX) {
         rec.was_price = Number($('fWas').value) || null; rec.size_guide = $('fGuide').value.trim() || null;
         rec.offer_ends = $('fEnds').value ? new Date($('fEnds').value).toISOString() : null;
+        if (editing && rec.was_price && rec.was_price===Number(editing.was_price) &&
+            (rec.price!==Number(editing.price) || rec.unit!==editing.unit)) {
+          rec.was_price=null;
+          rec.offer_ends=null;
+        }
         if (rec.was_price && (!editing || (rec.was_price!==Number(editing.price) &&
           (rec.was_price!==Number(editing.was_price) || rec.price!==Number(editing.price))))) return toast('Use the previous POS selling price for this offer.');
         if (rec.offer_ends && Date.parse(rec.offer_ends)<=Date.now()) return toast('Choose a future end time or clear the flash offer.');

@@ -19,7 +19,7 @@ window.dogoMarketExtras=({rpc,node,money,buyer,productCard})=>{
       if(card.dataset.decorated)continue;
       card.dataset.decorated='1';
       const price=card.querySelector('.price'),tag=offer(x);
-      if(tag)price.after(tag);
+      if(tag)price.append(document.createElement('br'),tag);
       if(x.rating)price.append(node('small',' · ★ '+x.rating));
       if(x.verified)card.querySelector('a').append(node('span',' ✓ Verified shop','market-verified'));
     }

@@ -93,6 +93,16 @@ begin
 end $$;
 create trigger market_offer_guard before insert or update of price,unit,was_price,offer_ends on public.products
  for each row execute function marketplace_private.offer_guard();
+-- Log changes to published merchandise even when no core catalogue field changes.
+-- The background expiry task has no signed-in shop actor.
+create trigger market_presentation_audit after update of gallery,size_guide,variant_group,variant_options,was_price,offer_ends
+ on public.products for each row
+ when (auth.uid() is not null and
+   (old.gallery,old.size_guide,old.variant_group,old.variant_options,old.was_price,old.offer_ends)
+   is distinct from (new.gallery,new.size_guide,new.variant_group,new.variant_options,new.was_price,new.offer_ends)
+   and (old.name,old.category,old.photo_url,old.description,old.price,old.unit,old.archived,old.track_lots,old.track_serials)
+   is not distinct from (new.name,new.category,new.photo_url,new.description,new.price,new.unit,new.archived,new.track_lots,new.track_serials))
+ execute function marketplace_private.sync_review();
 create or replace function public.expire_offers() returns void language sql security definer set search_path='' as $$
  update public.products set was_price=null,offer_ends=null where offer_ends<=now()
 $$;
