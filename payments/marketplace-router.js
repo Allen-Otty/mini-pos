@@ -37,9 +37,20 @@ api.post('/orders',requireBuyer,guard,ipLimit('order',30),tokenLimit('create',4)
  let x;try{x=sanitizeOrder(req.body);}catch{return respond(res,400,'Please check your order details.');}
  try{
   const {token,...request}=x;
-  const result=one(await rpc('marketplace_create_order',{p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items}));
-  // History is keyed to the verified Auth id, never to anything the client sent.
-  if(!result.buyer_id)await patch('marketplace_orders',{id:'eq.'+result.id,buyer_id:'is.null'},{buyer_id:req.buyerId}).catch(()=>{});
+  const args={p_slug:x.slug,p_token_hash:buyerHash(req.buyerId,token),p_request_hash:fingerprint(request),p_customer:x.customer,p_phone:x.phone,p_fulfillment:x.fulfillment,p_address:x.address,p_items:x.items};
+  let result;
+  try {
+    result=one(await rpc('market_buyer_order',{...args,p_buyer:req.buyerId}));
+  } catch(error) {
+    // Before the account migration only. Never retry an ambiguous failure using a different RPC.
+    if(error.code!=='PGRST202')throw error;
+    result=one(await rpc('marketplace_create_order',args));
+    if(!result.buyer_id){
+      const [bound]=await patch('marketplace_orders',{id:'eq.'+result.id,buyer_id:'is.null'},{buyer_id:req.buyerId});
+      result=bound||await orderByToken(req.buyerId,token);
+    }
+  }
+  if(result?.buyer_id!==req.buyerId)throw Error('Buyer binding failed');
   return res.json({success:true,order:shopperView(result)});
  }catch(e){return respond(res,e.code==='P0001'||e.code==='22P02'?409:503,'Order could not be placed. Check stock and store availability, then recover or retry with the same tracking code.');}
 }));
@@ -54,7 +65,7 @@ const issueView=i=>({id:i.id,order_id:i.order_id,kind:i.kind,message:i.message,s
 api.post('/reviews',requireBuyer,ipLimit('review',20),safe(async(req,res)=>{
  const {token,product_id,rating,comment=''}=req.body||{};
  const order=await orderByToken(req.buyerId,token);
- if(!order||order.status!=='completed'||!order.items.some(i=>i.product_id===product_id))return res.status(403).json({success:false,error:'Only completed orders can be reviewed'});
+ if(!order||order.buyer_id!==req.buyerId||order.status!=='completed'||!order.items.some(i=>i.product_id===product_id))return res.status(403).json({success:false,error:'Only completed orders can be reviewed'});
  if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({success:false,error:'Choose 1 to 5 stars'});
  await rpc('marketplace_save_review',{p_order:order.id,p_product:product_id,p_rating:rating,p_comment:String(comment).slice(0,500)});
  res.json({success:true});

@@ -126,6 +126,7 @@ async function start() {
     return;
   }
   show('home');
+  buyerPanels(sb,user.id);
   byId('account').textContent=user.email;
   const name=user.user_metadata?.full_name;
   if(typeof name==='string' && name.trim()) byId('account').textContent=name+' · '+user.email;
@@ -233,4 +234,72 @@ async function openBusiness(sb,user) {
       message('Connection lost. Reload to check whether your business was created.');
     } finally { submit.disabled=false; }
   };
+}
+
+// Load optional buyer services on demand. Account and POS entry work without them.
+function buyerPanels(sb,id){
+  const text=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
+  function action(label,run){
+    const button=text('button',label);
+    button.type='button';
+    button.className='dogo-btn dogo-btn--outline dogo-btn--sm';
+    button.onclick=()=>run();
+    return button;
+  }
+  function panel(name,render){
+    const section=document.getElementById('account-'+name);
+    if(!section)return;
+    const output=section.querySelector('div');
+    let generation=0;
+    async function load(input){
+      const current=++generation;
+      output.replaceChildren(text('p','Loading…'));
+      try{
+        const {data:{session}}=await sb.auth.getSession();
+        if(session?.user.id!==id)throw Error();
+        const rows=await render(load,session,input);
+        if(current===generation)output.replaceChildren(...rows);
+      }catch{
+        if(current===generation)output.replaceChildren(text('p',input && name==='rewards'?
+          'Could not confirm this reward. Check your code and eligibility.':'Could not load '+name+'. Check your connection or try later.'),action('Retry',()=>load()));
+      }
+    }
+    section.ontoggle=()=>{if(section.open)load();};
+  }
+  panel('orders',async(load,session,page=0)=>{
+    const base=window.DogoData?.paymentApiBase||'';
+    const r=await fetch(base+'/api/marketplace/orders/mine?page='+page,{cache:'no-store',
+      headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(15000)});
+    const data=await r.json();
+    if(!r.ok||!data.success)throw Error();
+    const rows=data.orders.map(o=>{
+      const row=document.createElement('article');
+      const total=o.total==null?'Awaiting quote':'KES '+Number(o.total).toFixed(2);
+      row.append(text('strong',o.store_name+' · '+total),text('p',o.status.replaceAll('_',' ')+' · '+new Date(o.created_at).toLocaleDateString()),
+        text('small',o.items.map(i=>i.quantity+' × '+i.name).join(', ')));
+      return row;
+    });
+    if(!rows.length)rows.push(text('p','No orders yet.'));
+    if(page)rows.push(action('Newer orders',()=>load(page-1)));
+    if(data.more)rows.push(action('Older orders',()=>load(page+1)));
+    return rows;
+  });
+  panel('rewards',async(load,session,input={})=>{
+    const {data,error}=await sb.rpc('market_wallet',input);
+    if(error)throw error;
+    const rows=[text('strong',data.coins+' coins'),text('p','Coins have no cash value. Eligible shops award referral coins after delivery.'),
+      text('p','Your referral code'),text('code',data.code)];
+    if(data.canRefer){
+      const field=document.createElement('input');
+      field.placeholder='Friend’s referral code';
+      field.className='dogo-input';
+      rows.push(field,action('Apply before first order',()=>load({referral:field.value.trim()})));
+    }
+    if(!data.vouchers.length)rows.push(text('p','No welcome vouchers available right now.'));
+    for(const v of data.vouchers){
+      rows.push(text('h4',v.name+' · KES '+v.amount+' off'),text('p','Minimum order KES '+v.minimum+'. Earn '+v.orderCoins+' coins for the order, '+v.reviewCoins+' for a review and '+v.referralCoins+' per delivered referral.'),
+        v.collected?text('strong','Collected · applies automatically at confirmation'):action('Collect voucher',()=>load({collect:v.shop})));
+    }
+    return rows;
+  });
 }

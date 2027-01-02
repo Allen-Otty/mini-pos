@@ -61,3 +61,9 @@ main select{display:block;width:100%;margin:10px 0 18px;border:1px solid var(--d
 .account-list a[hidden] { display: none; }
 .account-list i { width: 28px; text-align: center; font-style: normal; font-size: 20px; }
 .account-list a::after { content: '›'; margin-left: auto; font-size: 24px; }
+.account-list summary { min-height:52px; padding:14px 4px; cursor:pointer; font-weight:600; }
+.account-list details[open] { padding:0 12px 14px; border-radius:16px; background:var(--dogo-white); }
+.account-list details article { padding:12px 0; border-top:1px solid var(--dogo-border); }
+.account-list details p { margin:6px 0; }
+.account-list details div { overflow-wrap:anywhere; }
+.account-list details button, .account-list details input { margin-top:10px; }

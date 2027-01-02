@@ -16,5 +16,7 @@ window.marketIdentity = (async () => {
     if (!id || data.session?.user.id !== id) throw Error('Sign in again.');
     return {'Content-Type':'application/json', Authorization:'Bearer '+data.session.access_token};
   }
-  return {id, requireAccount, headers};
+  const native=(location.protocol==='app:' && location.hostname==='dogo') ||
+    (location.protocol==='https:' && location.hostname==='dogo-pos.app');
+  return {id, requireAccount, headers, apiBase:native?'https://dogopos.co.ke':''};
 })();

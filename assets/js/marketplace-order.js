@@ -9,7 +9,7 @@ const names={received:'Order received',awaiting_payment:'Merchant confirmed — 
 let timer=null,current=null,generation=0,paymentUrl=null,loadedCode='',paying=false;
 const dateLabel=v=>{const d=new Date(v);return v&&Number.isFinite(d.getTime())?d.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'}):'';};
 function resetDetails(){current=null;loadedCode='';paymentUrl=null;$('order-details').hidden=true;$('pay-order').hidden=true;$('copy-code').disabled=true;}
-async function call(path,token){const r=await fetch('/api/marketplace/'+path,{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token}),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
+async function call(path,token){const r=await fetch((buyer.apiBase||'')+'/api/marketplace/'+path,{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token}),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
 function status(s){$('track-status').textContent=s;}
 function validURL(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['pay.pesapal.com','cybqa.pesapal.com','checkout.paystack.com'].includes(u.hostname);}catch{return false;}}
 function render(o,url=null,code=loadedCode){
@@ -31,7 +31,7 @@ function render(o,url=null,code=loadedCode){
  const list=$('order-items');list.replaceChildren();for(const item of o.items){const row=el('div','','order-line');row.append(el('span',item.quantity+' × '+item.name),el('span',item.unit_price===null?'Price on request':money(Number(item.unit_price)*item.quantity)));list.append(row);}
  $('order-subtotal').textContent='Items subtotal: '+money(o.subtotal);
  $('order-delivery').textContent='Delivery / pickup fee: '+(o.delivery_fee===null?'To be confirmed':money(o.delivery_fee));
- $('order-total').textContent='Total: '+money(o.total);
+ $('order-total').textContent=(Number(o.voucher_discount)>0?'Voucher −'+money(o.voucher_discount)+' · ':'')+'Total: '+money(o.total);
  $('order-fulfillment').textContent='Fulfilment: '+(o.fulfillment==='delivery'?'Delivery to agreed address':'Collect from the merchant');
  $('order-receipt').textContent=o.receipt?(o.status==='test_paid'?'Sandbox reference: ':'Payment reference: ')+o.receipt:'';
  $('pay-order').hidden=o.status!=='awaiting_payment'&&!paymentUrl;$('pay-order').textContent=paymentUrl?'Continue secure payment':'Pay securely with Paystack';$('pay-order').disabled=paying;$('copy-code').disabled=false;
@@ -59,7 +59,7 @@ $('pay-order').onclick=async()=>{
 $('copy-code').onclick=async()=>{try{await navigator.clipboard.writeText($('track-code').value);status('Tracking code copied. Keep it private.');}catch{status('Select and copy the code manually.');}};
 $('forget-code').onclick=()=>{if(!confirm('Remove the saved code from this device? Copy it first if you still need access.'))return;++generation;clearTimeout(timer);try{localStorage.removeItem(trackingKey);sessionStorage.removeItem(trackingKey);}catch{}$('track-code').value='';resetDetails();status('Saved tracking code removed.');};
 let issueOrder=null;
-async function api(path,body){const r=await fetch('/api/marketplace/'+path,{method:body?'POST':'GET',headers:await buyer.headers(),body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
+async function api(path,body){const r=await fetch((buyer.apiBase||'')+'/api/marketplace/'+path,{method:body?'POST':'GET',headers:await buyer.headers(),body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Request failed');return d;}
 async function loadIssues(){
  try{const d=await api('issues/mine'),list=$('issue-list');list.replaceChildren();
   for(const i of d.issues.filter(x=>x.order_id===issueOrder)){const li=el('li',i.kind+' · '+i.status+' · '+i.message+(i.response?' · Merchant: '+i.response:''));
@@ -71,7 +71,7 @@ function showIssues(id){issueOrder=id;$('issue-section').hidden=false;loadIssues
 $('issue-form').onsubmit=async e=>{e.preventDefault();if(!issueOrder)return;try{await api('issues',{order_id:issueOrder,kind:$('issue-kind').value,message:$('issue-message').value});$('issue-message').value='';status('Request sent to the merchant.');await loadIssues();}catch(x){status(x.message);}};
 async function loadMine(page=0){
  try{
-  const r=await fetch('/api/marketplace/orders/mine?page='+page,{headers:await buyer.headers(),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)return;
+  const r=await fetch((buyer.apiBase||'')+'/api/marketplace/orders/mine?page='+page,{headers:await buyer.headers(),cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error();
   const list=$('my-orders');if(!page)list.replaceChildren();$('mine-section').hidden=!d.orders.length&&!page;
   let tokens={};try{tokens=JSON.parse(localStorage.getItem(trackingKey+':orders')||'{}');}catch{}
   for(const o of d.orders){
@@ -80,18 +80,15 @@ async function loadMine(page=0){
    row.append(open);list.append(row);
   }
   $('more-orders').hidden=!d.more;$('more-orders').onclick=()=>loadMine(page+1);
- }catch{}
+ }catch{if(!$('track-code').value) status('Order history unavailable. Retry when connected or enter your tracking code.');}
 }
 loadMine();
 try{$('track-code').value=localStorage.getItem(trackingKey)||sessionStorage.getItem(trackingKey)||'';}catch{}
 if(valid($('track-code').value))refresh();
-})();
-
-
 // Buyers can rate the items of a completed order.
 function reviewForm(o,token){
  document.querySelector?.('#review-box')?.remove?.();
- if(o.status!=='completed'||!Array.isArray(o.items))return;
+ if(!valid(token)||o.status!=='completed'||!Array.isArray(o.items))return;
  const box=document.createElement('section');box.id='review-box';box.append(Object.assign(document.createElement('h3'),{textContent:'Rate your items'}));
  for(const item of o.items){
   const row=document.createElement('form'),stars=document.createElement('select'),text=document.createElement('input'),send=document.createElement('button');
@@ -99,9 +96,11 @@ function reviewForm(o,token){
   text.className=stars.className='dogo-input';send.className='dogo-btn dogo-btn--outline';send.textContent='Send review';
   row.append(Object.assign(document.createElement('p'),{textContent:item.name}),stars,text,send);
   row.onsubmit=async e=>{e.preventDefault();send.disabled=true;
-   try{const r=await fetch('/api/marketplace/reviews',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,product_id:item.product_id,rating:Number(stars.value),comment:text.value})});if(!r.ok)throw Error();send.textContent='Thank you';}
+   try{const r=await fetch((buyer.apiBase||'')+'/api/marketplace/reviews',{method:'POST',headers:await buyer.headers(),body:JSON.stringify({token,product_id:item.product_id,rating:Number(stars.value),comment:text.value})});if(!r.ok)throw Error();send.textContent='Thank you';}
    catch{send.disabled=false;send.textContent='Failed, try again';}};
   box.append(row);
  }
  document.getElementById('order-details').append(box);
 }
+
+})();
