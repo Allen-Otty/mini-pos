@@ -347,3 +347,10 @@ dialog#collection-dialog::backdrop,dialog#product-dialog::backdrop { background:
   #market-home .products { min-width:0 }
   .pd-head { flex-wrap:wrap }
 }
+.market-promos, #sponsored-section { border-radius:20px; padding:14px; background:color-mix(in srgb,var(--dogo-primary) 9%,transparent); margin-block:18px; }
+.market-promos h2 { letter-spacing:-.03em; }
+.market-offer, #sponsored-section .dogo-product-label { display:inline-block; font-size:.82rem; font-weight:750; color:var(--dogo-text); padding:6px 10px; border-radius:12px; background:color-mix(in srgb,var(--dogo-primary) 32%,var(--dogo-white)); }
+.market-verified { font-size:.8rem; font-weight:700; }
+#details-body video { width:100%; max-height:55vh; border-radius:14px; }
+.market-discussion { margin:20px 0; overflow-wrap:anywhere; }
+.market-discussion textarea { width:100%; min-height:76px; margin-bottom:8px; }

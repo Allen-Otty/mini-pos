@@ -160,6 +160,30 @@ function restriction(p){
  const state=listingStates.get(p.id);
  return state?.startsWith('Taken down')?state:'';
 }
+function videoEditor(product,cell){
+ const editor=el('details',null),input=el('input',null),save=el('button','Publish video'),remove=el('button','Remove video');
+ input.type='file';input.accept='video/mp4';input.setAttribute('aria-label','Public video for '+product.name);
+ for(const b of [save,remove]){b.type='button';b.dataset.marketWrite='video';b.className='dogo-btn dogo-btn--outline dogo-btn--sm';}
+ const message=el('p','Public MP4 · up to 20 MB');message.setAttribute('role','status');
+ editor.append(el('summary','Product video'),input,save,remove,message);
+ cell.append(editor);
+ async function publish(file){
+  if(!allowWrite()||editor.inert)return;
+  if(file!==null&&(!file||file.type!=='video/mp4'||!file.size||file.size>20971520)){
+    message.textContent='Choose an MP4 up to 20 MB.';return;
+  }
+  editor.inert=true;
+  try{
+   const path=file?bid+'/'+product.id+'/'+crypto.randomUUID()+'.mp4':null;
+   if(file)checked(await sb.storage.from('market-media').upload(path,file,{upsert:false}));
+   checked(await sb.rpc('market_video',{pid:product.id,path}));
+   input.value='';message.textContent=file?'Video published.':'Video removed from listing.';
+  }catch{message.textContent='Video change unconfirmed. Check store access and media setup.';}
+  finally{editor.inert=false;}
+ }
+ save.onclick=()=>publish(input.files[0]);
+ remove.onclick=()=>publish(null);
+}
 function renderProducts(){
  const body=$('listing-rows');body.replaceChildren();$('prev-product').disabled=page===0;$('next-product').disabled=!moreProducts;
  const q=$('product-filter').value.toLowerCase();
@@ -174,7 +198,7 @@ function renderProducts(){
  toggle.hidden=!!blocked;
  toggle.onclick=()=>publishSelection(!published,[p.id]);
  mode.onclick=async()=>{if(!listing||!allowWrite())return;mode.disabled=true;try{checked(await sb.from('marketplace_listings').update({show_price:!listing.show_price}).eq('business_id',bid).eq('product_id',p.id));await loadProducts();status('Pricing mode saved.');}catch(e){status(saveError(e, 'Could not update pricing.'));}finally{syncWriteAccess();}};
- const action=el('td',null),pricing=el('td',null);action.append(el('span',blocked||(!experienceReady?'Status unavailable':listingStates.get(p.id)||'POS only')),toggle);pricing.append(mode);tr.append(selection,el('td',p.name),el('td',D.kes(p.price)),action,pricing);['Select','Product','Price','Public listing','Pricing'].forEach((label,i)=>tr.children[i].dataset.label=label);if(p.photo_url?.startsWith('https://uzwomzkzqrpiumtnniik.supabase.co/storage/v1/object/public/product-photos/')){
+ const action=el('td',null),pricing=el('td',null);action.append(el('span',blocked||(!experienceReady?'Status unavailable':listingStates.get(p.id)||'POS only')),toggle);pricing.append(mode);if(published&&!blocked&&sb.storage)videoEditor(p,pricing);tr.append(selection,el('td',p.name),el('td',D.kes(p.price)),action,pricing);['Select','Product','Price','Public listing','Pricing'].forEach((label,i)=>tr.children[i].dataset.label=label);if(p.photo_url?.startsWith('https://uzwomzkzqrpiumtnniik.supabase.co/storage/v1/object/public/product-photos/')){
  const img=el('img',null);img.width=img.height=36;img.alt='';img.src=p.photo_url;tr.children[1].prepend(img);}
  body.append(tr);
  }
