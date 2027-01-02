@@ -1009,7 +1009,7 @@
     function canSellAmount(p) {
       const grant = OFF.cacheGet('offline_pricing', uid);
       const row = grant?.products?.[p.id];
-      return priceMode()==='retail' && discount()===0 && !p.price_breaks?.length && p.price>0 &&
+      return !p.track_lots && priceMode()==='retail' && discount()===0 && !p.price_breaks?.length && p.price>0 && p.price<=1000000000 &&
         grant?.shiftId===currentShift?.id && row?.amount_unit===p.unit &&
         Date.parse(grant.expiresAt)>Date.now() && sameOfflinePrice(p,row);
     }

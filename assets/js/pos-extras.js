@@ -7,7 +7,7 @@
     if (!q) return [];
     return products.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.code || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q)).slice(0, 8);
   };
-  const measured = p => !p.track_serials && !p.track_lots && !p.portion_size && ['kg', 'g', 'litre', 'ml', 'metre'].includes(String(p.unit || '').toLowerCase());
+  const measured = p => !p.track_serials && !p.portion_size && ['kg', 'g', 'litre', 'ml', 'metre'].includes(String(p.unit || '').toLowerCase());
   // A pack size in the name ("Biscuits 109g") suggests a packet, which is normally sold by the piece.
   const packSizeInName = p => /(^|[^\w.])\d+(?:[.,]\d+)?\s?(?:kgs?|g|gms?|grams?|ml|l|ltrs?|litres?|liters?)(?![a-z0-9])/i.test(String(p.name || ''));
   const looksPackaged = p => !p.archived && ['kg', 'g', 'litre', 'ml'].includes(String(p.unit || '').toLowerCase()) && packSizeInName(p);
@@ -37,10 +37,10 @@
   }
   function amountQuantity(p, value) {
     const raw = String(value).trim();
-    if (!measured(p) || p.price_breaks?.length || !/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(raw)) return null;
+    if (!measured(p) || p.track_lots || p.price_breaks?.length || !/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(raw)) return null;
     const cents = Math.round(Number(raw) * 100);
     const rate = Math.round(Number(p.price) * 100);
-    if (!(rate > 0) || rate/100 !== Number(p.price) || cents*1000 < rate) return null;
+    if (!(rate > 0) || rate>100000000000 || rate/100 !== Number(p.price) || cents*1000 < rate) return null;
     // Same positive half-up rounding to thousandths as PostgreSQL numeric.
     return quantity(p, Math.floor((2*cents*1000 + rate)/(2*rate))/1000);
   }
